@@ -90,21 +90,32 @@ function savePrefs() {
 // Check live InkVault desktop connection & duplicate/update match for active tab
 async function checkInkVaultConnection(activeTab) {
   try {
+    let ver = "";
+    let mode = "";
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 2200);
+    const t = setTimeout(() => ctrl.abort(), 3500);
     const r = await fetch(`${READER_URL}/api/ping`, { signal: ctrl.signal });
     clearTimeout(t);
-    const d = await r.json();
-    if (!r.ok || !d.ok) throw new Error("offline");
-    connBadgeEl.textContent = `● InkVault v${d.version || "?"}`;
+    if (r.ok) {
+      const d = await r.json();
+      ver = d.version || "";
+      mode = d.library_mode || "";
+    }
+
+    // Fetch books (also serves as fallback ping for older InkVault versions)
+    const br = await fetch(`${READER_URL}/api/books`);
+    if (!br.ok) throw new Error("offline");
+    const bd = await br.json();
+    ver = ver || bd.app_version || "";
+    mode = mode || bd.library_mode || "";
+    const books = bd.books || [];
+
+    connBadgeEl.textContent = ver ? `● InkVault v${ver}` : "● Verbunden";
     connBadgeEl.className = "conn-badge ok";
-    connBadgeEl.title = `${d.bookCount || 0} Bücher (${d.library_mode === "standalone" ? "Eigenständig" : "Calibre"})`;
+    connBadgeEl.title = `${books.length} Bücher (${mode === "standalone" ? "Eigenständig" : "Calibre"})`;
 
     // Check if active tab is already in library by sourceUrl
     if (activeTab && activeTab.url) {
-      const br = await fetch(`${READER_URL}/api/books`);
-      const bd = await br.json();
-      const books = bd.books || [];
       const activeNorm = normalizeUrl(activeTab.url);
       const match = books.find(b => {
         if (!b.sourceUrl) return false;
@@ -245,6 +256,10 @@ async function postToInkVault(endpoint, payload) {
   if (!res.ok || data.error) {
     throw new Error(data.error || `InkVault-Fehler (${res.status})`);
   }
+  if (connBadgeEl.classList.contains("err")) {
+    connBadgeEl.textContent = "● Verbunden";
+    connBadgeEl.className = "conn-badge ok";
+  }
   return data;
 }
 
@@ -306,12 +321,23 @@ sendUrlsBtn.addEventListener("click", async () => {
   const selected = getSelectedTabs();
   if (!selected.length) return setStatus("Bitte mindestens einen Tab auswählen.", "err");
   sendUrlsBtn.disabled = true;
-  setStatus("Sammle Session & sende an InkVault…");
+  setStatus("Sammle Session & Tab-Infos für InkVault…");
   try {
     const cookiesByDomain = await collectCookiesForTabs(selected);
+    const tabHtmlByUrl = {};
+    for (const tab of selected) {
+      try {
+        const res = await chrome.scripting.executeScript({
+          target: { tabId: tab.id },
+          func: () => document.documentElement.outerHTML
+        });
+        if (res?.[0]?.result) tabHtmlByUrl[tab.url] = res[0].result;
+      } catch {}
+    }
     const data = await postToInkVault("/api/import/queue-from-extension", {
       urls: selected.map(t => t.url),
       cookiesByDomain,
+      tabHtmlByUrl,
       discoverRelated: optDiscover.checked,
       instantImport: optInstant.checked,
       combineAsSingleBook: optCombine.checked

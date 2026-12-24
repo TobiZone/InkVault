@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.4.1)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.4.2)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -104,7 +104,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine passive Manifest-V3-Extension (*InkVault — Send Tabs*, v1.4.1). Sie läuft nur, wenn man tatsächlich aufs Icon klickt (kein Background-Worker).
+Im Installationsordner liegt unter `extension/` eine passive Manifest-V3-Extension (*InkVault — Send Tabs*, v1.4.2). Sie läuft nur, wenn man tatsächlich aufs Icon klickt (kein Background-Worker).
 
 Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – mit Live-Verbindungsstatus, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `QQ`, `RR`, `FFN`, `Reddit` u. a.), Quick-Select (*„Nur Story-Tabs“*), Duplikat-Erkennung inkl. 1-Klick-*„↻ Neue Kapitel“*-Button, Live-Fortschritt beim Sofort-Import oder direktem HTML-Capture.
 
@@ -166,6 +166,12 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v1.4.2** (2026-12-24)
+- **Eigenes Rechtsklick-Kontextmenü auf Buchkarten (Desktop & Mobile/Web):** Öffnen, Favorit, Bearbeiten & Sammlungen, Kapitel-Update (`↻`), Quell-URL kopieren und Löschen direkt per Rechtsklick im AMOLED-Dropdown
+- **Deutsches Calibre & Quell-URL-Fix:** Erkennt jetzt auch lokalisierte Calibre-IDs (`Hinzugefügte Buch-IDs` + DB-Fallback), sodass Quell-URLs immer gespeichert werden, *„✅ Fertig!“* zuverlässig erscheint und die Bibliothek automatisch aktualisiert
+- **SpaceBattles / XenForo Sequel- & Kapitel-Upgrade:** Die Extension schickt jetzt das geladene Tab-HTML für 403-sichere Sequel-Erkennung mit; der Browser-HTML-Import trennt Threadmark-Posts automatisch in eigene Kapitel ohne Forum-Kommentare
+- **Extension-Status-Fix:** Schnelles `/api/ping` (<1 ms) + Fallback auf `/api/books`
 
 **v1.4.1** (2026-12-24)
 - **Echter Offline-PDF-Parser & Cover-Extraktion (Desktop & Mobile):** Unterstützt jetzt auch auf Mobile/Web `FlateDecode`-komprimierte PDFs (z. B. AO3- & Calibre-PDFs), `ToUnicode`-CMaps, saubere Absatz-Umbrüche, Titel/Autor-Metadaten sowie Extraktion eingebetteter Cover-Bilder auf Desktop & Mobile

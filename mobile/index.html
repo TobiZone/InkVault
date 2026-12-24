@@ -214,6 +214,27 @@
   }
   .setting-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .btn-danger { background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.55); color: #f87171; }
+  .ctx-menu {
+    position: fixed; z-index: 210; min-width: 205px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 6px;
+    box-shadow: 0 14px 40px rgba(0,0,0,0.7);
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .ctx-header {
+    padding: 6px 10px 7px; font-size: 11.5px; font-weight: 700; color: var(--muted);
+    border-bottom: 1px solid var(--border); margin-bottom: 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px;
+  }
+  .ctx-item {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    padding: 8px 10px; border: none; background: transparent;
+    color: var(--text); font-size: 13px; text-align: left;
+    border-radius: 8px; cursor: pointer;
+  }
+  .ctx-item:hover, .ctx-item:active { background: var(--surface-2); color: var(--accent); }
+  .ctx-sep { height: 1px; background: var(--border); margin: 4px 6px; }
+  .ctx-item.danger { color: #f87171; }
 
   .chapter-nav-bar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
@@ -501,7 +522,7 @@
       <div class="info-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <strong>📊 Deine Mobile-Lesestatistik</strong>
-          <span style="font-size:11px;font-family:monospace;">v1.4.1</span>
+          <span style="font-size:11px;font-family:monospace;">v1.4.2</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-books" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Bücher</div></div>
@@ -757,6 +778,9 @@
     </div>
   </div>
 </div>
+
+<!-- ==================== BOOK CARD CONTEXT MENU ==================== -->
+<div id="mob-ctx-menu" class="ctx-menu hidden"></div>
 
 <div id="toast" class="toast hidden"></div>
 
@@ -1598,6 +1622,11 @@
       card.addEventListener("click", (e) => {
         if (e.target.closest("[data-fav]") || e.target.closest("[data-del]") || e.target.closest("[data-edit]")) return;
         openBook(card.dataset.id);
+      });
+      card.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        const bk = allBooks.find(x => x.id === card.dataset.id);
+        if (bk) openMobContextMenu(bk, e.clientX, e.clientY);
       });
     });
     grid.querySelectorAll("[data-edit]").forEach(btn => {
@@ -2539,8 +2568,53 @@
     tick(); mobSleepTimer = setInterval(tick, 1000);
   });
 
+  // ==================== MOBILE CONTEXT MENU (RIGHT-CLICK / LONG-PRESS) ====================
+  const mobCtxMenu = document.getElementById("mob-ctx-menu");
+  function closeMobContextMenu() { if (mobCtxMenu) mobCtxMenu.classList.add("hidden"); }
+  function openMobContextMenu(book, x, y) {
+    if (!mobCtxMenu) return;
+    const isFav = (APP_STATE.favorites || []).includes(book.id);
+    mobCtxMenu.innerHTML = `
+      <div class="ctx-header">${escapeHtml(book.title)}</div>
+      <button class="ctx-item" data-mctx="open">📖 Öffnen / Weiterlesen</button>
+      <button class="ctx-item" data-mctx="fav">${isFav ? "☆ Aus Favoriten entfernen" : "★ Zu Favoriten hinzufügen"}</button>
+      <button class="ctx-item" data-mctx="edit">✎ Bearbeiten &amp; Sammlungen…</button>
+      <div class="ctx-sep"></div>
+      <button class="ctx-item danger" data-mctx="delete">🗑 Buch löschen</button>
+    `;
+    mobCtxMenu.classList.remove("hidden");
+    const r = mobCtxMenu.getBoundingClientRect();
+    mobCtxMenu.style.left = Math.min(window.innerWidth - r.width - 10, Math.max(8, x)) + "px";
+    mobCtxMenu.style.top = Math.min(window.innerHeight - r.height - 10, Math.max(8, y)) + "px";
+    mobCtxMenu.querySelectorAll("[data-mctx]").forEach(btn => {
+      btn.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        const act = btn.dataset.mctx;
+        closeMobContextMenu();
+        if (act === "open") openBook(book.id);
+        else if (act === "fav") {
+          const set = new Set(APP_STATE.favorites || []);
+          if (set.has(book.id)) set.delete(book.id); else set.add(book.id);
+          APP_STATE.favorites = [...set]; saveLocalState(); renderLibrary();
+        } else if (act === "edit") openMobEditModal(book);
+        else if (act === "delete") {
+          if (!(await ivConfirm("Dieses Buch wirklich vom Gerät entfernen?", "Buch entfernen", true))) return;
+          await dbDeleteBook(book.id);
+          delete APP_STATE.progress[book.id];
+          delete APP_STATE.bookmarks[book.id];
+          delete APP_STATE.highlights[book.id];
+          delete APP_STATE.collections[book.id];
+          APP_STATE.favorites = (APP_STATE.favorites || []).filter(x => x !== book.id);
+          saveLocalState(); await loadLibrary(); showToast("Buch entfernt.");
+        }
+      });
+    });
+  }
+  document.addEventListener("click", closeMobContextMenu);
+  window.addEventListener("scroll", closeMobContextMenu, { passive: true });
+
   // ==================== MOBILE AUTO-UPDATE CHECK & STATS ====================
-  const MOBILE_VERSION = "1.4.1";
+  const MOBILE_VERSION = "1.4.2";
   let mobLatestRel = null;
   function parseVer(v) {
     return (String(v || "").match(/\d+/g) || ["0"]).slice(0, 4).map(Number);

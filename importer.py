@@ -159,12 +159,8 @@ def clean_xenforo_title(title: str) -> str:
     return title.strip()
 
 
-def fetch_xenforo_thread_meta(url: str, sess: requests.Session) -> dict[str, Any]:
-    canon_url = normalize_xenforo_thread_url(url) or url
-    resp = sess.get(canon_url, timeout=20, allow_redirects=True)
-    resp.raise_for_status()
-    final_canon = normalize_xenforo_thread_url(resp.url) or canon_url
-    soup = BeautifulSoup(resp.text, "lxml")
+def parse_xenforo_thread_html(final_canon: str, html_text: str) -> dict[str, Any]:
+    soup = BeautifulSoup(html_text, "lxml")
 
     h1 = soup.select_one("h1.p-title-value")
     if h1:
@@ -186,6 +182,7 @@ def fetch_xenforo_thread_meta(url: str, sess: requests.Session) -> dict[str, Any
 
     first_body = soup.select_one("article.message .message-body .bbWrapper")
     linked_threads: list[str] = []
+    linked_titles: dict[str, str] = {}
     if first_body:
         host = (urllib.parse.urlparse(final_canon).hostname or "").lower()
         seen_ids = {extract_xenforo_thread_id(final_canon)}
@@ -200,6 +197,9 @@ def fetch_xenforo_thread_meta(url: str, sess: requests.Session) -> dict[str, Any
             if tid and tid not in seen_ids:
                 seen_ids.add(tid)
                 linked_threads.append(norm)
+                ltxt = a.get_text(" ", strip=True)
+                if ltxt and len(ltxt) > 1:
+                    linked_titles[norm] = ltxt
 
     return {
         "url": final_canon,
@@ -208,7 +208,23 @@ def fetch_xenforo_thread_meta(url: str, sess: requests.Session) -> dict[str, Any
         "date": date_str,
         "platform": urllib.parse.urlparse(final_canon).hostname or "forum",
         "linked_threads": linked_threads,
+        "linked_titles": linked_titles,
     }
+
+
+def fetch_xenforo_thread_meta(
+    url: str,
+    sess: requests.Session,
+    tab_html_by_tid: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    canon_url = normalize_xenforo_thread_url(url) or url
+    tid = extract_xenforo_thread_id(canon_url)
+    if tab_html_by_tid and tid and tid in tab_html_by_tid:
+        return parse_xenforo_thread_html(canon_url, tab_html_by_tid[tid])
+    resp = sess.get(canon_url, timeout=20, allow_redirects=True)
+    resp.raise_for_status()
+    final_canon = normalize_xenforo_thread_url(resp.url) or canon_url
+    return parse_xenforo_thread_html(final_canon, resp.text)
 
 
 def infer_series_name(titles: list[str]) -> str:
@@ -328,8 +344,20 @@ def scan_ao3(url: str, sess: requests.Session) -> dict[str, Any]:
     }
 
 
-def scan_xenforo(urls: list[str], sess: requests.Session, discover_related: bool = True) -> dict[str, Any]:
+def scan_xenforo(
+    urls: list[str],
+    sess: requests.Session,
+    discover_related: bool = True,
+    tab_html_by_url: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    tab_html_by_tid: dict[str, str] = {}
+    for raw_u, raw_h in (tab_html_by_url or {}).items():
+        t_id = extract_xenforo_thread_id(raw_u)
+        if t_id and raw_h:
+            tab_html_by_tid[t_id] = raw_h
+
     visited: dict[str, dict[str, Any]] = {}
+    hint_titles: dict[str, str] = {}
     queue: list[tuple[str, int]] = []
     for u in urls:
         norm = normalize_xenforo_thread_url(u)
@@ -345,17 +373,16 @@ def scan_xenforo(urls: list[str], sess: requests.Session, discover_related: bool
         if not tid or tid in visited:
             continue
         try:
-            meta = fetch_xenforo_thread_meta(curr_url, sess)
+            meta = fetch_xenforo_thread_meta(curr_url, sess, tab_html_by_tid=tab_html_by_tid)
         except Exception as e:
-            if depth == 0:
-                visited[tid] = {
-                    "url": curr_url,
-                    "title": curr_url,
-                    "author": "",
-                    "date": "",
-                    "platform": urllib.parse.urlparse(curr_url).hostname or "forum",
-                    "error": str(e),
-                }
+            visited[tid] = {
+                "url": curr_url,
+                "title": hint_titles.get(curr_url) or curr_url,
+                "author": primary_author if depth > 0 else "",
+                "date": "",
+                "platform": urllib.parse.urlparse(curr_url).hostname or "forum",
+                "error": str(e),
+            }
             continue
 
         if depth == 0 and not primary_author and meta.get("author"):
@@ -368,11 +395,15 @@ def scan_xenforo(urls: list[str], sess: requests.Session, discover_related: bool
         visited[tid] = meta
 
         if discover_related and depth < 2:
+            l_titles = meta.get("linked_titles") or {}
             for link in meta.get("linked_threads", []):
                 ltid = extract_xenforo_thread_id(link)
                 if ltid and ltid not in visited:
+                    if link in l_titles:
+                        hint_titles[link] = l_titles[link]
                     queue.append((link, depth + 1))
-            time.sleep(0.25)
+            if tid not in tab_html_by_tid:
+                time.sleep(0.25)
 
     def sort_key(item: dict[str, Any]):
         d = item.get("date") or "9999-99-99"
@@ -453,6 +484,7 @@ def scan_urls(
     raw_urls: list[str],
     discover_related: bool = True,
     cookies_by_domain: dict[str, str] | None = None,
+    tab_html_by_url: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     urls = [u.strip() for u in raw_urls if isinstance(u, str) and u.strip().startswith(("http://", "https://"))]
     if not urls:
@@ -466,9 +498,50 @@ def scan_urls(
 
     if all((urllib.parse.urlparse(u).hostname or "").lower() in XENFORO_HOSTS for u in urls):
         sess = make_session(cookies_by_domain, urls[0])
-        return scan_xenforo(urls, sess, discover_related=discover_related)
+        return scan_xenforo(urls, sess, discover_related=discover_related, tab_html_by_url=tab_html_by_url)
 
     return scan_generic(urls, cookies_by_domain=cookies_by_domain)
+
+
+def extract_chapters_from_html(raw_html: str, base_url: str) -> tuple[str, list[tuple[str, str]]]:
+    """Extract (book_title, [(chapter_title, chapter_html), ...]) from captured HTML.
+    Splits XenForo (SpaceBattles / SV / QQ) threadmarked posts into separate chapters automatically."""
+    soup = BeautifulSoup(raw_html, "lxml")
+    title = ""
+    h1 = soup.find("h1")
+    if h1 and h1.get_text(strip=True):
+        for sp in h1.select(".label, .label-append"):
+            sp.decompose()
+        title = h1.get_text(" ", strip=True)
+    elif soup.title and soup.title.string:
+        title = soup.title.string.strip()
+
+    for tag in soup.select("script, style, nav, header, footer, aside, form, iframe, noscript, .comments, #comments, .message-signature, .reactionsBar, .message-footer"):
+        tag.decompose()
+
+    xf_posts = soup.select("article.message")
+    if xf_posts:
+        op_author = (xf_posts[0].get("data-author") or "").strip().lower()
+        story_posts = [p for p in xf_posts if p.select_one(".threadmarkLabel, .message-cell--threadmark-header")]
+        if not story_posts and op_author:
+            story_posts = [p for p in xf_posts if (p.get("data-author") or "").strip().lower() == op_author]
+        if not story_posts:
+            story_posts = [xf_posts[0]]
+        chapters: list[tuple[str, str]] = []
+        for idx, p in enumerate(story_posts, start=1):
+            tm_lbl = p.select_one(".threadmarkLabel")
+            body = p.select_one(".message-body .bbWrapper")
+            if body:
+                for el in body.find_all(True):
+                    if "style" in el.attrs:
+                        del el.attrs["style"]
+                ch_t = (tm_lbl.get_text(" ", strip=True) if tm_lbl else "") or f"Kapitel {idx}"
+                chapters.append((ch_t, str(body)))
+        if chapters:
+            return clean_xenforo_title(title) or base_url, chapters
+
+    t, body = extract_clean_article_html(raw_html, base_url)
+    return t, [(t, body)]
 
 
 def extract_clean_article_html(raw_html: str, base_url: str) -> tuple[str, str]:
@@ -476,12 +549,37 @@ def extract_clean_article_html(raw_html: str, base_url: str) -> tuple[str, str]:
     title = ""
     h1 = soup.find("h1")
     if h1 and h1.get_text(strip=True):
+        for sp in h1.select(".label, .label-append"):
+            sp.decompose()
         title = h1.get_text(" ", strip=True)
     elif soup.title and soup.title.string:
         title = soup.title.string.strip()
 
-    for tag in soup.select("script, style, nav, header, footer, aside, form, iframe, noscript, .comments, #comments"):
+    for tag in soup.select("script, style, nav, header, footer, aside, form, iframe, noscript, .comments, #comments, .message-signature, .reactionsBar, .message-footer"):
         tag.decompose()
+
+    # XenForo (SpaceBattles / SV / QQ): keep only story posts (threadmarked or OP), strip reader comments & forum chrome
+    xf_posts = soup.select("article.message")
+    if xf_posts:
+        op_author = (xf_posts[0].get("data-author") or "").strip().lower()
+        story_posts = [p for p in xf_posts if p.select_one(".threadmarkLabel, .message-cell--threadmark-header")]
+        if not story_posts and op_author:
+            story_posts = [p for p in xf_posts if (p.get("data-author") or "").strip().lower() == op_author]
+        if not story_posts:
+            story_posts = [xf_posts[0]]
+        parts = []
+        for p in story_posts:
+            tm_lbl = p.select_one(".threadmarkLabel")
+            body = p.select_one(".message-body .bbWrapper")
+            if body:
+                for el in body.find_all(True):
+                    if "style" in el.attrs:
+                        del el.attrs["style"]
+                if tm_lbl and tm_lbl.get_text(strip=True):
+                    parts.append(f"<h2>{html.escape(tm_lbl.get_text(' ', strip=True))}</h2>")
+                parts.append(str(body))
+        if parts:
+            return clean_xenforo_title(title) or base_url, "\n<hr/>\n".join(parts)
 
     candidates = soup.select("article, main, .chapter-content, .entry-content, .post-content, .storytext, #chapter-content")
     if candidates:
@@ -711,8 +809,23 @@ def import_epub_into_calibre(
             raise RuntimeError("Calibre-Desktop-App blockiert die Datenbank. Bitte Calibre kurz schließen.")
         raise RuntimeError(f"calibredb Fehler: {out.strip()[-400:]}")
 
-    m = re.search(r"Added book ids:\s*(\d+)", out, flags=re.I)
-    return int(m.group(1)) if m else None
+    m = re.search(r"(?:Added book ids|Hinzugefügte Buch-IDs|book ids|Buch-IDs?)\s*:\s*(\d+)", out, flags=re.I)
+    if m:
+        return int(m.group(1))
+    # Fallback: read newest book ID from Calibre metadata.db (handles any locale)
+    try:
+        db_file = lib_path / "metadata.db"
+        if db_file.exists():
+            conn = sqlite3.connect(db_file.as_uri() + "?mode=ro", uri=True, timeout=3.0)
+            try:
+                row = conn.execute("SELECT MAX(id) FROM books").fetchone()
+                if row and row[0]:
+                    return int(row[0])
+            finally:
+                conn.close()
+    except Exception:
+        pass
+    return None
 
 
 def _extract_epub_basic_meta(epub_path: Path) -> tuple[str, str]:
@@ -861,8 +974,8 @@ def start_import_job(
                     with JOBS_LOCK:
                         job["currentTitle"] = item.get("title") or item.get("url") or f"Kapitel {idx}"
                     if item.get("capturedHtml"):
-                        t, body = extract_clean_article_html(item["capturedHtml"], item.get("url", ""))
-                        chapters.append((item.get("title") or t, body))
+                        t, chs = extract_chapters_from_html(item["capturedHtml"], item.get("url", ""))
+                        chapters.extend(chs)
                     else:
                         u = item["url"]
                         log(f"Lade Kapitel {idx}/{len(items)}: {u}")
@@ -927,12 +1040,12 @@ def start_import_job(
 
                         if item.get("capturedHtml"):
                             log(f"[{idx}/{len(items)}] Erstelle EPUB aus Browser-Tab: {title or u}")
-                            t, body = extract_clean_article_html(item["capturedHtml"], u)
+                            t, chs = extract_chapters_from_html(item["capturedHtml"], u)
                             epub_file = build_epub_from_chapters(
                                 item_dir / "captured.epub",
-                                title or t,
+                                clean_xenforo_title(title) or t,
                                 author or host,
-                                [(title or t, body)],
+                                chs,
                             )
                         elif "reddit.com" in host:
                             log(f"[{idx}/{len(items)}] Lade Reddit-Serie/Post: {title or u}")

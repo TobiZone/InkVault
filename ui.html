@@ -342,6 +342,28 @@
     background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.55); color: #f87171;
   }
   .btn-danger:hover { background: rgba(239, 68, 68, 0.25); border-color: #ef4444; }
+  .ctx-menu {
+    position: fixed; z-index: 210; min-width: 220px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 11px; padding: 6px;
+    box-shadow: 0 16px 44px rgba(0,0,0,0.68);
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .ctx-header {
+    padding: 6px 10px 7px; font-size: 11.5px; font-weight: 700; color: var(--muted);
+    border-bottom: 1px solid var(--border); margin-bottom: 4px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px;
+  }
+  .ctx-item {
+    display: flex; align-items: center; gap: 9px; width: 100%;
+    padding: 8px 10px; border: none; background: transparent;
+    color: var(--text); font-size: 13px; text-align: left;
+    border-radius: 7px; cursor: pointer; transition: background 0.12s;
+  }
+  .ctx-item:hover { background: var(--surface-2); color: var(--accent); }
+  .ctx-sep { height: 1px; background: var(--border); margin: 4px 6px; }
+  .ctx-item.danger { color: #f87171; }
+  .ctx-item.danger:hover { background: rgba(239, 68, 68, 0.16); color: #fca5a5; }
   .setting-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .toggle-row {
     display: flex; align-items: center; justify-content: space-between;
@@ -746,7 +768,7 @@
       <div id="import-scan-section" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
         <div id="import-scan-note" style="font-size:13px;color:var(--accent);"></div>
         <div class="modal-row">
-          <input type="text" id="import-series-name" class="input" style="flex:1;min-width:220px;" placeholder="Serienname in Calibre (optional)">
+          <input type="text" id="import-series-name" class="input" style="flex:1;min-width:220px;" placeholder="Serienname (optional)">
           <label class="check-label">
             <input type="checkbox" id="import-combine">
             Alle Einträge in 1 EPUB bündeln
@@ -867,7 +889,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.4.1</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.4.2</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -1247,6 +1269,9 @@
     </div>
   </div>
 </div>
+
+<!-- ==================== BOOK CARD CONTEXT MENU ==================== -->
+<div id="book-ctx-menu" class="ctx-menu hidden"></div>
 
 <div id="toast" class="toast hidden"></div>
 
@@ -1657,6 +1682,12 @@
         } catch (err) {
           importLogBox.textContent += "Fehler: " + err.message;
         }
+      });
+
+      card.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        openBookContextMenu(book, e.clientX, e.clientY);
       });
 
       bookGrid.appendChild(card);
@@ -2166,6 +2197,7 @@
 
   let scannedItems = [];
   let extensionCookies = {};
+  let extensionTabHtml = {};
   let activeJobTimer = null;
 
   function openImportModal() { importModal.classList.remove("hidden"); }
@@ -2175,8 +2207,9 @@
     importScanList.innerHTML = "";
     scannedItems.forEach((item, idx) => {
       item.seriesIndex = idx + 1;
+      const is403 = item.error && /403|forbidden|cloudflare/i.test(item.error);
       const errHtml = item.error
-        ? `<div style="font-size:11px;color:#ff9e64;margin-top:2px;">⚠ ${escapeHtml(item.error)}</div>`
+        ? `<div style="font-size:11px;color:#ff9e64;margin-top:2px;">⚠ ${escapeHtml(item.error)}${is403 ? `<br><span style="color:var(--accent);">💡 Tipp: Öffne den Link im Browser und nutze die InkVault-Extension → „📄 Geladenes HTML direkt aus Tabs erfassen“.</span>` : ""}</div>`
         : "";
       const row = document.createElement("div");
       row.className = "scan-item";
@@ -2214,7 +2247,7 @@
       const res = await fetch("/api/import/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ urls: rawUrls, discoverRelated: importDiscoverEl.checked, cookiesByDomain: extensionCookies })
+        body: JSON.stringify({ urls: rawUrls, discoverRelated: importDiscoverEl.checked, cookiesByDomain: extensionCookies, tabHtmlByUrl: extensionTabHtml })
       });
       const data = await res.json();
       if (data.error) throw new Error(data.error);
@@ -2274,8 +2307,10 @@
           importStartBtn.disabled = false;
           importStartBtn.textContent = "⬇ Importieren";
           const totalOk = (job.addedBookIds?.length || 0) + (job.updatedBookIds?.length || 0);
-          if (totalOk > 0) {
-            importLogBox.textContent += `\n✅ Fertig! ${totalOk} Buch/Bücher in InkVault gespeichert.`;
+          if (totalOk > 0 || job.status === "done") {
+            importLogBox.textContent += `\n✅ Fertig! ${totalOk || job.completed || 1} Buch/Bücher in InkVault gespeichert.`;
+            importLogBox.scrollTop = importLogBox.scrollHeight;
+            showToast("✅ Import abgeschlossen! Bibliothek aktualisiert.");
             loadLibrary();
           }
         }
@@ -2293,6 +2328,7 @@
       if (!data.pending) return;
       const p = data.pending;
       extensionCookies = p.cookiesByDomain || {};
+      extensionTabHtml = p.tabHtmlByUrl || {};
       importDiscoverEl.checked = p.discoverRelated !== false;
       importCombineEl.checked = !!p.combineAsSingleBook;
       openImportModal();
@@ -3529,6 +3565,91 @@
     tick();
     ttsSleepInterval = setInterval(tick, 1000);
   });
+
+  // ==================== BOOK CARD CONTEXT MENU ====================
+  const bookCtxMenu = document.getElementById("book-ctx-menu");
+  function closeBookContextMenu() {
+    if (bookCtxMenu) bookCtxMenu.classList.add("hidden");
+  }
+  function openBookContextMenu(book, x, y) {
+    if (!bookCtxMenu) return;
+    bookCtxMenu.innerHTML = `
+      <div class="ctx-header" title="${escapeHtml(book.title)}">${escapeHtml(book.title)}</div>
+      <button class="ctx-item" data-ctx="open">📖 Öffnen / Weiterlesen</button>
+      <button class="ctx-item" data-ctx="fav">${book.favorite ? "☆ Aus Favoriten entfernen" : "★ Zu Favoriten hinzufügen"}</button>
+      <button class="ctx-item" data-ctx="edit">✎ Bearbeiten &amp; Sammlungen…</button>
+      <button class="ctx-item" data-ctx="update">↻ Nach neuen Kapiteln suchen</button>
+      ${book.sourceUrl ? `<button class="ctx-item" data-ctx="copyurl">🔗 Quell-URL kopieren</button>` : ""}
+      <div class="ctx-sep"></div>
+      <button class="ctx-item danger" data-ctx="delete">🗑 Buch löschen</button>
+    `;
+    bookCtxMenu.classList.remove("hidden");
+    const rect = bookCtxMenu.getBoundingClientRect();
+    const left = Math.min(window.innerWidth - rect.width - 10, Math.max(8, x));
+    const top = Math.min(window.innerHeight - rect.height - 10, Math.max(8, y));
+    bookCtxMenu.style.left = left + "px";
+    bookCtxMenu.style.top = top + "px";
+
+    bookCtxMenu.querySelectorAll("[data-ctx]").forEach(btn => {
+      btn.addEventListener("click", async (ev) => {
+        ev.stopPropagation();
+        const act = btn.dataset.ctx;
+        closeBookContextMenu();
+        if (act === "open") {
+          openBook(book.id);
+        } else if (act === "fav") {
+          book.favorite = !book.favorite;
+          await fetch("/api/favorite", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ bookId: book.id, favorite: book.favorite })
+          });
+          renderLibrary();
+        } else if (act === "edit") {
+          openEditBookModal(book);
+        } else if (act === "update") {
+          let srcUrl = book.sourceUrl || "";
+          if (!srcUrl) {
+            const entered = await ivPrompt(`Quell-URL für „${book.title}“ (leer lassen, falls URL schon im EPUB gespeichert ist):`, "", "↻ Kapitel-Update");
+            if (entered === null) return;
+            srcUrl = entered;
+          }
+          openImportModal();
+          importScanSection.classList.add("hidden");
+          importLogBox.classList.remove("hidden");
+          importLogBox.textContent = `Starte In-Place-Update für „${book.title}“...\n`;
+          try {
+            const res = await fetch(`/api/book/${book.id}/update`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ sourceUrl: srcUrl.trim(), title: book.title })
+            });
+            const data = await res.json();
+            if (data.error) throw new Error(data.error);
+            pollImportJob(data.jobId);
+          } catch (err) {
+            importLogBox.textContent += "Fehler: " + err.message;
+          }
+        } else if (act === "copyurl" && book.sourceUrl) {
+          try { await navigator.clipboard.writeText(book.sourceUrl); showToast("🔗 Quell-URL kopiert!"); } catch {}
+        } else if (act === "delete") {
+          if (!(await ivConfirm(`Buch „${book.title}“ wirklich dauerhaft aus der Bibliothek löschen?`, "Buch löschen", true))) return;
+          try {
+            const r = await fetch(`/api/book/${book.id}/delete`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+            const d = await r.json();
+            if (!r.ok || d.error) throw new Error(d.error || "Löschen fehlgeschlagen");
+            showToast("🗑 Buch gelöscht.");
+            await loadLibrary();
+          } catch (err) {
+            showToast("Fehler: " + err.message);
+          }
+        }
+      });
+    });
+  }
+  document.addEventListener("click", closeBookContextMenu);
+  window.addEventListener("scroll", closeBookContextMenu, { passive: true });
+  window.addEventListener("keydown", (e) => { if (e.key === "Escape") closeBookContextMenu(); });
 
   // ==================== READING STATS ====================
   function updateReadingStats() {

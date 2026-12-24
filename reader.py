@@ -48,7 +48,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "1.4.1"
+APP_VERSION = "1.4.2"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
@@ -1485,18 +1485,12 @@ class ReaderHandler(BaseHTTPRequestHandler):
                 return
 
             if path == "/api/ping":
-                try:
-                    bks = list_books()
-                    bcount = len(bks)
-                except Exception:
-                    bcount = 0
                 self._send_json(
                     {
                         "ok": True,
                         "app": "InkVault",
                         "version": APP_VERSION,
                         "library_mode": get_library_mode(),
-                        "bookCount": bcount,
                     }
                 )
                 return
@@ -2121,10 +2115,12 @@ class ReaderHandler(BaseHTTPRequestHandler):
                 urls = body.get("urls") or []
                 discover_related = bool(body.get("discoverRelated", True))
                 cookies = body.get("cookiesByDomain") or {}
+                tab_html = body.get("tabHtmlByUrl") or {}
                 result = importer.scan_urls(
                     urls,
                     discover_related=discover_related,
                     cookies_by_domain=cookies,
+                    tab_html_by_url=tab_html,
                 )
                 self._send_json(result)
                 return
@@ -2202,6 +2198,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                         "urls": urls,
                         "capturedItems": captured,
                         "cookiesByDomain": cookies,
+                        "tabHtmlByUrl": body.get("tabHtmlByUrl") or {},
                         "discoverRelated": bool(body.get("discoverRelated", True)),
                         "combineAsSingleBook": bool(body.get("combineAsSingleBook", False)),
                         "receivedAt": int(time.time()),

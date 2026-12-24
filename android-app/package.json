@@ -1,6 +1,6 @@
 {
   "name": "inkvault-android",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "private": true,
   "description": "InkVault Android App wrapper (Capacitor)",
   "dependencies": {
