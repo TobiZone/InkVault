@@ -948,7 +948,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.5.0</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.5.1</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -1560,13 +1560,18 @@
   function getBookPct(b) {
     const p = b.progress || {};
     if (typeof p.chapterIndex !== "number" || !p.totalChapters) return 0;
-    return Math.min(100, Math.round(((p.chapterIndex + 1) / p.totalChapters) * 100));
+    const raw = ((p.chapterIndex + (p.scrollRatio || 0)) / p.totalChapters) * 100;
+    if (p.chapterIndex >= p.totalChapters - 1 && (p.scrollRatio || 0) >= 0.85) return 100;
+    const rounded = Math.min(100, Math.round(raw));
+    if (rounded === 0 && (p.chapterIndex > 0 || (p.scrollRatio || 0) > 0.02 || p.updatedAt)) return 1;
+    return rounded;
   }
 
   function getBookStatus(b) {
+    const p = b.progress || {};
     const pct = getBookPct(b);
     if (pct >= 99) return "finished";
-    if (pct > 0) return "reading";
+    if (pct > 0 || p.updatedAt || (typeof p.chapterIndex === "number" && p.chapterIndex > 0)) return "reading";
     return "unread";
   }
 

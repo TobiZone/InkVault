@@ -549,7 +549,7 @@
       <div class="info-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <strong>📊 Deine Mobile-Lesestatistik</strong>
-          <span style="font-size:11px;font-family:monospace;">v1.5.0</span>
+          <span style="font-size:11px;font-family:monospace;">v1.5.1</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-books" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Bücher</div></div>
@@ -1620,7 +1620,11 @@
   function getProgressPct(b) {
     const p = APP_STATE.progress[b.id];
     if (!p || !b.chapters || !b.chapters.length) return 0;
-    return Math.min(100, Math.round(((p.chapterIndex + 1) / b.chapters.length) * 100));
+    const raw = ((p.chapterIndex + (p.scrollRatio || 0)) / b.chapters.length) * 100;
+    if (p.chapterIndex >= b.chapters.length - 1 && (p.scrollRatio || 0) >= 0.85) return 100;
+    const rounded = Math.min(100, Math.round(raw));
+    if (rounded === 0 && (p.chapterIndex > 0 || (p.scrollRatio || 0) > 0.02 || p.updatedAt)) return 1;
+    return rounded;
   }
 
   function renderLibrary() {
@@ -2772,7 +2776,7 @@
   window.addEventListener("scroll", closeMobContextMenu, { passive: true });
 
   // ==================== MOBILE AUTO-UPDATE CHECK & STATS ====================
-  const MOBILE_VERSION = "1.5.0";
+  const MOBILE_VERSION = "1.5.1";
   let mobLatestRel = null;
   function parseVer(v) {
     return (String(v || "").match(/\d+/g) || ["0"]).slice(0, 4).map(Number);
