@@ -17,12 +17,6 @@
 
 ---
 
-> **🚨 HARTE REGELN FÜR ZUKÜNFTIGE CHATS / ENTWICKLUNG:**
-> 1. **README-Pflicht:** Nach **jeder** Änderung an InkVault (Code, Features, API, UI, Extension, Installer, Build-Prozess oder Dateistruktur) **MUSS diese `README.md` zwingend aktualisiert werden!**
-> 2. **GitHub-Update-Pflicht (mit Nachfrage):** Nach **finalen** Änderungen/Updates an InkVault **immer beim User nachfragen**, ob die Änderungen inkl. aktualisierter `README.md`, neu gebauter `InkVault-Setup.exe`, Changelog und Release-Beschreibung direkt auf **GitHub (`TobiZone/InkVault`)** gepusht und als neues Release veröffentlicht werden sollen!
-
----
-
 ## ✨ Warum InkVault?
 
 **InkVault** ist ein nativer Windows-Desktop-Reader speziell für lange Webnovels, Fanfictions und EPUB-Serien. Statt schwerer Browser-Tabs oder träger E-Book-Programme öffnet sich InkVault in einem eigenen AMOLED-Fenster (**WebView2**) — **ohne sichtbares Terminal und ohne Hintergrundprozess**. Schließt du das Fenster, fährt alles sofort zu 100 % herunter.
@@ -82,9 +76,9 @@ Die mitgelieferte Extension **`InkVault — Send Tabs`** (im Ordner `extension/`
 ---
 
 <details>
-<summary><strong>🛠️ Technische Architektur, API & Build-Anleitung (für Entwickler & zukünftige Chats)</strong></summary>
+<summary><strong>🛠️ Technische Architektur, API &amp; Build-Anleitung (für Entwickler)</strong></summary>
 
-### Dateistruktur (`l:\Antigravity\InkVault\`)
+### Dateistruktur
 
 | Datei / Ordner | Zweck |
 | :--- | :--- |
@@ -119,7 +113,6 @@ Speichert `library_mode`, `library_path`, `tutorial_dismissed`, `settings`, `pro
 
 ```powershell
 # 1. InkVault.exe bauen
-cd "l:\Antigravity\InkVault"
 python -m PyInstaller --noconfirm --clean --noconsole --onedir --name InkVault `
   --icon "assets\inkvault.ico" --version-file "version_info.txt" `
   --add-data "ui.html;." --add-data "assets;assets" --add-data "extension;extension" `
@@ -129,7 +122,7 @@ python -m PyInstaller --noconfirm --clean --noconsole --onedir --name InkVault `
 Copy-Item "assets\icon256.png" "installer\icon256.png" -Force
 Remove-Item "installer\inkvault_payload.zip" -ErrorAction SilentlyContinue
 Compress-Archive -Path "dist\InkVault\*" -DestinationPath "installer\inkvault_payload.zip" -CompressionLevel Optimal
-cd "l:\Antigravity\InkVault\installer"
+cd installer
 python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-Setup `
   --icon "..\assets\inkvault.ico" --version-file "setup_version.txt" `
   --add-data "setup_ui.html;." --add-data "icon256.png;." --add-data "inkvault_payload.zip;." `
