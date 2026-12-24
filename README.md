@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.4.0)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.4.1)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -24,7 +24,7 @@ Ich wollte einen Reader, der bei langen Webnovels (1.000+ Kapitel) nicht laggt, 
 | **TXT** | Ja | Ja | Automatische Kapitelerkennung / sauberes Aufteilen langer Texte |
 | **HTML / HTM** | Ja | Ja | Z. B. AO3 „Full Work“-Downloads oder gespeicherte Seiten |
 | **Markdown (`.md`)** | Ja | Ja | Überschriften, Absätze & Formatierungen |
-| **PDF** | Ja | Basis-Text | Auf Desktop volle Text-Extraktion; auf Mobile für unkomprimierte Text-PDFs |
+| **PDF** | Ja | Ja | Auf Desktop & Mobile inkl. komprimierter PDFs (`FlateDecode`), Metadaten & eingebetteter Cover-Bilder |
 | **MOBI / AZW3** | Ja (mit Calibre) | – | Wird beim Import auf Desktop automatisch in EPUB umgewandelt |
 
 ## Was drin ist
@@ -162,6 +162,12 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v1.4.1** (2026-12-24)
+- **Echter Offline-PDF-Parser & Cover-Extraktion (Desktop & Mobile):** Unterstützt jetzt auch auf Mobile/Web `FlateDecode`-komprimierte PDFs (z. B. AO3- & Calibre-PDFs), `ToUnicode`-CMaps, saubere Absatz-Umbrüche, Titel/Autor-Metadaten sowie Extraktion eingebetteter Cover-Bilder auf Desktop & Mobile
+- **Schnellstart-Tutorial & 100 % Parität auf Mobile/Web:** Das 5-Schritte-Tutorial beim ersten Start (inkl. *„Nicht mehr anzeigen“* & Neustart unter *Anleitung*) sowie der Sortier-Umkehr-Button (`↑/↓`) sind jetzt auch in der Mobile-/Web-App verfügbar
+- **AMOLED-Dialoge statt Browser-Popups (Desktop & Mobile):** Alle Bestätigungs- und Eingabe-Dialoge nutzen jetzt eigene, zum Theme passende InkVault-Modals statt nativer Browser-Popups
+- **UI-, Stabilität- & Update-Feinschliff:** Mobile-Header sauber rechtsbündig in einer Zeile, Import-Modal schließt automatisch, Service Worker lädt App-Updates sofort (`Network-First` mit Offline-Fallback), Inline-Kapitelbilder in EPUBs auf Mobile, keine doppelten FB2-Kapitelüberschriften, Cover-Cache-Refresh nach Cover-Änderung, geschützte PDFs sauber abgefangen, Live-Markierungen auch bei aktivem Bionic Reading, sauberer State-Cleanup beim Löschen & FAQ-/Theme-Kontrast korrigiert
 
 **v1.4.0** (2026-12-24)
 - **Volle Typografie-Freiheit (alle Plattformen):** Schriftart (inkl. eigener System-Schriftarten), Schriftgröße (12–36 px), Schriftstärke, Linksbündig/Blocksatz, Zeilen-, Absatz-, Buchstaben- & Wortabstand, Textbreite, Seitenrand, **Bionic Reading** & 1-Klick-Reset

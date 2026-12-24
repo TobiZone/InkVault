@@ -263,7 +263,8 @@ function pollJobLive(jobId, successLabel) {
         setStatus(`⏳ ${lastLog || `Verarbeite (${done}/${total})…`}`);
       } else {
         clearInterval(timer);
-        if (job.status === "error" || (job.errors && job.errors.length && !(job.updatedBookIds || []).length)) {
+        const totalOk = (job.addedBookIds || []).length + (job.updatedBookIds || []).length;
+        if (job.status === "error" || (job.errors && job.errors.length && totalOk === 0)) {
           setStatus(`⚠ ${(job.errors || [])[0] || "Import mit Fehlern beendet."}`, "err");
         } else {
           setStatus(`✅ ${successLabel}`, "ok");
@@ -282,9 +283,12 @@ existingUpdateBtn.addEventListener("click", async () => {
   existingUpdateBtn.disabled = true;
   setStatus(`Prüfe „${existingMatchBook.title}“ auf neue Kapitel…`);
   try {
+    const activeTab = loadedTabs.find(t => t.active);
+    const cookiesByDomain = activeTab ? await collectCookiesForTabs([activeTab]) : {};
     const data = await postToInkVault(`/api/book/${existingMatchBook.id}/update`, {
-      sourceUrl: existingMatchBook.sourceUrl || "",
-      title: existingMatchBook.title
+      sourceUrl: existingMatchBook.sourceUrl || (activeTab ? activeTab.url : ""),
+      title: existingMatchBook.title,
+      cookiesByDomain
     });
     if (data.jobId) {
       pollJobLive(data.jobId, `„${existingMatchBook.title}“ aktualisiert!`);

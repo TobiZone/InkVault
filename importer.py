@@ -1153,7 +1153,7 @@ SUPPORTED_LOCAL_EXTS = {".epub", ".fb2", ".txt", ".html", ".htm", ".md", ".pdf",
 def _extract_basic_meta(file_path: Path) -> tuple[str, str, bytes | None]:
     """Extract (title, author, cover_bytes) for EPUB, FB2, HTML, PDF, TXT, MD."""
     ext = file_path.suffix.lower()
-    title = file_path.stem
+    title = file_path.stem.replace("_", " ").strip()
     author = "Unbekannt"
     cover_bytes: bytes | None = None
 
@@ -1211,6 +1211,14 @@ def _extract_basic_meta(file_path: Path) -> tuple[str, str, bytes | None]:
                     title = str(pr.metadata.title).strip()
                 if pr.metadata.author and str(pr.metadata.author).strip():
                     author = str(pr.metadata.author).strip()
+            if pr.pages:
+                try:
+                    for p_img in pr.pages[0].images:
+                        if getattr(p_img, "data", None) and len(p_img.data) > 2000:
+                            cover_bytes = p_img.data
+                            break
+                except Exception:
+                    pass
     except Exception:
         pass
     return title, author, cover_bytes

@@ -570,9 +570,12 @@
   details.faq-item[open] { border-color: var(--accent); }
   details.faq-item summary {
     cursor: pointer; font-weight: 600; font-size: 13.5px; list-style: none;
-    display: flex; align-items: center; justify-content: space-between;
+    display: block; position: relative; padding-right: 22px; line-height: 1.45;
   }
-  details.faq-item summary::after { content: "▾"; color: var(--muted); font-size: 12px; }
+  details.faq-item summary::after {
+    content: "▾"; color: var(--muted); font-size: 12px;
+    position: absolute; right: 0; top: 50%; transform: translateY(-50%);
+  }
   details.faq-item[open] summary::after { content: "▴"; color: var(--accent); }
   .faq-body {
     margin-top: 8px; font-size: 12.5px; color: var(--muted); line-height: 1.55;
@@ -717,7 +720,7 @@
 <div id="import-modal" class="modal-backdrop hidden">
   <div class="modal-card">
     <div class="modal-header">
-      <span>Story / Reihe als EPUB in Calibre importieren</span>
+      <span>Story / E-Book importieren</span>
       <button class="btn" id="close-import-btn">✕</button>
     </div>
     <div class="modal-body">
@@ -751,7 +754,7 @@
         </div>
         <div id="import-scan-list" class="scan-list"></div>
         <div class="modal-row" style="justify-content:flex-end;">
-          <button id="import-start-btn" class="btn btn-primary">⬇ In Calibre importieren</button>
+          <button id="import-start-btn" class="btn btn-primary">⬇ Importieren</button>
         </div>
       </div>
 
@@ -864,7 +867,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.4.0</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.4.1</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -1227,12 +1230,31 @@
   </div>
 </div>
 
+<!-- ==================== CUSTOM AMOLED DIALOG (CONFIRM / PROMPT / ALERT) ==================== -->
+<div id="iv-dialog-modal" class="modal-backdrop hidden" style="z-index:200;">
+  <div class="modal-card" style="max-width:440px;">
+    <div class="modal-header">
+      <span id="iv-dialog-title">InkVault</span>
+      <button class="btn btn-mini" id="iv-dialog-x">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="iv-dialog-msg" style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;color:var(--text);"></div>
+      <input type="text" id="iv-dialog-input" class="input hidden" style="width:100%;">
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+        <button type="button" id="iv-dialog-cancel" class="btn">Abbrechen</button>
+        <button type="button" id="iv-dialog-ok" class="btn btn-primary">OK</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast hidden"></div>
 
 <script>
 (() => {
   const MAX_DOM_CHAPTERS = 6;
   let allBooks = [];
+  let coverBust = Date.now();
   let customCollections = ["Leseliste", "Pausiert", "Re-Read"];
   let activeCollection = "";
   let libraryMeta = { mode: "calibre", path: "", defaultCalibre: "", defaultStandalone: "", calibreAvailable: false };
@@ -1311,6 +1333,49 @@
     clearTimeout(showToast._t);
     showToast._t = setTimeout(() => toastEl.classList.add("hidden"), 3200);
   }
+
+  function _openIvDialog({ title = "InkVault", msg = "", mode = "alert", defaultVal = "", okText = "OK", danger = false }) {
+    return new Promise(resolve => {
+      const modal = document.getElementById("iv-dialog-modal");
+      const titleEl = document.getElementById("iv-dialog-title");
+      const msgEl = document.getElementById("iv-dialog-msg");
+      const inpEl = document.getElementById("iv-dialog-input");
+      const cancelBtn = document.getElementById("iv-dialog-cancel");
+      const okBtn = document.getElementById("iv-dialog-ok");
+      const xBtn = document.getElementById("iv-dialog-x");
+
+      titleEl.textContent = title;
+      msgEl.textContent = msg;
+      okBtn.textContent = okText;
+      okBtn.className = danger ? "btn btn-danger" : "btn btn-primary";
+      cancelBtn.classList.toggle("hidden", mode === "alert");
+      inpEl.classList.toggle("hidden", mode !== "prompt");
+      inpEl.value = defaultVal || "";
+      modal.classList.remove("hidden");
+      if (mode === "prompt") setTimeout(() => { inpEl.focus(); inpEl.select(); }, 30);
+
+      const cleanup = (val) => {
+        modal.classList.add("hidden");
+        okBtn.onclick = null; cancelBtn.onclick = null; xBtn.onclick = null; inpEl.onkeydown = null;
+        modal.onclick = null;
+        window.removeEventListener("keydown", onEsc);
+        resolve(val);
+      };
+      const onEsc = (e) => { if (e.key === "Escape") { e.stopPropagation(); cleanup(mode === "prompt" ? null : false); } };
+      window.addEventListener("keydown", onEsc);
+      modal.onclick = (e) => { if (e.target === modal) cleanup(mode === "prompt" ? null : false); };
+      okBtn.onclick = () => cleanup(mode === "prompt" ? inpEl.value : true);
+      cancelBtn.onclick = () => cleanup(mode === "prompt" ? null : false);
+      xBtn.onclick = () => cleanup(mode === "prompt" ? null : false);
+      inpEl.onkeydown = (e) => {
+        if (e.key === "Enter") cleanup(inpEl.value);
+        else if (e.key === "Escape") cleanup(null);
+      };
+    });
+  }
+  const ivAlert = (msg, title = "Hinweis") => _openIvDialog({ title, msg, mode: "alert" });
+  const ivConfirm = (msg, title = "Bestätigen", danger = false) => _openIvDialog({ title, msg, mode: "confirm", okText: danger ? "Löschen" : "OK", danger });
+  const ivPrompt = (msg, defaultVal = "", title = "Eingabe") => _openIvDialog({ title, msg, mode: "prompt", defaultVal });
 
   function escapeHtml(str) {
     return String(str || "")
@@ -1448,7 +1513,7 @@
     continueBanner.classList.remove("hidden");
     const coverEl = document.getElementById("continue-cover");
     if (recent.has_cover) {
-      coverEl.src = `/api/cover/${recent.id}`;
+      coverEl.src = `/api/cover/${recent.id}?v=${coverBust}`;
       coverEl.style.display = "block";
     } else {
       coverEl.style.display = "none";
@@ -1518,7 +1583,7 @@
       const pct = getBookPct(book);
 
       const coverHtml = book.has_cover
-        ? `<img src="/api/cover/${book.id}" alt="" loading="lazy">`
+        ? `<img src="/api/cover/${book.id}?v=${coverBust}" alt="" loading="lazy">`
         : `<div class="cover-fallback"><div class="cover-fallback-title">${escapeHtml(book.title)}</div><div class="cover-fallback-author">${escapeHtml(book.authors)}</div></div>`;
 
       const seriesHtml = book.series
@@ -1572,7 +1637,9 @@
         e.stopPropagation();
         let srcUrl = book.sourceUrl || "";
         if (!srcUrl) {
-          srcUrl = prompt(`Quell-URL für „${book.title}“ (leer lassen, falls URL schon im EPUB gespeichert ist):`, "") || "";
+          const entered = await ivPrompt(`Quell-URL für „${book.title}“ (leer lassen, falls URL schon im EPUB gespeichert ist):`, "", "↻ Kapitel-Update");
+          if (entered === null) return;
+          srcUrl = entered;
         }
         openImportModal();
         importScanSection.classList.add("hidden");
@@ -2033,7 +2100,7 @@
     if (!currentBook) return;
     const { idx, ratio } = detectActiveChapterAndRatio();
     const ch = currentBook.chapters[idx];
-    const note = prompt("Optional: Kurze Notiz für dieses Lesezeichen (z. B. 'Geiler Kampf'):", "");
+    const note = await ivPrompt("Optional: Kurze Notiz für dieses Lesezeichen (z. B. 'Geiler Kampf'):", "", "🔖 Lesezeichen");
     if (note === null) return;
     const res = await fetch("/api/bookmark/add", {
       method: "POST",
@@ -2139,7 +2206,7 @@
 
   async function runScan() {
     const rawUrls = importUrlsEl.value.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
-    if (!rawUrls.length) return alert("Bitte mindestens eine URL eingeben.");
+    if (!rawUrls.length) return await ivAlert("Bitte mindestens eine URL eingeben.");
     importScanBtn.disabled = true;
     importScanBtn.textContent = "⏳ Scanne...";
     importLogBox.classList.add("hidden");
@@ -2157,7 +2224,7 @@
       importScanSection.classList.remove("hidden");
       renderScannedItems();
     } catch (e) {
-      alert("Scan-Fehler: " + e.message);
+      await ivAlert("Scan-Fehler: " + e.message, "Fehler");
     } finally {
       importScanBtn.disabled = false;
       importScanBtn.textContent = "🔍 Scannen";
@@ -2166,7 +2233,7 @@
 
   async function runImport() {
     const chosen = scannedItems.filter(it => it.selected !== false);
-    if (!chosen.length) return alert("Bitte mindestens einen Eintrag auswählen.");
+    if (!chosen.length) return await ivAlert("Bitte mindestens einen Eintrag auswählen.");
     importStartBtn.disabled = true;
     importStartBtn.textContent = "⏳ Importiere...";
     importLogBox.classList.remove("hidden");
@@ -2189,7 +2256,7 @@
     } catch (e) {
       importLogBox.textContent += "Fehler: " + e.message;
       importStartBtn.disabled = false;
-      importStartBtn.textContent = "⬇ In Calibre importieren";
+      importStartBtn.textContent = "⬇ Importieren";
     }
   }
 
@@ -2205,10 +2272,10 @@
           clearInterval(activeJobTimer);
           activeJobTimer = null;
           importStartBtn.disabled = false;
-          importStartBtn.textContent = "⬇ In Calibre importieren";
+          importStartBtn.textContent = "⬇ Importieren";
           const totalOk = (job.addedBookIds?.length || 0) + (job.updatedBookIds?.length || 0);
           if (totalOk > 0) {
-            importLogBox.textContent += `\n✅ Fertig! ${totalOk} Buch/Bücher in Calibre gespeichert.`;
+            importLogBox.textContent += `\n✅ Fertig! ${totalOk} Buch/Bücher in InkVault gespeichert.`;
             loadLibrary();
           }
         }
@@ -2269,9 +2336,9 @@
   document.getElementById("close-backup-btn").addEventListener("click", () => backupModal.classList.add("hidden"));
 
   document.getElementById("detach-btn").addEventListener("click", async () => {
-    const target = prompt("Zielordner für deine eigenständige InkVault-Bibliothek:", libraryMeta.defaultStandalone);
+    const target = await ivPrompt("Zielordner für deine eigenständige InkVault-Bibliothek:", libraryMeta.defaultStandalone, "Von Calibre trennen");
     if (!target || !target.trim()) return;
-    if (!confirm(`Alle ${allBooks.length} Bücher, Cover, Lesestände und Lesezeichen in „${target.trim()}“ kopieren und von Calibre trennen?\n(Deine Calibre-Bibliothek bleibt unberührt.)`)) return;
+    if (!(await ivConfirm(`Alle ${allBooks.length} Bücher, Cover, Lesestände und Lesezeichen in „${target.trim()}“ kopieren und von Calibre trennen?\n(Deine Calibre-Bibliothek bleibt unberührt.)`, "Von Calibre trennen"))) return;
     const btn = document.getElementById("detach-btn");
     btn.disabled = true;
     libMigrationStatus.textContent = "⏳ Kopiere Bücher, Cover und Lesestände...";
@@ -2299,10 +2366,10 @@
       const picked = await window.pywebview.api.browse_library_folder();
       if (picked) target = picked;
     } else {
-      target = prompt("Pfad zu deiner Calibre-Bibliothek (enthält metadata.db):", libraryMeta.defaultCalibre) || "";
+      target = (await ivPrompt("Pfad zu deiner Calibre-Bibliothek (enthält metadata.db):", libraryMeta.defaultCalibre, "Mit Calibre zusammenführen")) || "";
     }
     if (!target || !target.trim()) return;
-    if (!confirm(`Alle ${allBooks.length} Bücher nach „${target.trim()}“ (Calibre) importieren, Lesestände übertragen und danach den eigenständigen InkVault-Ordner löschen?\n(Bitte sicherstellen, dass die Calibre-Desktop-App geschlossen ist.)`)) return;
+    if (!(await ivConfirm(`Alle ${allBooks.length} Bücher nach „${target.trim()}“ (Calibre) importieren, Lesestände übertragen und danach den eigenständigen InkVault-Ordner löschen?\n(Bitte sicherstellen, dass die Calibre-Desktop-App geschlossen ist.)`, "Mit Calibre zusammenführen"))) return;
     const btn = document.getElementById("merge-btn");
     btn.disabled = true;
     libMigrationStatus.textContent = "⏳ Importiere Bücher in Calibre & übertrage Lesestände...";
@@ -2408,7 +2475,7 @@
     if (window.pywebview && window.pywebview.api) {
       next = await window.pywebview.api.browse_library_folder();
     } else {
-      next = prompt("Pfad zum Calibre-Bibliotheksordner (enthält metadata.db):", libPathText.textContent) || "";
+      next = (await ivPrompt("Pfad zum Calibre-Bibliotheksordner (enthält metadata.db):", libPathText.textContent, "Bibliotheksordner ändern")) || "";
     }
     if (!next || !next.trim()) return;
     const res = await fetch("/api/settings", {
@@ -2417,7 +2484,7 @@
       body: JSON.stringify({ library_path: next.trim() })
     });
     const data = await res.json();
-    if (data.error) alert(data.error);
+    if (data.error) await ivAlert(data.error, "Fehler");
     else loadLibrary();
   });
 
@@ -2511,32 +2578,32 @@
     {
       icon: "📚",
       title: "Willkommen in InkVault!",
-      desc: "Dein schneller AMOLED Webnovel- & EPUB-Reader. Kein Hintergrunddienst — wenn du das Fenster schließt, fährt alles sofort herunter.",
-      chips: ["AMOLED Darkmode", "Infinite Scroll", "0 % Hintergrundlast"]
+      desc: "Dein schneller AMOLED-Reader für Webnovels & E-Books (EPUB, FB2, PDF, TXT, HTML, MD). Kein Hintergrunddienst — sobald du das Fenster schließt, ist alles sofort aus.",
+      chips: ["AMOLED Darkmode", "Multi-Format", "0 % Hintergrundlast"]
     },
     {
-      icon: "⭐",
-      title: "Bibliothek, Filter & Weiterlesen",
-      desc: "Oben siehst du immer dein Weiterlesen-Banner für den 1-Klick-Einstieg. Mit den Status-Pills und dem ↑/↓-Sortierbutton findest du jedes Buch sofort.",
-      chips: ["Am Lesen / Fertig / ★ Favoriten", "Sortierung ↑ / ↓", "Serien-Badges #1 #2"]
+      icon: "🎨",
+      title: "Volle Typografie-Freiheit & Vorleser",
+      desc: "Im Buch kannst du unter ⚙ (S) Schriftart (auch eigene System-Fonts), Größe, alle Abstände, Blocksatz & Bionic Reading frei einstellen – dazu Offline-TTS (V) mit Schlaf-Timer & Auto-Scroll (A).",
+      chips: ["Eigene Schriftarten", "🔊 Vorlesen (V)", "⏬ Auto-Scroll (A)", "Bionic Reading"]
     },
     {
-      icon: "⬇",
-      title: "Storys & ganze Reihen importieren",
-      desc: "Klicke auf „+ Story importieren“ (oder nutze die Browser-Extension), um Links von SpaceBattles, AO3, QQ, FF.net & mehr als EPUB zu laden. Sequels werden chronologisch sortiert!",
-      chips: ["Auto-Reihen-Scan", "Browser-Session", "↻ In-Place Kapitel-Update"]
+      icon: "🖍",
+      title: "Markierungen, Lesezeichen & Volltextsuche",
+      desc: "Markiere Textstellen in 5 Farben inkl. Notizen, setze Lesezeichen (B), durchsuche das ganze Buch (Strg+K) und wechsle im Zen-Vollbild (F) nahtlos zu Band #2.",
+      chips: ["🖍 5 Highlight-Farben", "Strg+K Suche", "🔖 Lesezeichen (B)", "→ Smooth Band #2"]
     },
     {
-      icon: "🔍",
-      title: "Komfortabel lesen & suchen",
-      desc: "Im Buch hast du Volltextsuche über alle Kapitel (Strg+K mit ◀ 2/10 ▶ Stepper), Zen-Vollbild (F), Lesezeichen (🔖) und am Buchende einen smoothen Übergang zu Band #2.",
-      chips: ["Strg+K Suche", "F Vollbild", "🔖 Lesezeichen", "→ Smooth Band #2"]
+      icon: "📁",
+      title: "Sammlungen, Buch-Verwaltung & Story-Import",
+      desc: "Organisiere Bücher in eigenen Regalen, bearbeite Titel/Autor/Cover direkt über ✎, ziehe E-Books per Drag & Drop ins Fenster oder importiere ganze Reihen per Link / Browser-Extension.",
+      chips: ["Eigene Regale", "✎ Bearbeiten & Löschen", "Drag & Drop", "↻ Alle Kapitel prüfen"]
     },
     {
-      icon: "☁",
-      title: "Calibre, Eigenständig & Backup",
-      desc: "Unter „⚙ Bibliothek & Backup“ kannst du jederzeit zwischen Calibre & eigenständigem Modus wechseln (Merge/Trennen) und deine Lesestände als JSON sichern. Alle Details findest du immer unter „❓ Hilfe & FAQ“!",
-      chips: ["Calibre ↔ Eigenständig", "1-Klick JSON-Backup", "❓ Hilfe & FAQ"]
+      icon: "📱",
+      title: "2-Wege-WLAN-Sync, Calibre & Backup",
+      desc: "Synchronisiere Bücher, Lesestände, Markierungen & Sammlungen per QR-Code + PIN mit InkVault Mobile (Android/iOS), wechsle jederzeit zwischen Calibre & Eigenständig und sichere alles per JSON-Backup.",
+      chips: ["📱 2-Wege-WLAN-Sync", "Calibre ↔ Eigenständig", "JSON-Backup v2"]
     }
   ];
 
@@ -2617,7 +2684,8 @@
         const okCnt = (data.imported || []).length;
         const errCnt = (data.errors || []).length;
         if (okCnt > 0) {
-          showToast(`${okCnt} Buch/Bücher importiert${errCnt ? ` (${errCnt} Fehler)` : ""}!`);
+          closeImportModal();
+          showToast(`✅ ${okCnt} Buch/Bücher importiert${errCnt ? ` (${errCnt} Fehler)` : ""}!`);
           await loadLibrary();
         } else {
           showToast("Import fehlgeschlagen: " + (data.errors?.[0] || data.error || "Unbekannter Fehler"));
@@ -2926,7 +2994,7 @@
       };
       btn.oncontextmenu = async (e) => {
         e.preventDefault();
-        if (confirm(`Sammlung „${col}“ wirklich entfernen? (Bücher bleiben erhalten)`)) {
+        if (await ivConfirm(`Sammlung „${col}“ wirklich entfernen? (Bücher bleiben erhalten)`, "Sammlung entfernen", true)) {
           const r = await fetch("/api/collections/manage", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -2948,7 +3016,7 @@
     addBtn.textContent = "+ Sammlung";
     addBtn.title = "Neue Sammlung / Regal anlegen (Rechtsklick auf Regal zum Löschen)";
     addBtn.onclick = async () => {
-      const name = prompt("Name der neuen Sammlung (z. B. Sci-Fi, Favoriten 2026):");
+      const name = await ivPrompt("Name der neuen Sammlung (z. B. Sci-Fi, Favoriten 2026):", "", "Neue Sammlung");
       if (!name || !name.trim()) return;
       const r = await fetch("/api/collections/manage", {
         method: "POST",
@@ -3051,6 +3119,7 @@
         body: JSON.stringify({ bookId: bid, collections: Array.from(editBookCols) })
       });
       editBookModal.classList.add("hidden");
+      coverBust = Date.now();
       showToast("💾 Buch aktualisiert!");
       await loadLibrary();
     } catch (e) {
@@ -3062,7 +3131,7 @@
   document.getElementById("delete-book-btn").addEventListener("click", async () => {
     const bid = Number(document.getElementById("edit-book-id").value);
     const title = document.getElementById("edit-book-title").value;
-    if (!confirm(`Buch „${title}“ wirklich dauerhaft aus der Bibliothek löschen?`)) return;
+    if (!(await ivConfirm(`Buch „${title}“ wirklich dauerhaft aus der Bibliothek löschen?`, "Buch löschen", true))) return;
     try {
       const r = await fetch(`/api/book/${bid}/delete`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
       const d = await r.json();
@@ -3145,7 +3214,7 @@
 
   async function editHighlightNote(hl) {
     if (!currentBook) return;
-    const next = prompt(`Notiz bearbeiten (leer lassen zum Entfernen der Notiz; Abbrechen schließt):\n„${hl.text.slice(0, 80)}“`, hl.note || "");
+    const next = await ivPrompt(`„${hl.text.slice(0, 80)}“`, hl.note || "", "📝 Notiz bearbeiten");
     if (next === null) return;
     const r = await fetch("/api/highlight/update", {
       method: "POST",
@@ -3204,7 +3273,7 @@
     if (!currentBook || !pendingSelection) return;
     let note = "";
     if (askNote) {
-      const p = prompt("Notiz zur Markierung:", "");
+      const p = await ivPrompt("Notiz zur Markierung:", "", "📝 Markierung");
       if (p === null) { hideHighlightPopover(); return; }
       note = p;
     }
@@ -3220,8 +3289,13 @@
     if (d.ok) {
       currentBook.highlights = d.highlights || [];
       renderHighlights();
-      const block = chaptersContainer.querySelector(`.chapter-block[data-chapter-index="${chapterIndex}"] .chapter-content`);
-      if (block) applyUserHighlightsToChapter(block, chapterIndex);
+      if (settings.bionicReading) {
+        const { idx, ratio } = detectActiveChapterAndRatio();
+        jumpToChapter(idx, ratio);
+      } else {
+        const block = chaptersContainer.querySelector(`.chapter-block[data-chapter-index="${chapterIndex}"] .chapter-content`);
+        if (block) applyUserHighlightsToChapter(block, chapterIndex);
+      }
       showToast("🖍 Markierung gespeichert!");
     }
   }

@@ -61,14 +61,16 @@
     padding: max(14px, env(safe-area-inset-top)) 14px calc(86px + env(safe-area-inset-bottom));
   }
   .lib-header {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    margin-bottom: 14px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 14px; flex-wrap: nowrap;
   }
-  .brand { display: flex; align-items: center; gap: 10px; }
-  .brand img { width: 34px; height: 34px; border-radius: 9px; }
-  .brand h1 { margin: 0; font-size: 20px; letter-spacing: -0.3px; }
-  .brand small { display: block; font-size: 11px; color: var(--muted); }
-  .top-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 9px; min-width: 0; flex: 1; }
+  .brand img { width: 32px; height: 32px; border-radius: 9px; flex-shrink: 0; }
+  .brand > div { min-width: 0; }
+  .brand h1 { margin: 0; font-size: 18px; letter-spacing: -0.3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .brand small { display: block; font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .top-actions { display: flex; gap: 6px; flex-wrap: nowrap; flex-shrink: 0; margin-left: auto; align-items: center; }
+  .top-actions .btn { white-space: nowrap; }
 
   .search-row { display: flex; gap: 8px; margin-bottom: 12px; }
   .search-row .input { flex: 1; min-width: 0; }
@@ -264,9 +266,18 @@
   .theme-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
   .theme-btn {
     padding: 10px; border-radius: 10px; border: 1px solid var(--border);
-    background: var(--surface-2); font-size: 13px; font-weight: 600; cursor: pointer;
+    background: var(--surface-2); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer;
   }
   .theme-btn.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+  .tut-stage { text-align: center; padding: 14px 8px 6px; }
+  .tut-hero { font-size: 46px; margin-bottom: 10px; }
+  .tut-title { font-size: 17px; font-weight: 800; margin-bottom: 8px; }
+  .tut-desc { font-size: 13.5px; color: var(--muted); line-height: 1.55; margin-bottom: 14px; }
+  .tut-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+  .tut-chips span { font-size: 11.5px; padding: 4px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+  .tut-dots { display: flex; gap: 6px; justify-content: center; margin: 12px 0 4px; }
+  .tut-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--border); transition: all 0.2s; }
+  .tut-dot.active { width: 20px; border-radius: 99px; background: var(--accent); }
   .toast {
     position: fixed; bottom: 78px; left: 50%; transform: translateX(-50%); z-index: 120;
     background: var(--surface-2); border: 1px solid var(--accent); color: var(--text);
@@ -290,7 +301,7 @@
     <div class="top-actions">
       <button id="mob-update-btn" class="btn btn-sm hidden" style="background:linear-gradient(135deg,#7c6cff,#0ea5e9);border:none;color:#fff;">✨ Update</button>
       <button id="open-import-btn" class="btn btn-primary btn-sm">+ E-Book</button>
-      <button id="open-sync-btn" class="btn btn-sm">⇄ WLAN-Sync</button>
+      <button id="open-sync-btn" class="btn btn-sm">⇄ Sync</button>
     </div>
   </div>
 
@@ -302,6 +313,7 @@
       <option value="added">Hinzugefügt</option>
       <option value="title">A–Z</option>
     </select>
+    <button id="mob-sort-dir-btn" class="btn btn-sm" title="Sortierrichtung umkehren">↓</button>
   </div>
 
   <div class="filter-pills" id="filter-pills">
@@ -489,7 +501,7 @@
       <div class="info-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <strong>📊 Deine Mobile-Lesestatistik</strong>
-          <span style="font-size:11px;font-family:monospace;">v1.4.0</span>
+          <span style="font-size:11px;font-family:monospace;">v1.4.1</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-books" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Bücher</div></div>
@@ -498,6 +510,7 @@
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-hrs" style="font-weight:800;color:var(--accent);font-size:15px;">0 h</div><div style="font-size:10px;">Zeit ~</div></div>
         </div>
         <button id="mob-check-update-btn" class="btn btn-sm" style="width:100%;margin-top:10px;">🔄 Nach App-Update auf GitHub suchen</button>
+        <button id="mob-open-tut-btn" class="btn btn-sm" style="width:100%;margin-top:6px;">🎓 Schnellstart-Tutorial erneut anzeigen</button>
       </div>
       <div class="info-box">
         <strong>1. Als echte App installieren (iPhone &amp; Android):</strong><br>
@@ -706,6 +719,45 @@
   </div>
 </div>
 
+<!-- ==================== FIRST-START TUTORIAL MODAL ==================== -->
+<div id="mob-tut-modal" class="modal-backdrop hidden" style="z-index:180;">
+  <div class="modal-card" style="max-width:440px;">
+    <div class="modal-header">
+      <span>🎓 Schnellstart — InkVault</span>
+      <button class="btn btn-sm" id="mob-tut-close">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="mob-tut-host"></div>
+      <div id="mob-tut-dots" class="tut-dots"></div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted);cursor:pointer;justify-content:center;">
+        <input type="checkbox" id="mob-tut-dont-show" checked> Beim Start nicht mehr automatisch anzeigen
+      </label>
+      <div style="display:flex;justify-content:space-between;gap:8px;margin-top:4px;">
+        <button type="button" id="mob-tut-prev" class="btn btn-sm">← Zurück</button>
+        <button type="button" id="mob-tut-next" class="btn btn-primary btn-sm">Weiter →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== CUSTOM AMOLED DIALOG (CONFIRM / PROMPT / ALERT) ==================== -->
+<div id="iv-dialog-modal" class="modal-backdrop hidden" style="z-index:200;">
+  <div class="modal-card" style="max-width:400px;">
+    <div class="modal-header">
+      <span id="iv-dialog-title">InkVault</span>
+      <button class="btn btn-sm" id="iv-dialog-x">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="iv-dialog-msg" style="font-size:13.5px;line-height:1.5;white-space:pre-wrap;color:var(--text);"></div>
+      <input id="iv-dialog-input" class="input hidden" style="width:100%;">
+      <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+        <button type="button" id="iv-dialog-cancel" class="btn btn-sm">Abbrechen</button>
+        <button type="button" id="iv-dialog-ok" class="btn btn-primary btn-sm">OK</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <div id="toast" class="toast hidden"></div>
 
 <script>
@@ -796,17 +848,62 @@
         highlights: raw.highlights || {},
         collections: raw.collections || {},
         custom_collections: Array.isArray(raw.custom_collections) ? raw.custom_collections : ["Leseliste", "Pausiert", "Re-Read"],
+        tutorial_dismissed: !!raw.tutorial_dismissed,
         syncHost: raw.syncHost || "",
         syncPin: raw.syncPin || "",
       };
     } catch {
-      return { settings: { ...DEFAULT_MOB_SETTINGS }, progress: {}, favorites: [], bookmarks: {}, highlights: {}, collections: {}, custom_collections: ["Leseliste", "Pausiert", "Re-Read"], syncHost: "", syncPin: "" };
+      return { settings: { ...DEFAULT_MOB_SETTINGS }, progress: {}, favorites: [], bookmarks: {}, highlights: {}, collections: {}, custom_collections: ["Leseliste", "Pausiert", "Re-Read"], tutorial_dismissed: false, syncHost: "", syncPin: "" };
     }
   }
   const APP_STATE = loadLocalState();
   function saveLocalState() {
     try { localStorage.setItem(STATE_KEY, JSON.stringify(APP_STATE)); } catch {}
   }
+
+  // ==================== CUSTOM AMOLED DIALOGS ====================
+  function _openIvDialog({ title = "InkVault", msg = "", mode = "alert", defaultVal = "", okText = "OK", danger = false }) {
+    return new Promise(resolve => {
+      const modal = document.getElementById("iv-dialog-modal");
+      const titleEl = document.getElementById("iv-dialog-title");
+      const msgEl = document.getElementById("iv-dialog-msg");
+      const inpEl = document.getElementById("iv-dialog-input");
+      const cancelBtn = document.getElementById("iv-dialog-cancel");
+      const okBtn = document.getElementById("iv-dialog-ok");
+      const xBtn = document.getElementById("iv-dialog-x");
+
+      titleEl.textContent = title;
+      msgEl.textContent = msg;
+      okBtn.textContent = okText;
+      okBtn.className = danger ? "btn btn-sm btn-danger" : "btn btn-primary btn-sm";
+      cancelBtn.classList.toggle("hidden", mode === "alert");
+      inpEl.classList.toggle("hidden", mode !== "prompt");
+      inpEl.value = defaultVal || "";
+      modal.classList.remove("hidden");
+      if (mode === "prompt") setTimeout(() => { inpEl.focus(); inpEl.select(); }, 30);
+
+      const cleanup = (val) => {
+        modal.classList.add("hidden");
+        okBtn.onclick = null; cancelBtn.onclick = null; xBtn.onclick = null; inpEl.onkeydown = null;
+        modal.onclick = null;
+        window.removeEventListener("keydown", onEsc);
+        resolve(val);
+      };
+      const onEsc = (e) => { if (e.key === "Escape") { e.stopPropagation(); cleanup(mode === "prompt" ? null : false); } };
+      window.addEventListener("keydown", onEsc);
+      modal.onclick = (e) => { if (e.target === modal) cleanup(mode === "prompt" ? null : false); };
+      okBtn.onclick = () => cleanup(mode === "prompt" ? inpEl.value : true);
+      cancelBtn.onclick = () => cleanup(mode === "prompt" ? null : false);
+      xBtn.onclick = () => cleanup(mode === "prompt" ? null : false);
+      inpEl.onkeydown = (e) => {
+        if (e.key === "Enter") cleanup(inpEl.value);
+        else if (e.key === "Escape") cleanup(null);
+      };
+    });
+  }
+  const ivAlert = (msg, title = "Hinweis") => _openIvDialog({ title, msg, mode: "alert" });
+  const ivConfirm = (msg, title = "Bestätigen", danger = false) => _openIvDialog({ title, msg, mode: "confirm", okText: danger ? "Löschen" : "OK", danger });
+  const ivPrompt = (msg, defaultVal = "", title = "Eingabe") => _openIvDialog({ title, msg, mode: "prompt", defaultVal });
 
   // ==================== HELPERS ====================
   function escapeHtml(s) {
@@ -997,6 +1094,21 @@
       if (!rawHtml) continue;
       const hDoc = parser.parseFromString(rawHtml, "text/html");
       hDoc.querySelectorAll("script, style").forEach(el => el.remove());
+      // Resolve inline chapter images from EPUB ZIP into data URLs
+      const chDir = item.href.includes("/") ? item.href.slice(0, item.href.lastIndexOf("/")) : "";
+      for (const imgEl of Array.from(hDoc.querySelectorAll("img[src], image[href]"))) {
+        const rawSrc = imgEl.getAttribute("src") || imgEl.getAttribute("href") || "";
+        if (!rawSrc || rawSrc.startsWith("data:") || rawSrc.startsWith("http")) continue;
+        const imgPath = resolveRelPath(chDir, rawSrc.split("#")[0]);
+        const imgBytes = await zip.readBytes(imgPath);
+        if (imgBytes) {
+          const low = imgPath.toLowerCase();
+          const mime = low.endsWith(".png") ? "image/png" : low.endsWith(".webp") ? "image/webp" : low.endsWith(".gif") ? "image/gif" : low.endsWith(".svg") ? "image/svg+xml" : "image/jpeg";
+          const dataUrl = bytesToDataUrl(imgBytes, mime);
+          if (imgEl.tagName.toLowerCase() === "img") imgEl.setAttribute("src", dataUrl);
+          else imgEl.setAttribute("href", dataUrl);
+        }
+      }
       const body = hDoc.body ? hDoc.body.innerHTML : rawHtml;
       const hEl = hDoc.querySelector("h1, h2, h3");
       const chTitle = (hEl && hEl.textContent.trim()) || `Kapitel ${chapters.length + 1}`;
@@ -1062,7 +1174,7 @@
     } else {
       sections.forEach((sec, i) => {
         const t = sec.querySelector(":scope > title")?.textContent?.replace(/\s+/g, " ").trim() || `Kapitel ${i + 1}`;
-        const ps = Array.from(sec.querySelectorAll("p")).map(p => `<p>${escapeHtml(p.textContent)}</p>`).join("");
+        const ps = Array.from(sec.querySelectorAll("p")).filter(p => !p.closest("title")).map(p => `<p>${escapeHtml(p.textContent)}</p>`).join("");
         chapters.push({ index: i, title: t, html: `<h2>${escapeHtml(t)}</h2>` + ps });
       });
     }
@@ -1108,22 +1220,232 @@
     return { title, authors: "Unbekannt", format: "MD", coverDataUrl: "", chapters };
   }
 
-  function parsePdfBasic(buf, fileName) {
-    // Lightweight client-side text extraction for uncompressed PDF text streams
-    const raw = new TextDecoder("latin1").decode(new Uint8Array(buf));
-    const chunks = [];
-    const re = /\(([^()\\]*(?:\\.[^()\\]*)*)\)\s*Tj/g;
-    let m;
-    while ((m = re.exec(raw)) !== null) {
-      const t = m[1].replace(/\\n/g, "\n").replace(/\\([()\\])/g, "$1");
-      if (t.trim()) chunks.push(t);
+  async function inflateZlib(bytes) {
+    for (const fmt of ["deflate", "deflate-raw"]) {
+      try {
+        const ds = new DecompressionStream(fmt);
+        const writer = ds.writable.getWriter();
+        writer.write(bytes);
+        writer.close();
+        const out = await new Response(ds.readable).arrayBuffer();
+        return new Uint8Array(out);
+      } catch {}
     }
-    const text = chunks.join(" ").trim();
-    const title = fileName.replace(/\.pdf$/i, "");
-    const chapters = text.length > 60
-      ? parseTxtContent(text, title)
-      : [{ index: 0, title, html: "<p><em>Diese PDF nutzt komprimierte oder gescannte Seiten. Tipp: Importiere sie über InkVault Desktop oder nutze das EPUB-Format für bestes AMOLED-Lesen.</em></p>" }];
-    return { title, authors: "Unbekannt", format: "PDF", coverDataUrl: "", chapters };
+    return null;
+  }
+
+  function decodePdfString(rawStr) {
+    let out = "";
+    for (let i = 0; i < rawStr.length; i++) {
+      const c = rawStr[i];
+      if (c === "\\" && i + 1 < rawStr.length) {
+        const nxt = rawStr[++i];
+        if (nxt === "n") out += "\n";
+        else if (nxt === "r") out += "\r";
+        else if (nxt === "t") out += "\t";
+        else if (nxt === "b") out += "\b";
+        else if (nxt === "f") out += "\f";
+        else if (nxt === "(" || nxt === ")" || nxt === "\\") out += nxt;
+        else if (/[0-7]/.test(nxt)) {
+          let oct = nxt;
+          if (i + 1 < rawStr.length && /[0-7]/.test(rawStr[i + 1])) oct += rawStr[++i];
+          if (i + 1 < rawStr.length && /[0-7]/.test(rawStr[i + 1])) oct += rawStr[++i];
+          out += String.fromCharCode(parseInt(oct, 8));
+        } else if (nxt === "\r" || nxt === "\n") {
+          if (nxt === "\r" && rawStr[i + 1] === "\n") i++;
+        } else out += nxt;
+      } else {
+        out += c;
+      }
+    }
+    // Handle UTF-16BE BOM (\xFE\xFF)
+    if (out.length >= 2 && out.charCodeAt(0) === 0xFE && out.charCodeAt(1) === 0xFF) {
+      let u16 = "";
+      for (let j = 2; j + 1 < out.length; j += 2) {
+        u16 += String.fromCharCode((out.charCodeAt(j) << 8) | out.charCodeAt(j + 1));
+      }
+      return u16;
+    }
+    return out;
+  }
+
+  function decodePdfHex(hexStr, cmap) {
+    const clean = hexStr.replace(/\s+/g, "").toUpperCase();
+    if (!clean) return "";
+    if (clean.startsWith("FEFF")) {
+      let u16 = "";
+      for (let i = 4; i + 3 < clean.length; i += 4) u16 += String.fromCharCode(parseInt(clean.slice(i, i + 4), 16));
+      return u16;
+    }
+    if (cmap && cmap.size > 0) {
+      let out = "";
+      let i = 0;
+      while (i < clean.length) {
+        let matched = false;
+        for (const len of [4, 2]) {
+          if (i + len <= clean.length) {
+            const key = clean.slice(i, i + len);
+            if (cmap.has(key)) { out += cmap.get(key); i += len; matched = true; break; }
+          }
+        }
+        if (!matched) {
+          const code = parseInt(clean.slice(i, i + 2), 16);
+          if (code >= 32 && code <= 126) out += String.fromCharCode(code);
+          i += 2;
+        }
+      }
+      return out;
+    }
+    let out = "";
+    const step = (clean.length % 4 === 0 && /^00[2-7][0-9A-F]/.test(clean)) ? 4 : 2;
+    for (let i = 0; i + step <= clean.length; i += step) {
+      const code = parseInt(clean.slice(i, i + step), 16);
+      if (code >= 32 || code === 10 || code === 13 || code === 9) out += String.fromCharCode(code);
+    }
+    return out;
+  }
+
+  function parseToUnicodeCMap(txt, cmap) {
+    const bfCharRe = /beginbfchar([\s\S]*?)endbfchar/g;
+    let m;
+    while ((m = bfCharRe.exec(txt)) !== null) {
+      const pairRe = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g;
+      let pm;
+      while ((pm = pairRe.exec(m[1])) !== null) {
+        const src = pm[1].toUpperCase();
+        const dstHex = pm[2];
+        let ch = "";
+        for (let i = 0; i + 3 < dstHex.length; i += 4) ch += String.fromCharCode(parseInt(dstHex.slice(i, i + 4), 16));
+        if (!ch && dstHex.length === 2) ch = String.fromCharCode(parseInt(dstHex, 16));
+        if (ch) cmap.set(src, ch);
+      }
+    }
+    const bfRangeRe = /beginbfrange([\s\S]*?)endbfrange/g;
+    while ((m = bfRangeRe.exec(txt)) !== null) {
+      const lineRe = /<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>/g;
+      let lm;
+      while ((lm = lineRe.exec(m[1])) !== null) {
+        const start = parseInt(lm[1], 16);
+        const end = parseInt(lm[2], 16);
+        const dstStart = parseInt(lm[3], 16);
+        const padLen = lm[1].length;
+        if (end - start <= 512) {
+          for (let c = start; c <= end; c++) {
+            const key = c.toString(16).toUpperCase().padStart(padLen, "0");
+            cmap.set(key, String.fromCharCode(dstStart + (c - start)));
+          }
+        }
+      }
+    }
+  }
+
+  function extractTextFromPdfStream(streamTxt, cmap) {
+    const out = [];
+    const btRe = /BT([\s\S]*?)ET/g;
+    let bm;
+    while ((bm = btRe.exec(streamTxt)) !== null) {
+      const block = bm[1];
+      let line = "";
+      // Match literal strings, hex strings, TJ arrays, and line-break operators
+      const tokRe = /\(([^()\\]*(?:\\.[^()\\]*)*)\)\s*(?:Tj|'|")|<([0-9A-Fa-f\s]+)>\s*(?:Tj|'|")|\[([\s\S]*?)\]\s*TJ|(-?\d+(?:\.\d+)?)\s+(-?\d+(?:\.\d+)?)\s+T[dD]|T\*/g;
+      let tm;
+      while ((tm = tokRe.exec(block)) !== null) {
+        if (tm[1] !== undefined) {
+          line += decodePdfString(tm[1]);
+        } else if (tm[2] !== undefined) {
+          line += decodePdfHex(tm[2], cmap);
+        } else if (tm[3] !== undefined) {
+          const arr = tm[3];
+          const itemRe = /\(([^()\\]*(?:\\.[^()\\]*)*)\)|<([0-9A-Fa-f\s]+)>|(-?\d+(?:\.\d+)?)/g;
+          let am;
+          while ((am = itemRe.exec(arr)) !== null) {
+            if (am[1] !== undefined) line += decodePdfString(am[1]);
+            else if (am[2] !== undefined) line += decodePdfHex(am[2], cmap);
+            else if (am[3] !== undefined && Number(am[3]) < -140) line += " ";
+          }
+        } else if (tm[5] !== undefined) {
+          if (Math.abs(Number(tm[5])) > 5 && line.trim()) { out.push(line.trim()); line = ""; }
+        } else if (tm[0] === "T*") {
+          if (line.trim()) { out.push(line.trim()); line = ""; }
+        }
+      }
+      if (line.trim()) out.push(line.trim());
+    }
+    return out.join("\n");
+  }
+
+  async function parsePdfFull(buf, fileName) {
+    const u8 = new Uint8Array(buf);
+    const raw = new TextDecoder("latin1").decode(u8);
+    let title = fileName.replace(/\.pdf$/i, "").replace(/_/g, " ").trim();
+    let authors = "Unbekannt";
+    const tMatch = raw.match(/\/Title\s*\(([^()\\]*(?:\\.[^()\\]*)*)\)/);
+    if (tMatch && tMatch[1].trim()) {
+      const decT = decodePdfString(tMatch[1]).trim();
+      if (decT.length > 1 && decT.length < 180) title = decT;
+    }
+    const aMatch = raw.match(/\/Author\s*\(([^()\\]*(?:\\.[^()\\]*)*)\)/);
+    if (aMatch && aMatch[1].trim()) {
+      const decA = decodePdfString(aMatch[1]).trim();
+      if (decA.length > 1 && decA.length < 120) authors = decA;
+    }
+
+    const cmap = new Map();
+    const contentStreams = [];
+    let coverDataUrl = "";
+
+    // Scan all PDF stream objects
+    let pos = 0;
+    while (pos < raw.length) {
+      const sIdx = raw.indexOf("stream", pos);
+      if (sIdx < 0) break;
+      const header = raw.slice(Math.max(0, sIdx - 400), sIdx);
+      let dataStart = sIdx + 6;
+      if (raw[dataStart] === "\r" && raw[dataStart + 1] === "\n") dataStart += 2;
+      else if (raw[dataStart] === "\n" || raw[dataStart] === "\r") dataStart += 1;
+      const eIdx = raw.indexOf("endstream", dataStart);
+      if (eIdx < 0) break;
+      let dataEnd = eIdx;
+      if (dataEnd > dataStart && raw[dataEnd - 1] === "\n") dataEnd--;
+      if (dataEnd > dataStart && raw[dataEnd - 1] === "\r") dataEnd--;
+      pos = eIdx + 9;
+
+      const slice = u8.subarray(dataStart, dataEnd);
+      if (!slice.length) continue;
+
+      // Extract first embedded JPEG as cover if present
+      if (!coverDataUrl && /\/DCTDecode/i.test(header) && slice.length > 3000 && slice[0] === 0xFF && slice[1] === 0xD8) {
+        coverDataUrl = bytesToDataUrl(slice, "image/jpeg");
+        continue;
+      }
+      if (/\/Subtype\s*\/Image/i.test(header)) continue;
+
+      let decodedBytes = slice;
+      if (/\/FlateDecode/i.test(header)) {
+        const inf = await inflateZlib(slice);
+        if (!inf) continue;
+        decodedBytes = inf;
+      }
+      const txt = new TextDecoder("latin1").decode(decodedBytes);
+      if (txt.includes("beginbfchar") || txt.includes("beginbfrange")) {
+        parseToUnicodeCMap(txt, cmap);
+      } else if (txt.includes("BT") && (txt.includes("Tj") || txt.includes("TJ"))) {
+        contentStreams.push(txt);
+      }
+    }
+
+    const textParts = [];
+    for (const st of contentStreams) {
+      const t = extractTextFromPdfStream(st, cmap);
+      if (t.trim()) textParts.push(t.trim());
+    }
+    const fullText = textParts.join("\n\n").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+    // Ensure single line breaks in PDF streams become clean paragraphs
+    const paraText = fullText.replace(/([^\n])\n([^\n])/g, "$1\n\n$2");
+    const chapters = paraText.length > 40
+      ? parseTxtContent(paraText, title)
+      : [{ index: 0, title, html: "<p><em>Diese PDF besteht vermutlich aus gescannten Bildern oder nutzt eine spezielle Verschlüsselung. Tipp: Importiere sie über InkVault Desktop oder nutze das EPUB-Format für bestes AMOLED-Lesen.</em></p>" }];
+    return { title, authors, format: "PDF", coverDataUrl, chapters };
   }
 
   async function parseAnyEbook(buf, fileName) {
@@ -1132,8 +1454,8 @@
     if (ext === "fb2") return parseFb2Content(new TextDecoder("utf-8").decode(buf), fileName);
     if (ext === "html" || ext === "htm") return parseHtmlContent(new TextDecoder("utf-8").decode(buf), fileName);
     if (ext === "md") return parseMdContent(new TextDecoder("utf-8").decode(buf), fileName);
-    if (ext === "pdf") return parsePdfBasic(buf, fileName);
-    const title = fileName.replace(/\.[^.]+$/, "");
+    if (ext === "pdf") return await parsePdfFull(buf, fileName);
+    const title = fileName.replace(/\.[^.]+$/, "").replace(/_/g, " ").trim();
     return { title, authors: "Unbekannt", format: "TXT", coverDataUrl: "", chapters: parseTxtContent(new TextDecoder("utf-8").decode(buf), title) };
   }
 
@@ -1141,6 +1463,7 @@
   let allBooks = [];
   let activeFilter = "all";
   let activeCollection = "";
+  let mobSortDesc = true;
 
   function renderMobCollections() {
     const bar = document.getElementById("mob-collection-pills");
@@ -1165,8 +1488,8 @@
     const addBtn = document.createElement("button");
     addBtn.className = "pill";
     addBtn.textContent = "+ Regal";
-    addBtn.onclick = () => {
-      const n = prompt("Neue Sammlung anlegen:");
+    addBtn.onclick = async () => {
+      const n = await ivPrompt("Name der neuen Sammlung:", "", "Neue Sammlung");
       if (!n || !n.trim()) return;
       if (!APP_STATE.custom_collections.includes(n.trim())) {
         APP_STATE.custom_collections.push(n.trim());
@@ -1228,11 +1551,12 @@
       return true;
     });
 
+    const dir = mobSortDesc ? 1 : -1;
     list.sort((a, b) => {
-      if (sortBy === "title") return a.title.localeCompare(b.title);
-      if (sortBy === "progress") return getProgressPct(b) - getProgressPct(a);
-      if (sortBy === "added") return (b.addedAt || 0) - (a.addedAt || 0);
-      return (APP_STATE.progress[b.id]?.updatedAt || 0) - (APP_STATE.progress[a.id]?.updatedAt || 0);
+      if (sortBy === "title") return (mobSortDesc ? 1 : -1) * a.title.localeCompare(b.title, "de");
+      if (sortBy === "progress") return dir * (getProgressPct(b) - getProgressPct(a));
+      if (sortBy === "added") return dir * ((b.addedAt || 0) - (a.addedAt || 0));
+      return dir * ((APP_STATE.progress[b.id]?.updatedAt || 0) - (APP_STATE.progress[a.id]?.updatedAt || 0));
     });
 
     if (!list.length) {
@@ -1297,8 +1621,15 @@
     grid.querySelectorAll("[data-del]").forEach(btn => {
       btn.addEventListener("click", async (e) => {
         e.stopPropagation();
-        if (!confirm("Dieses Buch vom Gerät entfernen?")) return;
-        await dbDeleteBook(btn.dataset.del);
+        if (!(await ivConfirm("Dieses Buch wirklich vom Gerät entfernen?", "Buch entfernen", true))) return;
+        const id = btn.dataset.del;
+        await dbDeleteBook(id);
+        delete APP_STATE.progress[id];
+        delete APP_STATE.bookmarks[id];
+        delete APP_STATE.highlights[id];
+        delete APP_STATE.collections[id];
+        APP_STATE.favorites = (APP_STATE.favorites || []).filter(x => x !== id);
+        saveLocalState();
         await loadLibrary();
         showToast("Buch entfernt.");
       });
@@ -1313,6 +1644,9 @@
   function openBook(bookId) {
     const book = allBooks.find(b => b.id === bookId);
     if (!book) return;
+    if (!book.chapters || !book.chapters.length) {
+      book.chapters = [{ index: 0, title: book.title || "Inhalt", html: "<p><em>Kein lesbarer Inhalt gefunden.</em></p>" }];
+    }
     currentBook = book;
     const saved = APP_STATE.progress[book.id];
     currentChapterIdx = Math.min(Math.max(0, saved?.chapterIndex || 0), book.chapters.length - 1);
@@ -1396,9 +1730,9 @@
   document.getElementById("next-ch-btn").addEventListener("click", () => renderChapter(currentChapterIdx + 1));
 
   // Bookmarks & TOC
-  document.getElementById("add-bm-btn").addEventListener("click", () => {
+  document.getElementById("add-bm-btn").addEventListener("click", async () => {
     if (!currentBook) return;
-    const note = prompt("Notiz für dieses Lesezeichen (optional):", "") ?? null;
+    const note = await ivPrompt("Notiz für dieses Lesezeichen (optional):", "", "🔖 Lesezeichen");
     if (note === null) return;
     const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
     const bm = {
@@ -1600,9 +1934,12 @@
       }
     }
     fileInput.value = "";
-    prog.textContent = ok ? `✅ ${ok} Buch/Bücher gespeichert!` : "";
+    prog.textContent = "";
     await loadLibrary();
-    if (ok) showToast(`${ok} Buch/Bücher offline importiert!`);
+    if (ok) {
+      document.getElementById("import-modal").classList.add("hidden");
+      showToast(`✅ ${ok} Buch/Bücher offline importiert!`);
+    }
   });
 
   // ==================== 2-WAY WLAN-SYNC ====================
@@ -1648,6 +1985,10 @@
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || "Verbindung abgelehnt");
       APP_STATE.syncHost = host;
+      if (Array.isArray(data.custom_collections)) {
+        data.custom_collections.forEach(c => { if (c && !APP_STATE.custom_collections.includes(c)) APP_STATE.custom_collections.push(c); });
+        renderMobCollections();
+      }
       APP_STATE.syncPin = pin;
       saveLocalState();
       lastPcManifest = data;
@@ -1964,7 +2305,7 @@
   });
   document.getElementById("mob-edit-delete").addEventListener("click", async () => {
     const id = document.getElementById("mob-edit-id").value;
-    if (!confirm("Dieses Buch wirklich vom Gerät löschen?")) return;
+    if (!(await ivConfirm("Dieses Buch wirklich vom Gerät löschen?", "Buch löschen", true))) return;
     await dbDeleteBook(id);
     delete APP_STATE.progress[id];
     delete APP_STATE.bookmarks[id];
@@ -2019,9 +2360,9 @@
           const mk = document.createElement("mark");
           mk.className = `user-hl hl-${hl.color || "yellow"}`;
           mk.textContent = m[0];
-          mk.onclick = (e) => {
+          mk.onclick = async (e) => {
             e.stopPropagation();
-            const nxt = prompt(`Notiz bearbeiten:\n„${hl.text.slice(0, 70)}“`, hl.note || "");
+            const nxt = await ivPrompt(`„${hl.text.slice(0, 70)}“`, hl.note || "", "📝 Notiz bearbeiten");
             if (nxt === null) return;
             hl.note = nxt.trim();
             saveLocalState();
@@ -2051,11 +2392,11 @@
       mobHlBar.classList.add("hidden");
     }
   });
-  function saveMobHighlight(color, askNote = false) {
+  async function saveMobHighlight(color, askNote = false) {
     if (!currentBook || !mobPendingSel) return;
     let note = "";
     if (askNote) {
-      const p = prompt("Notiz zur Markierung:", "");
+      const p = await ivPrompt("Notiz zur Markierung:", "", "📝 Markierung");
       if (p === null) return;
       note = p.trim();
     }
@@ -2199,7 +2540,7 @@
   });
 
   // ==================== MOBILE AUTO-UPDATE CHECK & STATS ====================
-  const MOBILE_VERSION = "1.4.0";
+  const MOBILE_VERSION = "1.4.1";
   let mobLatestRel = null;
   function parseVer(v) {
     return (String(v || "").match(/\d+/g) || ["0"]).slice(0, 4).map(Number);
@@ -2288,9 +2629,89 @@
     });
   });
 
+  // ==================== FIRST-START TUTORIAL ====================
+  const MOB_TUT_SLIDES = [
+    {
+      icon: "📚",
+      title: "Willkommen in InkVault!",
+      desc: "Dein schneller AMOLED-Reader für Webnovels & E-Books. Alle Bücher bleiben zu 100 % privat und offline direkt auf deinem Gerät gespeichert.",
+      chips: ["100 % Privat & Offline", "AMOLED Schwarz", "EPUB · FB2 · PDF · TXT · HTML · MD"]
+    },
+    {
+      icon: "🎨",
+      title: "Volle Typografie-Freiheit",
+      desc: "Tippe im Buch auf ⚙, um Schriftart (auch eigene System-Fonts), Größe, Zeilen-/Absatz-/Buchstaben- & Wortabstand, Blocksatz und Bionic Reading frei einzustellen.",
+      chips: ["Eigene Schriftarten", "Alle Abstände frei", "Bionic Reading"]
+    },
+    {
+      icon: "🔊",
+      title: "Vorlesen, Auto-Scroll & Markierungen",
+      desc: "Lass dir Kapitel per TTS (🔊) inkl. Schlaf-Timer vorlesen, nutze Auto-Scroll (⏬) oder markiere Textstellen in 5 Farben inkl. Notizen.",
+      chips: ["🔊 Offline-Vorleser", "⏱ Schlaf-Timer", "🖍 5 Highlight-Farben"]
+    },
+    {
+      icon: "📁",
+      title: "Sammlungen & Buch-Verwaltung",
+      desc: "Organisiere deine Bibliothek in eigenen Regalen (Leseliste, Pausiert, Re-Read …) und bearbeite Titel, Autor oder Cover direkt über ✎.",
+      chips: ["Eigene Regale", "✎ Cover & Metadaten", "★ Favoriten & Filter"]
+    },
+    {
+      icon: "⇄",
+      title: "2-Wege-WLAN-Sync mit PC/Mac",
+      desc: "Synchronisiere Lesestände, Lesezeichen, Markierungen, Sammlungen und komplette E-Books kabellos im eigenen WLAN mit InkVault Desktop – oder per JSON-Backup.",
+      chips: ["QR-Code + PIN", "Smart Merge", "JSON-Backup v2"]
+    }
+  ];
+  let mobTutStep = 0;
+  function renderMobTut() {
+    const s = MOB_TUT_SLIDES[mobTutStep];
+    document.getElementById("mob-tut-host").innerHTML = `
+      <div class="tut-stage">
+        <div class="tut-hero">${s.icon}</div>
+        <div class="tut-title">${escapeHtml(s.title)}</div>
+        <div class="tut-desc">${escapeHtml(s.desc)}</div>
+        <div class="tut-chips">${s.chips.map(c => `<span>${escapeHtml(c)}</span>`).join("")}</div>
+      </div>
+    `;
+    document.getElementById("mob-tut-dots").innerHTML = MOB_TUT_SLIDES.map((_, i) => `<div class="tut-dot ${i === mobTutStep ? "active" : ""}"></div>`).join("");
+    document.getElementById("mob-tut-prev").classList.toggle("hidden", mobTutStep === 0);
+    document.getElementById("mob-tut-next").textContent = mobTutStep === MOB_TUT_SLIDES.length - 1 ? "✅ Loslegen" : "Weiter →";
+  }
+  function openMobTut(step = 0) {
+    mobTutStep = step;
+    document.getElementById("mob-tut-dont-show").checked = true;
+    renderMobTut();
+    document.getElementById("mob-tut-modal").classList.remove("hidden");
+  }
+  function closeMobTut() {
+    if (document.getElementById("mob-tut-dont-show").checked) {
+      APP_STATE.tutorial_dismissed = true;
+      saveLocalState();
+    }
+    document.getElementById("mob-tut-modal").classList.add("hidden");
+  }
+  document.getElementById("mob-tut-close").addEventListener("click", closeMobTut);
+  document.getElementById("mob-tut-prev").addEventListener("click", () => { if (mobTutStep > 0) { mobTutStep--; renderMobTut(); } });
+  document.getElementById("mob-tut-next").addEventListener("click", () => {
+    if (mobTutStep < MOB_TUT_SLIDES.length - 1) { mobTutStep++; renderMobTut(); }
+    else closeMobTut();
+  });
+  document.getElementById("mob-open-tut-btn").addEventListener("click", () => {
+    document.getElementById("info-modal").classList.add("hidden");
+    openMobTut(0);
+  });
+  document.getElementById("mob-sort-dir-btn").addEventListener("click", () => {
+    mobSortDesc = !mobSortDesc;
+    document.getElementById("mob-sort-dir-btn").textContent = mobSortDesc ? "↓" : "↑";
+    renderLibrary();
+  });
+
   applySettings();
   initSyncParams();
   loadLibrary();
+  if (!APP_STATE.tutorial_dismissed && !new URLSearchParams(location.search).get("pin")) {
+    setTimeout(() => openMobTut(0), 250);
+  }
   setTimeout(() => checkMobUpdate(false), 2000);
   // Auto-open sync modal if launched straight from PC QR code (?pin=XXXX)
   if (new URLSearchParams(location.search).get("pin")) {

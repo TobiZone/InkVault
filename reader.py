@@ -48,7 +48,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.4.1"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
@@ -1047,7 +1047,17 @@ class GenericBook:
     def _parse_pdf(self):
         from pypdf import PdfReader
 
-        pr = PdfReader(str(self.epub_path))
+        try:
+            pr = PdfReader(str(self.epub_path))
+            if getattr(pr, "is_encrypted", False):
+                try:
+                    pr.decrypt("")
+                except Exception:
+                    self._add_chapter(self.title, "<p><em>Diese PDF-Datei ist passwortgeschützt und kann nicht gelesen werden.</em></p>")
+                    return
+        except Exception as e:
+            self._add_chapter(self.title, f"<p><em>PDF konnte nicht gelesen werden: {html.escape(str(e))}</em></p>")
+            return
         if pr.metadata and pr.metadata.title and str(pr.metadata.title).strip():
             self.title = str(pr.metadata.title).strip()
         total_pages = len(pr.pages)
@@ -1219,7 +1229,8 @@ def detach_from_calibre(target_standalone_dir: Path) -> dict:
         new_db["next_id"] += 1
 
         safe_stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", b["title"])[:60].strip("_") or f"book_{new_id}"
-        fname = f"{new_id}_{safe_stem}.epub"
+        ext = epub_path.suffix.lower() or ".epub"
+        fname = f"{new_id}_{safe_stem}{ext}"
         dest_epub = books_dir / fname
         shutil.copy2(epub_path, dest_epub)
 
@@ -1233,6 +1244,7 @@ def detach_from_calibre(target_standalone_dir: Path) -> dict:
             {
                 "id": new_id,
                 "title": b["title"],
+                "format": (b.get("format") or ext.lstrip(".")).upper(),
                 "authors": b["authors"],
                 "series": b.get("series") or "",
                 "series_index": b.get("series_index"),
@@ -1585,7 +1597,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                 book_id = int(m_cover.group(1))
                 cover_file = resolve_cover_file(book_id)
                 if cover_file and cover_file.exists():
-                    self._send_bytes(cover_file.read_bytes(), "image/jpeg")
+                    self._send_bytes(cover_file.read_bytes(), "image/jpeg", cache_control="no-cache")
                 else:
                     self._send_json({"error": "Kein Cover vorhanden"}, status=404)
                 return
