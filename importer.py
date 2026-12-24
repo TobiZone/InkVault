@@ -693,63 +693,142 @@ def download_reddit_series_to_epub(
     return build_epub_from_chapters(out_path, title, author or "r/HFY", chapters)
 
 
-def _run_fanficfare_inprocess(args: list[str], cwd: Path) -> None:
-    """Run FanFicFare CLI cleanly without spawning a visible terminal (works both frozen & unfrozen)."""
-    if getattr(sys, "frozen", False):
-        # Running inside PyInstaller --noconsole EXE: sys.stdout/stderr/stdin are None,
-        # which causes FanFicFare to crash with "'NoneType' object has no attribute 'isatty'".
-        import io
-        from fanficfare import cli as fff_cli
+_FFF_LOCK = threading.Lock()
 
+
+def _run_fanficfare_inprocess(
+    args: list[str],
+    cwd: Path,
+    on_log: Callable[[str], None] | None = None,
+    on_progress: Callable[[int, int, str], None] | None = None,
+) -> None:
+    """Run FanFicFare CLI in-process with live chapter/page progress hooks (works frozen & unfrozen)."""
+    import io
+    from fanficfare import cli as fff_cli
+    from fanficfare.adapters.base_adapter import BaseSiteAdapter
+
+    with _FFF_LOCK:
         old_cwd = os.getcwd()
         old_out, old_err, old_in = sys.stdout, sys.stderr, sys.stdin
         buf_out, buf_err, buf_in = io.StringIO(), io.StringIO(), io.StringIO("")
+
+        orig_extract = BaseSiteAdapter.doExtractChapterUrlsAndMetadata
+        orig_get_ch = BaseSiteAdapter.getChapterTextNum
+        orig_get_req = BaseSiteAdapter.get_request
+
+        state = {"chapters_started": False, "last_req_log": 0.0, "req_count": 0}
+
+        def hooked_extract(self, get_cover=True):
+            if on_log:
+                on_log("  ↳ Lade Story-Metadaten & Kapitelverzeichnis…")
+            if on_progress:
+                on_progress(0, 0, "Lade Metadaten…")
+            res = orig_extract(self, get_cover=get_cover)
+            try:
+                total_ch = int(self.num_chapters() or 0)
+                if total_ch > 0:
+                    if on_log:
+                        on_log(f"  ↳ {total_ch} Kapitel gefunden — starte Download…")
+                    if on_progress:
+                        on_progress(0, total_ch, f"Kapitel 0/{total_ch}")
+            except Exception:
+                pass
+            return res
+
+        def hooked_get_ch(self, url, index):
+            state["chapters_started"] = True
+            total_ch = 0
+            ch_title = ""
+            try:
+                total_ch = int(self.num_chapters() or 0)
+                if 0 <= index < len(getattr(self, "chapterUrls", [])):
+                    ch_title = str(self.chapterUrls[index].get("title") or "").strip()
+            except Exception:
+                pass
+            ch_num = int(index) + 1
+            lbl = f"Kapitel {ch_num}/{total_ch}" if total_ch else f"Kapitel {ch_num}"
+            if on_progress:
+                on_progress(ch_num, total_ch, lbl)
+            if on_log:
+                suffix = f": {ch_title[:68]}" if ch_title else ""
+                on_log(f"  ↳ {lbl}{suffix}")
+            return orig_get_ch(self, url, index)
+
+        def hooked_get_req(self, url, referer=None, usecache=True):
+            state["req_count"] += 1
+            now = time.time()
+            if not state["chapters_started"] and (now - state["last_req_log"] >= 0.8):
+                state["last_req_log"] = now
+                try:
+                    p = urllib.parse.urlparse(str(url))
+                    short = (p.path or "/").strip("/")
+                    if len(short) > 58:
+                        short = "…" + short[-55:]
+                    if on_log:
+                        on_log(f"  ↳ Lade Seite ({state['req_count']}): {short}")
+                    if on_progress:
+                        on_progress(0, 0, f"Lade Seite {state['req_count']}…")
+                except Exception:
+                    pass
+            return orig_get_req(self, url, referer=referer, usecache=usecache)
+
         try:
+            BaseSiteAdapter.doExtractChapterUrlsAndMetadata = hooked_extract
+            BaseSiteAdapter.getChapterTextNum = hooked_get_ch
+            BaseSiteAdapter.get_request = hooked_get_req
             os.chdir(str(cwd))
             sys.stdout = buf_out
             sys.stderr = buf_err
             sys.stdin = buf_in
             fff_cli.main(args)
+            if on_log:
+                on_log("  ↳ Erstelle EPUB-Datei…")
         except SystemExit as se:
             if se.code not in (0, None):
                 out_txt = (buf_err.getvalue() + "\n" + buf_out.getvalue()).strip()
                 detail = f": {out_txt[-350:]}" if out_txt else ""
                 raise RuntimeError(f"FanFicFare beendet mit Code {se.code}{detail}")
         finally:
+            BaseSiteAdapter.doExtractChapterUrlsAndMetadata = orig_extract
+            BaseSiteAdapter.getChapterTextNum = orig_get_ch
+            BaseSiteAdapter.get_request = orig_get_req
             sys.stdout, sys.stderr, sys.stdin = old_out, old_err, old_in
-            os.chdir(old_cwd)
-    else:
-        cmd = [sys.executable, "-m", "fanficfare.cli", *args]
-        proc = subprocess.run(
-            cmd,
-            cwd=str(cwd),
-            capture_output=True,
-            text=True,
-            timeout=600,
-            creationflags=NO_WINDOW,
-        )
-        if proc.returncode != 0:
-            err = (proc.stderr or proc.stdout or "").strip()
-            raise RuntimeError(f"FanFicFare Fehler: {err[-400:] if err else 'Unbekannter Fehler'}")
+            try:
+                os.chdir(old_cwd if Path(old_cwd).exists() else str(Path.home()))
+            except Exception:
+                pass
 
 
-def download_with_fanficfare(url: str, out_dir: Path) -> Path:
-    _run_fanficfare_inprocess(["-f", "epub", "--non-interactive", url], out_dir)
+def download_with_fanficfare(
+    url: str,
+    out_dir: Path,
+    on_log: Callable[[str], None] | None = None,
+    on_progress: Callable[[int, int, str], None] | None = None,
+) -> Path:
+    _run_fanficfare_inprocess(["-f", "epub", "--non-interactive", url], out_dir, on_log=on_log, on_progress=on_progress)
     epubs = sorted(out_dir.glob("*.epub"), key=lambda p: p.stat().st_mtime, reverse=True)
     if not epubs:
         raise RuntimeError("FanFicFare hat keine EPUB-Datei erzeugt.")
     return epubs[0]
 
 
-def update_epub_with_fanficfare(existing_epub: Path, out_dir: Path, source_url: str = "") -> Path:
+def update_epub_with_fanficfare(
+    existing_epub: Path,
+    out_dir: Path,
+    source_url: str = "",
+    on_log: Callable[[str], None] | None = None,
+    on_progress: Callable[[int, int, str], None] | None = None,
+) -> Path:
     work_epub = out_dir / existing_epub.name
     shutil.copy2(existing_epub, work_epub)
     try:
-        _run_fanficfare_inprocess(["-u", "--non-interactive", str(work_epub)], out_dir)
+        _run_fanficfare_inprocess(["-u", "--non-interactive", str(work_epub)], out_dir, on_log=on_log, on_progress=on_progress)
         return work_epub
     except Exception:
         if source_url:
-            return download_with_fanficfare(source_url, out_dir)
+            if on_log:
+                on_log("  ↳ Fallback: Lade Story komplett neu…")
+            return download_with_fanficfare(source_url, out_dir, on_log=on_log, on_progress=on_progress)
         raise
 
 
@@ -976,6 +1055,9 @@ def start_import_job(
         "status": "running",
         "total": len(items),
         "completed": 0,
+        "subDone": 0,
+        "subTotal": 0,
+        "subLabel": "",
         "currentTitle": "",
         "logs": [],
         "addedBookIds": [],
@@ -988,8 +1070,14 @@ def start_import_job(
     def log(msg: str):
         with JOBS_LOCK:
             job["logs"].append(msg)
-            if len(job["logs"]) > 120:
-                job["logs"] = job["logs"][-120:]
+            if len(job["logs"]) > 200:
+                job["logs"] = job["logs"][-200:]
+
+    def set_sub(done_n: int, total_n: int, lbl: str):
+        with JOBS_LOCK:
+            job["subDone"] = int(done_n)
+            job["subTotal"] = int(total_n)
+            job["subLabel"] = str(lbl or "")
 
     def worker():
         tmp_root = Path(tempfile.mkdtemp(prefix="inkvault_import_"))
@@ -1087,7 +1175,8 @@ def start_import_job(
                             )
                         elif host in FFF_SUPPORTED_HOSTS:
                             log(f"[{idx}/{len(items)}] Lade per FanFicFare: {title or u}")
-                            epub_file = download_with_fanficfare(u, item_dir)
+                            set_sub(0, 0, "Verbinde…")
+                            epub_file = download_with_fanficfare(u, item_dir, on_log=log, on_progress=set_sub)
                         else:
                             log(f"[{idx}/{len(items)}] Lade per Universal-Extractor: {title or u}")
                             sess = make_session(cookies_by_domain, u)
@@ -1173,6 +1262,9 @@ def start_update_book_job(
         "status": "running",
         "total": 1,
         "completed": 0,
+        "subDone": 0,
+        "subTotal": 0,
+        "subLabel": "",
         "currentTitle": book_title or epub_path.stem,
         "logs": [f"Prüfe auf neue Kapitel für „{book_title or epub_path.stem}“..."],
         "addedBookIds": [],
@@ -1185,12 +1277,20 @@ def start_update_book_job(
     def log(msg: str):
         with JOBS_LOCK:
             job["logs"].append(msg)
+            if len(job["logs"]) > 200:
+                job["logs"] = job["logs"][-200:]
+
+    def set_sub(done_n: int, total_n: int, lbl: str):
+        with JOBS_LOCK:
+            job["subDone"] = int(done_n)
+            job["subTotal"] = int(total_n)
+            job["subLabel"] = str(lbl or "")
 
     def worker():
         tmp_root = Path(tempfile.mkdtemp(prefix="inkvault_update_"))
         try:
             log("Aktualisiere bestehende EPUB per FanFicFare (-u)...")
-            updated_epub = update_epub_with_fanficfare(epub_path, tmp_root, source_url=source_url)
+            updated_epub = update_epub_with_fanficfare(epub_path, tmp_root, source_url=source_url, on_log=log, on_progress=set_sub)
             if library_mode == "standalone":
                 log("Ersetze EPUB in-place in der eigenständigen InkVault-Bibliothek...")
                 import_epub_into_standalone(updated_epub, lib_path, replace_book_id=book_id)
@@ -1233,6 +1333,9 @@ def start_update_all_job(
         "status": "running",
         "total": len(targets),
         "completed": 0,
+        "subDone": 0,
+        "subTotal": 0,
+        "subLabel": "",
         "currentTitle": "",
         "logs": [f"Prüfe {len(targets)} Story(s) auf neue Kapitel..."],
         "addedBookIds": [],
@@ -1245,6 +1348,14 @@ def start_update_all_job(
     def log(msg: str):
         with JOBS_LOCK:
             job["logs"].append(msg)
+            if len(job["logs"]) > 200:
+                job["logs"] = job["logs"][-200:]
+
+    def set_sub(done_n: int, total_n: int, lbl: str):
+        with JOBS_LOCK:
+            job["subDone"] = int(done_n)
+            job["subTotal"] = int(total_n)
+            job["subLabel"] = str(lbl or "")
 
     def worker():
         tmp_root = Path(tempfile.mkdtemp(prefix="inkvault_upall_"))
@@ -1256,11 +1367,14 @@ def start_update_all_job(
                 epub_path = Path(t["epubPath"])
                 with JOBS_LOCK:
                     job["currentTitle"] = title
+                    job["subDone"] = 0
+                    job["subTotal"] = 0
+                    job["subLabel"] = "Prüfe…"
                 log(f"[{idx}/{len(targets)}] Prüfe „{title}“...")
                 try:
                     item_dir = tmp_root / f"item_{idx}"
                     item_dir.mkdir(parents=True, exist_ok=True)
-                    updated_epub = update_epub_with_fanficfare(epub_path, item_dir, source_url=src_url)
+                    updated_epub = update_epub_with_fanficfare(epub_path, item_dir, source_url=src_url, on_log=log, on_progress=set_sub)
                     if library_mode == "standalone":
                         import_epub_into_standalone(updated_epub, lib_path, replace_book_id=bid)
                     else:

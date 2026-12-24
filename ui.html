@@ -978,7 +978,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.6.1</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.6.2</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -2593,13 +2593,17 @@
         const tot = Math.max(1, Number(job.total || 1));
         const done = Number(job.completed || 0);
         if (progWrap) {
+          const subTot = Number(job.subTotal || 0);
+          const subDone = Number(job.subDone || 0);
+          const subFrac = subTot > 0 ? Math.min(0.95, subDone / subTot) : 0.12;
           const pct = job.status === "running"
-            ? Math.min(92, Math.max(10, Math.round(((done + 0.35) / tot) * 100)))
+            ? Math.min(96, Math.max(6, Math.round(((done + subFrac) / tot) * 100)))
             : 100;
           progBar.style.width = pct + "%";
           progPct.textContent = pct + "%";
+          const subTxt = job.subLabel ? ` · ${job.subLabel}` : "";
           progLabel.textContent = job.status === "running"
-            ? `${Math.min(done + 1, tot)} / ${tot} · ${job.currentTitle || "Lade…"}`
+            ? `${Math.min(done + 1, tot)} / ${tot} · ${job.currentTitle || "Lade…"}${subTxt}`
             : "Abgeschlossen";
         }
         if (["done", "partial", "error"].includes(job.status)) {
@@ -3368,13 +3372,17 @@
         suLogBox.scrollTop = suLogBox.scrollHeight;
         const tot = Math.max(1, Number(job.total || 1));
         const done = Number(job.completed || 0);
+        const subTot = Number(job.subTotal || 0);
+        const subDone = Number(job.subDone || 0);
+        const subFrac = subTot > 0 ? Math.min(0.95, subDone / subTot) : 0.12;
         const pct = job.status === "running"
-          ? Math.min(92, Math.max(10, Math.round(((done + 0.35) / tot) * 100)))
+          ? Math.min(96, Math.max(6, Math.round(((done + subFrac) / tot) * 100)))
           : 100;
         suProgBar.style.width = pct + "%";
         suProgPct.textContent = pct + "%";
+        const subTxt = job.subLabel ? ` · ${job.subLabel}` : "";
         suProgLabel.textContent = job.status === "running"
-          ? `${Math.min(done + 1, tot)} / ${tot} · ${job.currentTitle || "Prüfe…"}`
+          ? `${Math.min(done + 1, tot)} / ${tot} · ${job.currentTitle || "Prüfe…"}${subTxt}`
           : "Abgeschlossen";
         if (job.status !== "running") {
           clearInterval(suPollTimer);
@@ -3391,6 +3399,9 @@
             if (!(job.errors && job.errors.length)) {
               setTimeout(() => { if (!suModal.classList.contains("hidden")) closeStoryUpdatesModal(); }, 3000);
             }
+          } else {
+            suRunBtn.classList.remove("btn-success");
+            suRunBtn.textContent = "↻ Ausgewählte aktualisieren";
           }
         }
       } catch {
@@ -3398,7 +3409,7 @@
         suPollTimer = null;
         suRunBtn.disabled = false;
       }
-    }, 900);
+    }, 500);
   }
 
   function renderDiscoveredSequels(sequels, checkedCount, viaExt = false) {

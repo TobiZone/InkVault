@@ -4,14 +4,24 @@
 <meta charset="UTF-8">
 <style>
   * { box-sizing: border-box; }
-  body {
+  html, body {
     width: 400px;
+    height: 548px;
+    max-height: 580px;
     margin: 0;
-    padding: 14px;
+    overflow: hidden;
     background: #000000;
     color: #e6e6ee;
     font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
     font-size: 13px;
+  }
+  body {
+    padding: 11px 13px;
+    display: flex;
+    flex-direction: column;
+  }
+  .head, .existing-banner, .toolbar, .quick-bar, .opts, .actions, .status, .prog-track {
+    flex-shrink: 0;
   }
   .hidden { display: none !important; }
   .head {
@@ -76,12 +86,13 @@
   .chip-btn:hover { border-color: #38bdf8; color: #38bdf8; }
 
   .tab-list {
-    max-height: 205px;
+    flex: 1 1 auto;
+    min-height: 88px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
     gap: 5px;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
     padding-right: 2px;
   }
   .tab-list::-webkit-scrollbar { width: 5px; }
@@ -115,9 +126,9 @@
   .opts {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    margin-bottom: 11px;
-    padding: 8px 10px;
+    gap: 5px;
+    margin-bottom: 8px;
+    padding: 7px 9px;
     background: #0c0c12;
     border: 1px solid #1e1e2b;
     border-radius: 9px;
@@ -189,7 +200,7 @@
       <img src="icon48.png" alt="InkVault">
       <div>
         <h2>InkVault</h2>
-        <div class="ver">Send Tabs · v1.6.1</div>
+        <div class="ver">Send Tabs · v1.6.2</div>
       </div>
     </div>
     <div id="conn-badge" class="conn-badge">● Prüfe…</div>

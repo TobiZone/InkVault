@@ -311,7 +311,12 @@ existingUpdateBtn.addEventListener("click", async () => {
       setStatus("✅ Kapitel-Update gestartet!", "ok");
     }
   } catch (e) {
-    setStatus(e.message, "err");
+    const msg = String(e?.message || e);
+    if (msg.includes("Receiving end does not exist") || msg.includes("Could not establish connection")) {
+      setStatus("Bitte die InkVault-Extension einmal unter opera://extensions oder chrome://extensions neu laden (↻).", "err");
+    } else {
+      setStatus(msg, "err");
+    }
   } finally {
     setTimeout(() => { existingUpdateBtn.disabled = false; }, 1500);
   }
@@ -406,7 +411,12 @@ sendUrlsBtn.addEventListener("click", async () => {
       setStatus("✅ An InkVault gesendet! Wechsel kurz ins InkVault-Fenster.", "ok");
     }
   } catch (e) {
-    setStatus(e.message, "err");
+    const msg = String(e?.message || e);
+    if (msg.includes("Receiving end does not exist") || msg.includes("Could not establish connection")) {
+      setStatus("Bitte die InkVault-Extension einmal unter opera://extensions oder chrome://extensions neu laden (↻).", "err");
+    } else {
+      setStatus(msg, "err");
+    }
   } finally {
     sendUrlsBtn.disabled = false;
   }
@@ -445,7 +455,12 @@ sendHtmlBtn.addEventListener("click", async () => {
       setStatus("✅ HTML an InkVault übertragen! Wechsel ins InkVault-Fenster.", "ok");
     }
   } catch (e) {
-    setStatus(e.message, "err");
+    const msg = String(e?.message || e);
+    if (msg.includes("Receiving end does not exist") || msg.includes("Could not establish connection")) {
+      setStatus("Bitte die InkVault-Extension einmal unter opera://extensions oder chrome://extensions neu laden (↻).", "err");
+    } else {
+      setStatus(msg, "err");
+    }
   } finally {
     sendHtmlBtn.disabled = false;
   }
