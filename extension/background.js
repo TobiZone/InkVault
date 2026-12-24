@@ -260,6 +260,14 @@ function extractBrowserBookPlanInPage() {
     const authorEl = document.querySelector("#profile_top a.xcontrast_txt[href*='/u/']");
     const title = (titleEl?.textContent || document.title || "").replace(/\s*\|.*$/, "").trim();
     const author = (authorEl?.textContent || "FanFiction.net").trim();
+    const coverImg = document.querySelector("#profile_top img.cimage, #img_large img.cimage");
+    let coverUrl = "";
+    if (coverImg) {
+      const rawSrc = coverImg.getAttribute("data-original") || coverImg.getAttribute("src") || "";
+      if (rawSrc && !rawSrc.startsWith("data:")) {
+        try { coverUrl = new URL(rawSrc, location.href).href; } catch {}
+      }
+    }
     const m = location.pathname.match(/\/s\/(\d+)/);
     const storyId = m ? m[1] : "";
     const curChMatch = location.pathname.match(/\/s\/\d+\/(\d+)/);
@@ -283,52 +291,88 @@ function extractBrowserBookPlanInPage() {
     } else if (curHtml) {
       chapters.push({ num: 1, title: title || "Kapitel 1", url: href, html: curHtml });
     }
-    return { site: "ffn", url: href, title, author, chapters };
+    return { site: "ffn", url: href, title, author, coverUrl, chapters };
   }
 
-  // 2. Reddit (Wiki index or single post)
+  // 2. Reddit (Wiki index or single post — supports new Reddit Shadow DOM & redd.it short links!)
   if (host.includes("reddit.com")) {
+    const collectAllLinks = (rootNode) => {
+      const out = [];
+      const walk = (node) => {
+        if (!node) return;
+        if (node.querySelectorAll) {
+          node.querySelectorAll("a[href]").forEach(a => out.push(a));
+          node.querySelectorAll("*").forEach(el => {
+            if (el.shadowRoot) walk(el.shadowRoot);
+          });
+        }
+      };
+      walk(rootNode);
+      return out;
+    };
+
     const isWiki = location.pathname.includes("/wiki/");
     const chapters = [];
     if (isWiki) {
       const seen = new Set();
-      const root = document.querySelector(".wiki-page-content, main, #siteTable") || document.body;
-      root.querySelectorAll("a[href*='/comments/']").forEach(a => {
+      const root = document.querySelector(".wiki-page-content, shreddit-wiki-page, main, #siteTable") || document.body;
+      const allAnchors = collectAllLinks(root);
+      let wikiAuthor = "";
+      for (const a of allAnchors) {
+        const rawHref = a.getAttribute("href") || "";
+        if (!wikiAuthor && (/\/u\/|\/user\//i.test(rawHref))) {
+          const cand = (a.textContent || "").replace(/^\/?u\//i, "").trim();
+          if (cand && cand.length < 40) wikiAuthor = cand;
+        }
         try {
-          const abs = new URL(a.getAttribute("href"), location.origin).href.split("?")[0].replace(/\/+$/, "");
-          if (!abs.includes("reddit.com/r/")) return;
-          if (seen.has(abs)) return;
-          seen.add(abs);
+          const abs = new URL(rawHref, location.origin).href.split("?")[0].split("#")[0].replace(/\/+$/, "");
+          let normPostUrl = "";
+          if (abs.includes("reddit.com/r/") && abs.includes("/comments/")) {
+            normPostUrl = abs;
+          } else {
+            const rm = abs.match(/^https?:\/\/redd\.it\/([a-z0-9]+)/i);
+            if (rm) normPostUrl = `https://www.reddit.com/comments/${rm[1]}`;
+          }
+          if (!normPostUrl || seen.has(normPostUrl)) continue;
+          seen.add(normPostUrl);
           chapters.push({
             num: chapters.length + 1,
-            title: (a.textContent || `Kapitel ${chapters.length + 1}`).trim(),
-            url: abs,
+            title: (a.textContent || `Kapitel ${chapters.length + 1}`).replace(/\s+/g, " ").trim(),
+            url: normPostUrl,
             html: ""
           });
         } catch {}
-      });
-    }
-    if (!chapters.length) {
-      const postTitle = (document.querySelector("h1[slot='title'], h1, a.title")?.textContent || document.title || "").trim();
-      const postAuthor = (document.querySelector("a[href*='/user/'], .author")?.textContent || "Reddit").replace(/^u\//, "").trim();
-      const bodyEl = document.querySelector("shreddit-post [slot='text-body'], [data-click-id='text'], .usertext-body .md, .expando .md");
-      if (bodyEl) {
-        chapters.push({ num: 1, title: postTitle || "Post", url: href, html: bodyEl.innerHTML });
       }
-      return { site: "reddit", url: href, title: postTitle, author: postAuthor, chapters };
+      if (chapters.length) {
+        const hEl = root.querySelector("h1, h2") || document.querySelector("main h1, main h2");
+        const wikiTitle = (hEl?.textContent || document.title || "Reddit Serie").replace(/\s*[:|-]\s*(r\/)?HFY.*$/i, "").trim();
+        return { site: "reddit", url: href, title: wikiTitle, author: wikiAuthor || "Reddit", coverUrl: "", chapters };
+      }
     }
-    const wikiTitle = (document.querySelector("h1")?.textContent || document.title || "Reddit Serie").replace(/\s*:\s*\w+$/, "").trim();
-    return { site: "reddit", url: href, title: wikiTitle, author: "Reddit", chapters };
+    const postTitle = (document.querySelector("h1[slot='title'], h1, a.title")?.textContent || document.title || "").trim();
+    const postAuthor = (document.querySelector("a[href*='/user/'], a[href*='/u/'], .author")?.textContent || "Reddit").replace(/^\/?u\//i, "").trim();
+    const bodyEl = document.querySelector("shreddit-post [slot='text-body'], [data-click-id='text'], .usertext-body .md, .expando .md");
+    if (bodyEl) {
+      chapters.push({ num: 1, title: postTitle || "Post", url: href, html: bodyEl.innerHTML });
+    }
+    return { site: "reddit", url: href, title: postTitle, author: postAuthor, coverUrl: "", chapters };
   }
 
   // 3. Webnovel.com (TOC / catalog page or open chapter)
   if (host.includes("webnovel.com")) {
     const title = (document.querySelector("h1, .g_h1, .book-name, .cha-tit h1")?.textContent || document.title || "").replace(/\s*-\s*WebNovel.*$/i, "").trim();
     const author = (document.querySelector("a[href*='/profile/'], .c_s a")?.textContent || "Webnovel").trim();
+    const covEl = document.querySelector(".g_thumb img, img.book-cover, meta[property='og:image']");
+    let coverUrl = "";
+    if (covEl) {
+      const raw = covEl.getAttribute("src") || covEl.getAttribute("content") || "";
+      if (raw && !raw.startsWith("data:")) {
+        try { coverUrl = new URL(raw, location.href).href; } catch {}
+      }
+    }
     const chapters = [];
     const seen = new Set();
     document.querySelectorAll(".volume-item a[href*='/book/'], .j_catalog_list a[href*='/book/'], .chapter-list a[href*='/book/']").forEach(a => {
-      // Skip locked / paid VIP chapters cleanly
       if (a.querySelector(".icon-lock, ._lock, .lock, svg[class*='lock']") || a.classList.contains("_lock")) return;
       try {
         const abs = new URL(a.getAttribute("href"), location.origin).href.split("?")[0];
@@ -348,7 +392,7 @@ function extractBrowserBookPlanInPage() {
         chapters.push({ num: 1, title: title || "Kapitel 1", url: href, html: chBody.innerHTML });
       }
     }
-    return { site: "webnovel", url: href, title, author, chapters };
+    return { site: "webnovel", url: href, title, author, coverUrl, chapters };
   }
 
   // 4. Universal fallback for any other website
@@ -406,6 +450,25 @@ async function fetchSingleChapterInPage(chapterUrl, site) {
   }
 }
 
+async function fetchCoverAsDataUrl(coverUrl) {
+  if (!coverUrl) return "";
+  try {
+    const r = await fetch(coverUrl, { credentials: "include" });
+    if (!r.ok) return "";
+    const blob = await r.blob();
+    if (!blob || blob.size < 400 || blob.size > 4_000_000) return "";
+    const buf = await blob.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 8192) {
+      bin += String.fromCharCode(...bytes.subarray(i, i + 8192));
+    }
+    return `data:${blob.type || "image/jpeg"};base64,${btoa(bin)}`;
+  } catch {
+    return "";
+  }
+}
+
 async function fetchBrowserBookFromTab(tab, onProgress = null) {
   const planRes = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
@@ -416,10 +479,13 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
     return null;
   }
 
+  const coverDataUrl = plan.coverUrl ? await fetchCoverAsDataUrl(plan.coverUrl) : "";
   const chaptersOut = [];
   let author = plan.author || "";
   const total = plan.chapters.length;
-  const delayMs = plan.site === "ffn" ? 750 : (plan.site === "reddit" ? 500 : 650);
+  const baseDelayMs = plan.site === "ffn" ? 1350 : (plan.site === "reddit" ? 650 : 800);
+  let delayMs = baseDelayMs;
+  let okStreak = 0;
   let stoppedReason = "";
 
   for (let i = 0; i < total; i++) {
@@ -432,20 +498,43 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
       chaptersOut.push({ title: ch.title || `Kapitel ${i + 1}`, html: ch.html });
       continue;
     }
-    const res = await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
-      func: fetchSingleChapterInPage,
-      args: [ch.url, plan.site]
-    });
-    const d = res?.[0]?.result;
+
+    let d = null;
+    let attempts = 0;
+    while (attempts < 5) {
+      attempts++;
+      const res = await chrome.scripting.executeScript({
+        target: { tabId: tab.id },
+        func: fetchSingleChapterInPage,
+        args: [ch.url, plan.site]
+      });
+      d = res?.[0]?.result;
+      if (d && d.status === 429 && attempts < 5) {
+        okStreak = 0;
+        const waitSec = attempts === 1 ? 8 : (attempts === 2 ? 15 : 25);
+        delayMs = Math.min(3000, delayMs + 350);
+        for (let s = waitSec; s > 0; s--) {
+          if (onProgress) {
+            await onProgress(pct, `⏳ Rate-Limit (429) bei Kap. ${i + 1}/${total} — weiter in ${s}s…`);
+          }
+          await new Promise(r => setTimeout(r, 1000));
+        }
+        continue;
+      }
+      break;
+    }
+
     if (d && d.ok && d.html) {
+      okStreak++;
+      if (okStreak >= 3 && delayMs > baseDelayMs) {
+        delayMs = Math.max(baseDelayMs, delayMs - 150);
+      }
       if (!author && d.author) author = d.author;
       chaptersOut.push({ title: d.title || ch.title || `Kapitel ${i + 1}`, html: d.html });
     } else if (d && (d.status === 403 || d.status === 429 || d.blocked)) {
       stoppedReason = `Seite hat bei Kapitel ${i + 1}/${total} gestoppt (${d.status || "Schutz/Prüfung"}). ${chaptersOut.length} Kapitel übernommen.`;
       break;
     } else if (d && d.locked) {
-      // Skip paywalled/locked chapter cleanly on Webnovel
       continue;
     }
     if (i < total - 1) {
@@ -458,6 +547,7 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
     url: plan.url,
     title: plan.title || tab.title || plan.url,
     author: author || plan.author || "",
+    coverDataUrl,
     chapters: chaptersOut,
     note: stoppedReason
   };
@@ -468,19 +558,25 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!msg) return false;
 
   if (msg.type === "SMART_SEND_TABS") {
+    // Respond immediately so MV3 never times out during long multi-chapter browser fetches!
+    sendResponse({ ok: true, started: true });
+
     (async () => {
+      const notify = (type, extra = {}) => {
+        try {
+          chrome.runtime.sendMessage({ type, ...extra }).catch(() => {});
+        } catch {}
+      };
+      const notifyProgress = async (pct, message) => {
+        notify("SCAN_PROGRESS", { pct, message });
+      };
+
       try {
         const tabs = msg.tabs || [];
         const discover = !!msg.discoverRelated;
         const instant = !!msg.instantImport;
         const combine = !!msg.combineAsSingleBook;
         const initialCaptures = msg.initialCaptures || {};
-
-        const notify = async (pct, message) => {
-          try {
-            chrome.runtime.sendMessage({ type: "SCAN_PROGRESS", pct, message }).catch(() => {});
-          } catch {}
-        };
 
         const nativeTabs = [];
         const browserFallbackTabs = [];
@@ -491,7 +587,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           else browserFallbackTabs.push(t);
         }
 
-        // Case A: Native InkVault sites (SpaceBattles, SV, QQ, AO3, RoyalRoad, ScribbleHub...)
+        let payload = null;
+        let mode = "native";
+        let note = "";
+
         if (nativeTabs.length && !browserFallbackTabs.length) {
           let tabHtmlByUrl = {};
           for (const [u, cap] of Object.entries(initialCaptures)) {
@@ -504,64 +603,76 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
               try { return XENFORO_HOSTS.has(new URL(t.url).hostname.toLowerCase()); } catch { return false; }
             });
             if (xfSeeds.length) {
-              const scanRes = await scanXenforoSequels(xfSeeds.map(t => t.url), initialCaptures, notify);
+              const scanRes = await scanXenforoSequels(xfSeeds.map(t => t.url), initialCaptures, notifyProgress);
               Object.assign(tabHtmlByUrl, scanRes.tabHtmlByUrl || {});
               cookiesByDomain = { ...cookiesByDomain, ...(scanRes.cookiesByDomain || {}) };
             }
           }
 
-          sendResponse({
-            ok: true,
-            mode: "native",
-            payload: {
-              urls: nativeTabs.map(t => t.url),
-              cookiesByDomain,
-              tabHtmlByUrl,
-              discoverRelated: discover,
-              instantImport: instant,
-              combineAsSingleBook: combine
+          payload = {
+            urls: nativeTabs.map(t => t.url),
+            cookiesByDomain,
+            tabHtmlByUrl,
+            discoverRelated: discover,
+            instantImport: instant,
+            combineAsSingleBook: combine
+          };
+        } else {
+          mode = "browser_fallback";
+          const browserBooks = [];
+          const notes = [];
+          for (let idx = 0; idx < tabs.length; idx++) {
+            const t = tabs[idx];
+            await notifyProgress(8, `📖 Analysiere Tab ${idx + 1}/${tabs.length} im Browser…`);
+            const book = await fetchBrowserBookFromTab(t, notifyProgress);
+            if (book) {
+              browserBooks.push(book);
+              if (book.note) notes.push(book.note);
             }
-          });
-          return;
-        }
-
-        // Case B: Browser-Chapter-Fetcher Fallback (FanFiction.net, Reddit, Webnovel, or any other site)
-        const browserBooks = [];
-        const notes = [];
-        for (let idx = 0; idx < tabs.length; idx++) {
-          const t = tabs[idx];
-          await notify(10, `📖 Analysiere Tab ${idx + 1}/${tabs.length} im Browser…`);
-          const book = await fetchBrowserBookFromTab(t, notify);
-          if (book) {
-            browserBooks.push(book);
-            if (book.note) notes.push(book.note);
           }
-        }
 
-        if (!browserBooks.length) {
-          sendResponse({ ok: false, error: "Konnte auf diesem Tab keinen Story-Text finden. Bitte Kapitel oder Inhaltsverzeichnis öffnen." });
-          return;
-        }
+          if (!browserBooks.length) {
+            notify("SMART_SEND_ERROR", { error: "Konnte auf diesem Tab keinen Story-Text finden. Bitte Kapitel oder Inhaltsverzeichnis öffnen." });
+            return;
+          }
 
-        const cookiesByDomain = await collectCookiesForUrls(tabs.map(t => t.url));
-        sendResponse({
-          ok: true,
-          mode: "browser_fallback",
-          note: notes.join(" "),
-          payload: {
+          note = notes.join(" ");
+          const cookiesByDomain = await collectCookiesForUrls(tabs.map(t => t.url));
+          payload = {
             urls: browserBooks.map(b => b.url),
             browserBooks,
             cookiesByDomain,
             discoverRelated: false,
             instantImport: instant,
             combineAsSingleBook: combine
-          }
-        });
+          };
+        }
+
+        await notifyProgress(96, "Übertrage an InkVault…");
+        let res;
+        try {
+          res = await fetch(`${READER_URL}/api/import/queue-from-extension`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+          });
+        } catch {
+          notify("SMART_SEND_ERROR", { error: "InkVault läuft gerade nicht — bitte zuerst die InkVault-App starten!" });
+          return;
+        }
+        const data = await res.json();
+        if (!res.ok || data.error) {
+          notify("SMART_SEND_ERROR", { error: data.error || `InkVault-Fehler (${res.status})` });
+          return;
+        }
+
+        const chCount = (payload.browserBooks || []).reduce((s, b) => s + (b.chapters?.length || 0), 0);
+        notify("SMART_SEND_DONE", { mode, note, chCount, data });
       } catch (e) {
-        sendResponse({ ok: false, error: String(e?.message || e) });
+        notify("SMART_SEND_ERROR", { error: String(e?.message || e) });
       }
     })();
-    return true;
+    return false;
   }
 
   if (msg.type === "SCAN_XENFORO_POPUP") {

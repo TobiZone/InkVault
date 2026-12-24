@@ -645,12 +645,20 @@ def build_epub_from_chapters(
     title: str,
     author: str,
     chapters: list[tuple[str, str]],
+    cover_bytes: bytes | None = None,
 ) -> Path:
     book = epub.EpubBook()
     book.set_identifier(str(uuid.uuid4()))
     book.set_title(title or "Unbenanntes Buch")
     book.set_language("en")
     book.add_author(author or "Unbekannt")
+
+    if cover_bytes and len(cover_bytes) >= 400:
+        try:
+            ext = "png" if cover_bytes[:8] == b"\x89PNG\r\n\x1a\n" else "jpg"
+            book.set_cover(f"cover.{ext}", cover_bytes)
+        except Exception:
+            pass
 
     epub_chapters = []
     for idx, (ch_title, ch_html) in enumerate(chapters, start=1):
@@ -980,6 +988,40 @@ def find_existing_book_in_calibre(
     return None
 
 
+def _epub_has_real_cover(epub_path: Path) -> bool:
+    """Return True only if the EPUB actually contains an embedded image file used as a cover."""
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(epub_path, "r") as zf:
+            img_exts = (".jpg", ".jpeg", ".png", ".webp", ".gif")
+            names = [n for n in zf.namelist() if n.lower().endswith(img_exts)]
+            return len(names) > 0
+    except Exception:
+        return False
+
+
+def _strip_calibre_fake_cover(lib_path: Path, book_id: int | None):
+    """Delete Calibre's ugly auto-rendered white TOC cover.jpg so InkVault shows its sleek dark fallback."""
+    if not book_id:
+        return
+    try:
+        db_file = lib_path / "metadata.db"
+        if not db_file.exists():
+            return
+        conn = sqlite3.connect(db_file.as_uri() + "?mode=ro", uri=True, timeout=3.0)
+        try:
+            row = conn.execute("SELECT path FROM books WHERE id = ?", (int(book_id),)).fetchone()
+        finally:
+            conn.close()
+        if row and row[0]:
+            cov = lib_path / row[0] / "cover.jpg"
+            if cov.exists():
+                cov.unlink(missing_ok=True)
+    except Exception:
+        pass
+
+
 def import_epub_into_calibre(
     epub_path: Path,
     lib_path: Path,
@@ -1032,22 +1074,24 @@ def import_epub_into_calibre(
         raise RuntimeError(f"calibredb Fehler: {out.strip()[-400:]}")
 
     m = re.search(r"(?:Added book ids|Hinzugefügte Buch-IDs|book ids|Buch-IDs?)\s*:\s*(\d+)", out, flags=re.I)
-    if m:
-        return int(m.group(1))
-    # Fallback: read newest book ID from Calibre metadata.db (handles any locale)
-    try:
-        db_file = lib_path / "metadata.db"
-        if db_file.exists():
-            conn = sqlite3.connect(db_file.as_uri() + "?mode=ro", uri=True, timeout=3.0)
-            try:
-                row = conn.execute("SELECT MAX(id) FROM books").fetchone()
-                if row and row[0]:
-                    return int(row[0])
-            finally:
-                conn.close()
-    except Exception:
-        pass
-    return None
+    new_bid: int | None = int(m.group(1)) if m else None
+    if new_bid is None:
+        # Fallback: read newest book ID from Calibre metadata.db (handles any locale)
+        try:
+            db_file = lib_path / "metadata.db"
+            if db_file.exists():
+                conn = sqlite3.connect(db_file.as_uri() + "?mode=ro", uri=True, timeout=3.0)
+                try:
+                    row = conn.execute("SELECT MAX(id) FROM books").fetchone()
+                    if row and row[0]:
+                        new_bid = int(row[0])
+                finally:
+                    conn.close()
+        except Exception:
+            pass
+    if new_bid and not _epub_has_real_cover(epub_path):
+        _strip_calibre_fake_cover(lib_path, new_bid)
+    return new_bid
 
 
 def _extract_epub_basic_meta(epub_path: Path) -> tuple[str, str]:
@@ -1271,6 +1315,16 @@ def start_import_job(
 
                         if item.get("chapters"):
                             chs = [(str(c.get("title") or f"Kapitel {i+1}"), str(c.get("html") or "")) for i, c in enumerate(item["chapters"])]
+                            cov_bytes = None
+                            cov_b64 = str(item.get("coverDataUrl") or "").strip()
+                            if cov_b64:
+                                try:
+                                    import base64
+                                    if "," in cov_b64:
+                                        cov_b64 = cov_b64.split(",", 1)[1]
+                                    cov_bytes = base64.b64decode(cov_b64)
+                                except Exception:
+                                    cov_bytes = None
                             log(f"[{idx}/{len(items)}] Packe {len(chs)} Browser-Kapitel als EPUB: {title or u}")
                             set_sub(len(chs), len(chs), f"{len(chs)} Kapitel")
                             epub_file = build_epub_from_chapters(
@@ -1278,6 +1332,7 @@ def start_import_job(
                                 clean_xenforo_title(title) or title or host,
                                 author or host,
                                 chs,
+                                cover_bytes=cov_bytes,
                             )
                         elif item.get("capturedHtml"):
                             log(f"[{idx}/{len(items)}] Erstelle EPUB aus Browser-Tab: {title or u}")

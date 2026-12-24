@@ -48,7 +48,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "1.7.0"
+APP_VERSION = "1.7.1"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
@@ -2145,6 +2145,12 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     cmd += ["-f", f"series:{new_series}"]
                     if new_series and new_sidx is not None:
                         cmd += ["-f", f"series_index:{new_sidx}"]
+                    if remove_cover:
+                        try:
+                            bdir, _ = resolve_book_paths(book_id)
+                            (bdir / "cover.jpg").unlink(missing_ok=True)
+                        except Exception:
+                            pass
                     tmp_cov = None
                     try:
                         if cover_b64:
@@ -2380,6 +2386,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                                 "url": b.get("url", ""),
                                 "title": b.get("title", ""),
                                 "author": b.get("author", ""),
+                                "coverDataUrl": b.get("coverDataUrl", ""),
                                 "chapters": b.get("chapters") or [],
                                 "seriesIndex": idx,
                             })

@@ -322,9 +322,26 @@ existingUpdateBtn.addEventListener("click", async () => {
 });
 
 chrome.runtime.onMessage.addListener((msg) => {
-  if (msg && msg.type === "SCAN_PROGRESS") {
+  if (!msg) return;
+  if (msg.type === "SCAN_PROGRESS") {
     if (msg.message) setStatus(msg.message);
     if (typeof msg.pct === "number") setProgress(msg.pct);
+  } else if (msg.type === "SMART_SEND_DONE") {
+    setProgress(null);
+    sendUrlsBtn.disabled = false;
+    const data = msg.data || {};
+    if (data.instant && data.jobId) {
+      setStatus("⚡ Sofort-Import läuft in InkVault…");
+      pollJobLive(data.jobId, "Fertig in InkVault importiert!");
+    } else if (msg.mode === "browser_fallback") {
+      setStatus(`✅ ${msg.chCount || 1} Kapitel per Browser-Fallback an InkVault gesendet!${msg.note ? " " + msg.note : ""}`, "ok");
+    } else {
+      setStatus("✅ An InkVault gesendet! Wechsel kurz ins InkVault-Fenster.", "ok");
+    }
+  } else if (msg.type === "SMART_SEND_ERROR") {
+    setProgress(null);
+    sendUrlsBtn.disabled = false;
+    setStatus(msg.error || "Fehler beim Übertragen an InkVault.", "err");
   }
 });
 
@@ -388,33 +405,18 @@ sendUrlsBtn.addEventListener("click", async () => {
       combineAsSingleBook: optCombine.checked
     });
 
-    if (!smartRes || !smartRes.ok) {
-      throw new Error(smartRes?.error || "Konnte Tabs nicht verarbeiten.");
-    }
-
-    setProgress(95);
-    const data = await postToInkVault("/api/import/queue-from-extension", smartRes.payload);
-    setProgress(null);
-
-    if (data.instant && data.jobId) {
-      setStatus("⚡ Sofort-Import läuft in InkVault…");
-      pollJobLive(data.jobId, "Fertig in InkVault importiert!");
-    } else if (smartRes.mode === "browser_fallback") {
-      const chCnt = (smartRes.payload?.browserBooks || []).reduce((s, b) => s + (b.chapters?.length || 0), 0);
-      setStatus(`✅ ${chCnt} Kapitel per Browser-Fallback an InkVault gesendet!${smartRes.note ? " " + smartRes.note : ""}`, "ok");
-    } else {
-      setStatus("✅ An InkVault gesendet! Wechsel kurz ins InkVault-Fenster.", "ok");
+    if (!smartRes || !smartRes.started) {
+      throw new Error("Bitte die InkVault-Extension einmal unter opera://extensions oder chrome://extensions neu laden (↻).");
     }
   } catch (e) {
     setProgress(null);
+    sendUrlsBtn.disabled = false;
     const msg = String(e?.message || e);
     if (msg.includes("Receiving end does not exist") || msg.includes("Could not establish connection")) {
       setStatus("Bitte die InkVault-Extension einmal unter opera://extensions oder chrome://extensions neu laden (↻).", "err");
     } else {
       setStatus(msg, "err");
     }
-  } finally {
-    sendUrlsBtn.disabled = false;
   }
 });
 
