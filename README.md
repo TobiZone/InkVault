@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.4.3)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.5.0)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -40,7 +40,7 @@ Ich wollte einen Reader, der bei langen Webnovels (1.000+ Kapitel) nicht laggt, 
 - **Vorlesen (TTS) & Auto-Scroll:** Eingebauter Offline-Vorleser (`V`) mit Stimmenwahl, Geschwindigkeitsregler, automatischem Kapitelwechsel und Schlaf-Timer (15–60 Min.) sowie stufenloses Auto-Scroll (`A`).
 
 **Bibliothek & Verwaltung**
-- **Weiterlesen-Banner, Filter & eigene Sammlungen:** Zuletzt gelesenes Buch immer ganz oben; dazu Status-Filter (Alle, Am Lesen, Ungelesen, Fertig, Favoriten), eigene **Sammlungen / Regale** (z. B. Leseliste, Pausiert, Re-Read), Serien-Badges (`#1`, `#2`, `#3`) und Sortierung nach Fortschritt, Hinzugefügt, Serie oder Titel (auf-/absteigend).
+- **Automatische Serien-Ordner & eigene Sammlungs-Ordner:** Zusammengehörige Buchreihen (z. B. Band #1, #2, #3) werden automatisch als übersichtlicher **Serien-Ordner** mit Cover-Collage gebündelt – ein Klick öffnet den Ordner und zeigt nur die Bände dieser Reihe chronologisch sortiert. Eigene Sammlungen lassen sich über **„⚙ Ordner verwalten“** frei anlegen, umbenennen und löschen.
 - **Bücher bearbeiten & löschen:** Über `✎` direkt Titel, Autor, Serie, Band-Nummer, Quell-URL, Cover und Sammlungen ändern oder Bücher sauber aus der Bibliothek entfernen (Desktop & Mobile).
 - **Calibre oder Eigenständig:** Funktioniert direkt auf einer bestehenden Calibre-Bibliothek (Calibre muss dafür nicht laufen) oder komplett ohne Calibre in `Dokumente\InkVault-Bibliothek`. In der App lässt sich jederzeit per Klick zwischen beiden wechseln – beim Trennen werden alle Bücher, Cover und Lesestände kopiert, beim Zusammenführen alles sauber nach Calibre importiert.
 - **JSON-Backup & Lesestatistik:** Ein-Klick-Export/Import (`inkvault-backup.json`) für Lesefortschritt, Favoriten, Lesezeichen, Markierungen, Sammlungen, Quell-URLs und Einstellungen – 100 % kompatibel zwischen Desktop und InkVault Mobile. Dazu eine kompakte Lesestatistik (gelesene Bücher, Kapitel & geschätzte Lesezeit).
@@ -55,6 +55,10 @@ Ich wollte einen Reader, der bei langen Webnovels (1.000+ Kapitel) nicht laggt, 
 ---
 
 ## Installation
+
+> **Hinweis zu Sicherheitswarnungen & Haftungsausschluss (Windows / macOS / Android):**  
+> Da InkVault ein kostenloses Hobby-Projekt ohne kostenpflichtige Entwickler-Zertifikate oder Store-Publisher-Accounts ist, zeigen Windows (SmartScreen), macOS (Gatekeeper) und Android (*„Unbekannte Quelle“*) vor der ersten Installation standardmäßig eine Warnung wegen eines „unbekannten Entwicklers“ an.  
+> Ich gebe mein Wort, dass **keinerlei Malware** enthalten ist, solange du die Dateien direkt von meiner originalen GitHub-Seite (`https://github.com/TobiZone/InkVault`) herunterlädst – der komplette Quellcode ist hier frei einsehbar und lässt sich bei Bedarf auch selbst bauen. Für Dateien aus Drittquellen übernehme ich keinerlei Verantwortung. Generell gilt: Die Nutzung erfolgt auf eigene Verantwortung, ohne jegliche Garantie oder Gewährleistung – jeder entscheidet selbst, ob er dem Projekt vertraut.
 
 ### Windows
 1. `InkVault-Setup.exe` aus den [Releases](https://github.com/TobiZone/InkVault/releases/latest) herunterladen und starten (Python muss **nicht** installiert sein).
@@ -104,7 +108,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine passive Manifest-V3-Extension (*InkVault — Send Tabs*, v1.4.3). Sie läuft nur, wenn man tatsächlich aufs Icon klickt (kein Background-Worker).
+Im Installationsordner liegt unter `extension/` eine passive Manifest-V3-Extension (*InkVault — Send Tabs*, v1.5.0). Sie läuft nur, wenn man tatsächlich aufs Icon klickt (kein Background-Worker).
 
 Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – mit Live-Verbindungsstatus, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `QQ`, `RR`, `FFN`, `Reddit` u. a.), Quick-Select (*„Nur Story-Tabs“*), Duplikat-Erkennung inkl. 1-Klick-*„↻ Neue Kapitel“*-Button, Live-Fortschritt beim Sofort-Import oder direktem HTML-Capture.
 
@@ -166,6 +170,12 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v1.5.0** (2026-12-24)
+- **Automatische Serien-Ordner (Desktop & Mobile/Web):** Mehrteilige Buchreihen (z. B. *The Last Angel #1 & #2*) werden in der Bibliothek automatisch zu einem **Serien-Ordner** mit Cover-Collage gebündelt – Klick öffnet den Ordner mit chronologischer Band-Übersicht und `← Alle Bücher`-Navigation (jederzeit per *„Serien-Ordner: An/Aus“* umschaltbar)
+- **Sammlungen als echte Ordner + Ordner-Manager:** Neues **„⚙ Ordner verwalten“**-Modal zum Anlegen, **Umbenennen** und Löschen eigener Sammlungen (Desktop & Mobile/Web) inkl. Breadcrumb-Leiste im geöffneten Ordner
+- **Tiefere Sequel-Erkennung & Band-Auswahl:** Der SpaceBattles-/SV-/QQ-Scanner prüft jetzt zusätzlich Autor-Signatur und Thread-Ende (Tiefe 3, max. 8 Sequels) – im Import-Modal lassen sich einzelne Bände per Checkbox oder `Alle` / `Nur #1` gezielt auswählen
+- **Import-UX:** Grüner **„✅ Fertig!“**-Button nach erfolgreichem Import mit automatischem Schließen nach 3 Sekunden & sofortigem Bibliotheks-Refresh
 
 **v1.4.3** (2026-12-24)
 - **FanFicFare Windows-`--noconsole`-Fix (`isatty`-Crash behoben):** Behebt den `'NoneType' object has no attribute 'isatty'`-Fehler beim Story-Download über FanFicFare in der installierten Windows-App und zeigt echte FanFicFare-Meldungen sauber im Import-Log an

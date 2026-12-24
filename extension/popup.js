@@ -344,25 +344,46 @@ function extractXenforoSequelLinks(baseUrl, htmlStr) {
   const links = [];
   try {
     const doc = new DOMParser().parseFromString(htmlStr, "text/html");
-    const firstBody = doc.querySelector("article.message .message-body .bbWrapper");
-    if (!firstBody) return links;
     const baseHost = new URL(baseUrl).hostname.toLowerCase();
     const baseTid = extractXenforoTid(baseUrl);
     const seen = new Set(baseTid ? [baseTid] : []);
-    firstBody.querySelectorAll("a[href]").forEach(a => {
-      try {
-        const abs = new URL(a.getAttribute("href"), baseUrl).href;
-        const norm = normalizeXenforoUrl(abs);
-        if (!norm || new URL(norm).hostname.toLowerCase() !== baseHost) return;
-        const tid = extractXenforoTid(norm);
-        if (tid && !seen.has(tid)) {
-          seen.add(tid);
-          links.push(norm);
-        }
-      } catch {}
-    });
+    // Scan first post body + author signature + any threadmark header links
+    const containers = [
+      doc.querySelector("article.message .message-body .bbWrapper"),
+      doc.querySelector("article.message .message-signature"),
+      doc.querySelector(".threadmarkListingHeader"),
+    ].filter(Boolean);
+    for (const c of containers) {
+      c.querySelectorAll("a[href]").forEach(a => {
+        try {
+          const abs = new URL(a.getAttribute("href"), baseUrl).href;
+          const norm = normalizeXenforoUrl(abs);
+          if (!norm || new URL(norm).hostname.toLowerCase() !== baseHost) return;
+          const tid = extractXenforoTid(norm);
+          if (tid && !seen.has(tid)) {
+            seen.add(tid);
+            links.push(norm);
+          }
+        } catch {}
+      });
+    }
   } catch {}
   return links;
+}
+
+function extractLastThreadmarkUrl(baseUrl, htmlStr) {
+  try {
+    const doc = new DOMParser().parseFromString(htmlStr, "text/html");
+    // SpaceBattles/XenForo "Latest threadmark" or "Threadmarks" page link
+    const el = doc.querySelector("a[href*='reader'], a[href*='threadmarks']");
+    if (!el) return "";
+    // Prefer direct "last" page if pagination exists
+    const lastPage = doc.querySelector(".pageNav-main .pageNav-page:last-child a[href]");
+    if (lastPage) return new URL(lastPage.getAttribute("href"), baseUrl).href;
+    return "";
+  } catch {
+    return "";
+  }
 }
 
 async function captureUrlInBackgroundTab(url) {
@@ -435,7 +456,7 @@ sendUrlsBtn.addEventListener("click", async () => {
           }
         }
       }
-      const MAX_BG_SEQUELS = 6;
+      const MAX_BG_SEQUELS = 8;
       let scannedBg = 0;
       while (queue.length && scannedBg < MAX_BG_SEQUELS) {
         const { url, depth } = queue.shift();
@@ -445,8 +466,32 @@ sendUrlsBtn.addEventListener("click", async () => {
         const seqHtml = await captureUrlInBackgroundTab(url);
         if (seqHtml) {
           tabHtmlByUrl[url] = seqHtml;
-          if (depth < 2) {
-            for (const nextLink of extractXenforoSequelLinks(url, seqHtml)) {
+          if (depth < 3) {
+            let foundNext = extractXenforoSequelLinks(url, seqHtml).filter(l => !seenTids.has(extractXenforoTid(l)));
+            // If no newer sequel in first post/signature, check the thread's last page (epilogue / author note)
+            if (!foundNext.length && scannedBg < MAX_BG_SEQUELS) {
+              const lastPg = extractLastThreadmarkUrl(url, seqHtml);
+              if (lastPg) {
+                setStatus(`🔍 Prüfe Ende von Sequel ${scannedBg} auf weitere Bände…`);
+                const lastHtml = await captureUrlInBackgroundTab(lastPg);
+                if (lastHtml) {
+                  // Scan all posts on last page for same-host thread links
+                  const ldoc = new DOMParser().parseFromString(lastHtml, "text/html");
+                  const baseHost = new URL(url).hostname.toLowerCase();
+                  ldoc.querySelectorAll("article.message .message-body .bbWrapper a[href]").forEach(a => {
+                    try {
+                      const abs = new URL(a.getAttribute("href"), lastPg).href;
+                      const norm = normalizeXenforoUrl(abs);
+                      const ntid = extractXenforoTid(norm);
+                      if (norm && ntid && new URL(norm).hostname.toLowerCase() === baseHost && !seenTids.has(ntid) && Number(ntid) > Number(extractXenforoTid(url) || 0)) {
+                        foundNext.push(norm);
+                      }
+                    } catch {}
+                  });
+                }
+              }
+            }
+            for (const nextLink of foundNext) {
               const ntid = extractXenforoTid(nextLink);
               if (ntid && !seenTids.has(ntid)) {
                 seenTids.add(ntid);

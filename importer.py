@@ -181,12 +181,15 @@ def parse_xenforo_thread_html(final_canon: str, html_text: str) -> dict[str, Any
         date_str = parse_iso_date(time_el.get("datetime") or time_el.get_text(strip=True))
 
     first_body = soup.select_one("article.message .message-body .bbWrapper")
+    first_sig = soup.select_one("article.message .message-signature")
     linked_threads: list[str] = []
     linked_titles: dict[str, str] = {}
-    if first_body:
-        host = (urllib.parse.urlparse(final_canon).hostname or "").lower()
-        seen_ids = {extract_xenforo_thread_id(final_canon)}
-        for a in first_body.find_all("a", href=True):
+    host = (urllib.parse.urlparse(final_canon).hostname or "").lower()
+    seen_ids = {extract_xenforo_thread_id(final_canon)}
+    for container in (first_body, first_sig):
+        if not container:
+            continue
+        for a in container.find_all("a", href=True):
             href = urllib.parse.urljoin(final_canon, a["href"])
             norm = normalize_xenforo_thread_url(href)
             if not norm:
@@ -201,6 +204,12 @@ def parse_xenforo_thread_html(final_canon: str, html_text: str) -> dict[str, Any
                 if ltxt and len(ltxt) > 1:
                     linked_titles[norm] = ltxt
 
+    # Also check threadmark index / last threadmark link if present on the page
+    last_tm_url = ""
+    tm_links = soup.select(".threadmarkListingHeader-extraInfo a[href*='post-'], a.threadmark-latest[href], .threadmarks-nav a[href*='threadmarks']")
+    if tm_links:
+        last_tm_url = urllib.parse.urljoin(final_canon, tm_links[-1]["href"])
+
     return {
         "url": final_canon,
         "title": title or final_canon,
@@ -209,6 +218,7 @@ def parse_xenforo_thread_html(final_canon: str, html_text: str) -> dict[str, Any
         "platform": urllib.parse.urlparse(final_canon).hostname or "forum",
         "linked_threads": linked_threads,
         "linked_titles": linked_titles,
+        "last_tm_url": last_tm_url,
     }
 
 
@@ -394,7 +404,7 @@ def scan_xenforo(
 
         visited[tid] = meta
 
-        if discover_related and depth < 2:
+        if discover_related and depth < 3:
             l_titles = meta.get("linked_titles") or {}
             for link in meta.get("linked_threads", []):
                 ltid = extract_xenforo_thread_id(link)

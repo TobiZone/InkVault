@@ -342,6 +342,59 @@
     background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.55); color: #f87171;
   }
   .btn-danger:hover { background: rgba(239, 68, 68, 0.25); border-color: #ef4444; }
+  .btn-success {
+    background: rgba(16, 185, 129, 0.22) !important;
+    border-color: #34d399 !important;
+    color: #6ee7b7 !important;
+    font-weight: 700;
+  }
+  .folder-breadcrumb {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: var(--surface); border: 1px solid var(--accent);
+    border-radius: 12px; padding: 10px 14px; margin-bottom: 16px;
+  }
+  .folder-bc-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .folder-bc-title { font-size: 15px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .folder-bc-sub { font-size: 12px; color: var(--muted); }
+  .folder-card {
+    background: linear-gradient(160deg, rgba(139,92,246,0.12), rgba(56,189,248,0.06));
+    border: 1px solid rgba(139,92,246,0.42);
+    border-radius: 12px; overflow: hidden; cursor: pointer;
+    display: flex; flex-direction: column;
+    transition: transform 0.14s, border-color 0.14s, box-shadow 0.14s;
+  }
+  .folder-card:hover {
+    transform: translateY(-3px); border-color: var(--accent);
+    box-shadow: 0 10px 26px rgba(0,0,0,0.45);
+  }
+  .folder-card.is-collection {
+    background: linear-gradient(160deg, rgba(56,189,248,0.10), rgba(139,92,246,0.06));
+    border-color: rgba(56,189,248,0.42);
+  }
+  .folder-cover-stack {
+    aspect-ratio: 2/3; position: relative; background: var(--surface-2);
+    display: flex; align-items: center; justify-content: center; overflow: hidden;
+  }
+  .folder-cover-grid {
+    display: grid; grid-template-columns: 1fr 1fr; width: 100%; height: 100%; gap: 2px; background: var(--bg);
+  }
+  .folder-cover-grid.single { grid-template-columns: 1fr; }
+  .folder-cover-grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .folder-cover-tile {
+    display: flex; align-items: center; justify-content: center; text-align: center;
+    padding: 8px; font-size: 11px; font-weight: 700; color: var(--muted); background: var(--surface-2);
+  }
+  .folder-pill-badge {
+    position: absolute; top: 8px; left: 8px; z-index: 2;
+    background: rgba(0,0,0,0.82); border: 1px solid rgba(255,255,255,0.16);
+    color: var(--accent); font-size: 11px; font-weight: 700;
+    padding: 3px 8px; border-radius: 999px; backdrop-filter: blur(6px);
+  }
+  .col-mgr-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 9px; padding: 9px 12px;
+  }
   .ctx-menu {
     position: fixed; z-index: 210; min-width: 220px;
     background: var(--surface); border: 1px solid var(--border);
@@ -667,6 +720,8 @@
 
   <div class="collection-bar" id="collection-bar"></div>
 
+  <div id="folder-breadcrumb" class="folder-breadcrumb hidden"></div>
+
   <div id="book-grid" class="book-grid"></div>
   <div id="lib-empty" class="empty-state hidden">Keine passenden EPUB-Bücher gefunden.</div>
 </div>
@@ -767,8 +822,12 @@
 
       <div id="import-scan-section" class="hidden" style="display:flex;flex-direction:column;gap:10px;">
         <div id="import-scan-note" style="font-size:13px;color:var(--accent);"></div>
-        <div class="modal-row">
-          <input type="text" id="import-series-name" class="input" style="flex:1;min-width:220px;" placeholder="Serienname (optional)">
+        <div class="modal-row" style="justify-content:space-between;align-items:center;">
+          <input type="text" id="import-series-name" class="input" style="flex:1;min-width:200px;" placeholder="Serienname (optional)">
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button type="button" class="btn btn-mini" id="import-sel-all-btn">Alle</button>
+            <button type="button" class="btn btn-mini" id="import-sel-first-btn">Nur #1</button>
+          </div>
           <label class="check-label">
             <input type="checkbox" id="import-combine">
             Alle Einträge in 1 EPUB bündeln
@@ -889,7 +948,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.4.3</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.5.0</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -1052,6 +1111,26 @@
           <strong>Nein — 0 % RAM, 0 Hintergrundprozesse.</strong> Sobald du das InkVault-Fenster schließt, fährt der eingebettete lokale Server sofort komplett herunter.
         </div>
       </details>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== COLLECTIONS MANAGER MODAL ==================== -->
+<div id="collections-mgr-modal" class="modal-backdrop hidden">
+  <div class="modal-card" style="max-width:480px;">
+    <div class="modal-header">
+      <span>📁 Sammlungen &amp; Ordner verwalten</span>
+      <button class="btn btn-mini" id="close-col-mgr-btn">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="font-size:12.5px;color:var(--muted);">
+        Sammlungen funktionieren wie eigene Ordner in deiner Bibliothek. Serien mit mehreren Bänden werden zusätzlich automatisch als Serien-Ordner gruppiert.
+      </div>
+      <div style="display:flex;gap:8px;">
+        <input type="text" id="col-mgr-new-name" class="input" style="flex:1;width:auto;" placeholder="Neuer Ordner-Name (z. B. Sci-Fi, Favoriten)…">
+        <button type="button" id="col-mgr-create-btn" class="btn btn-primary">+ Erstellen</button>
+      </div>
+      <div id="col-mgr-list" style="display:flex;flex-direction:column;gap:8px;"></div>
     </div>
   </div>
 </div>
@@ -1281,7 +1360,8 @@
   let allBooks = [];
   let coverBust = Date.now();
   let customCollections = ["Leseliste", "Pausiert", "Re-Read"];
-  let activeCollection = "";
+  let openFolder = null; // null | { type: "series" | "collection", name: string }
+  let groupSeriesFolders = true;
   let libraryMeta = { mode: "calibre", path: "", defaultCalibre: "", defaultStandalone: "", calibreAvailable: false };
   let statusFilter = "all";
   let sortDesc = true;
@@ -1347,6 +1427,7 @@
   const bookmarksList = document.getElementById("bookmarks-list");
   const highlightsList = document.getElementById("highlights-list");
   const collectionBar = document.getElementById("collection-bar");
+  const folderBreadcrumb = document.getElementById("folder-breadcrumb");
   const hlPopover = document.getElementById("hl-popover");
   const searchDrawer = document.getElementById("search-drawer");
   const settingsDrawer = document.getElementById("settings-drawer");
@@ -1556,6 +1637,137 @@
     return (bytes / (1024 * 1024)).toFixed(1) + " MB";
   }
 
+  function renderBookCard(book) {
+    const card = document.createElement("div");
+    card.className = "book-card";
+    card.onclick = () => openBook(book.id);
+
+    const prog = book.progress || {};
+    const hasProg = typeof prog.chapterIndex === "number" && prog.totalChapters > 0;
+    const pct = getBookPct(book);
+
+    const coverHtml = book.has_cover
+      ? `<img src="/api/cover/${book.id}?v=${coverBust}" alt="" loading="lazy">`
+      : `<div class="cover-fallback"><div class="cover-fallback-title">${escapeHtml(book.title)}</div><div class="cover-fallback-author">${escapeHtml(book.authors)}</div></div>`;
+
+    const seriesHtml = book.series
+      ? `<div class="series-tag" title="${escapeHtml(book.series)}">${escapeHtml(book.series)}${book.series_index != null ? ` #${book.series_index}` : ""}</div>`
+      : "";
+
+    const colsHtml = (book.collections && book.collections.length)
+      ? `<div style="margin-bottom:4px;">${book.collections.map(c => `<span class="col-chip">${escapeHtml(c)}</span>`).join("")}</div>`
+      : "";
+
+    card.innerHTML = `
+      <div class="book-cover-wrap">
+        <div class="card-actions">
+          <button class="card-icon-btn ${book.favorite ? "fav-on" : ""}" data-fav="${book.id}" title="Favorit">${book.favorite ? "★" : "☆"}</button>
+          <button class="card-icon-btn" data-edit="${book.id}" title="Buch bearbeiten, Sammlungen & Löschen">✎</button>
+          <button class="card-icon-btn" data-upd="${book.id}" title="Nach neuen Kapiteln suchen (bestehende EPUB aktualisieren)">↻</button>
+        </div>
+        ${coverHtml}
+        ${hasProg ? `<div class="book-badge">${pct}%</div>` : ""}
+      </div>
+      <div class="book-info">
+        ${seriesHtml}
+        ${colsHtml}
+        <div class="book-title" title="${escapeHtml(book.title)}">${escapeHtml(book.title)}</div>
+        <div class="book-author" title="${escapeHtml(book.authors)}">${escapeHtml(book.authors)}</div>
+        <div class="book-meta">
+          <div>${escapeHtml(hasProg ? `Kap. ${prog.chapterIndex + 1} / ${prog.totalChapters}` : formatSize(book.file_size))}</div>
+          ${hasProg ? `<div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>` : ""}
+        </div>
+      </div>
+    `;
+
+    card.querySelector("[data-edit]").addEventListener("click", (e) => {
+      e.stopPropagation();
+      openEditBookModal(book);
+    });
+
+    card.querySelector("[data-fav]").addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const nextFav = !book.favorite;
+      book.favorite = nextFav;
+      await fetch("/api/favorite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bookId: book.id, favorite: nextFav })
+      });
+      renderLibrary();
+    });
+
+    card.querySelector("[data-upd]").addEventListener("click", async (e) => {
+      e.stopPropagation();
+      let srcUrl = book.sourceUrl || "";
+      if (!srcUrl) {
+        const entered = await ivPrompt(`Quell-URL für „${book.title}“ (leer lassen, falls URL schon im EPUB gespeichert ist):`, "", "↻ Kapitel-Update");
+        if (entered === null) return;
+        srcUrl = entered;
+      }
+      openImportModal();
+      importScanSection.classList.add("hidden");
+      importLogBox.classList.remove("hidden");
+      importLogBox.textContent = `Starte In-Place-Update für „${book.title}“...\n`;
+      try {
+        const res = await fetch(`/api/book/${book.id}/update`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ sourceUrl: srcUrl.trim(), title: book.title })
+        });
+        const data = await res.json();
+        if (data.error) throw new Error(data.error);
+        pollImportJob(data.jobId);
+      } catch (err) {
+        importLogBox.textContent += "Fehler: " + err.message;
+      }
+    });
+
+    card.addEventListener("contextmenu", (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      openBookContextMenu(book, e.clientX, e.clientY);
+    });
+    return card;
+  }
+
+  function renderFolderCard(type, name, books) {
+    const card = document.createElement("div");
+    card.className = "folder-card" + (type === "collection" ? " is-collection" : "");
+    card.onclick = () => {
+      openFolder = { type, name };
+      renderCollectionBar();
+      renderLibrary();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    };
+    const previews = books.slice(0, 4);
+    const singleCls = previews.length <= 1 ? " single" : "";
+    const tilesHtml = previews.map(b =>
+      b.has_cover
+        ? `<img src="/api/cover/${b.id}?v=${coverBust}" alt="" loading="lazy">`
+        : `<div class="folder-cover-tile">${escapeHtml(b.title.slice(0, 26))}</div>`
+    ).join("");
+    const avgPct = books.length ? Math.round(books.reduce((s, b) => s + getBookPct(b), 0) / books.length) : 0;
+    const authors = [...new Set(books.map(b => b.authors).filter(Boolean))].slice(0, 2).join(", ");
+    const badgeTxt = type === "series" ? `📚 Serie · ${books.length} Bände` : `📁 Ordner · ${books.length}`;
+
+    card.innerHTML = `
+      <div class="folder-cover-stack">
+        <div class="folder-pill-badge">${badgeTxt}</div>
+        <div class="folder-cover-grid${singleCls}">${tilesHtml}</div>
+      </div>
+      <div class="book-info">
+        <div class="book-title" title="${escapeHtml(name)}">${escapeHtml(name)}</div>
+        <div class="book-author">${escapeHtml(authors || (type === "collection" ? "Eigene Sammlung" : ""))}</div>
+        <div class="book-meta">
+          <div>${books.length} ${books.length === 1 ? "Buch" : "Bücher"}${avgPct > 0 ? ` · ${avgPct}% gesamt` : ""}</div>
+          ${avgPct > 0 ? `<div class="progress-track"><div class="progress-fill" style="width:${avgPct}%"></div></div>` : ""}
+        </div>
+      </div>
+    `;
+    return card;
+  }
+
   function renderLibrary() {
     const q = bookSearch.value.trim().toLowerCase();
     const sortMode = bookSort.value;
@@ -1568,13 +1780,18 @@
         (b.series && b.series.toLowerCase().includes(q)) ||
         (b.collections && b.collections.some(c => c.toLowerCase().includes(q)))
       )) return false;
-      if (activeCollection && !(b.collections || []).includes(activeCollection)) return false;
+      if (openFolder) {
+        if (openFolder.type === "series" && (b.series || "").trim() !== openFolder.name) return false;
+        if (openFolder.type === "collection" && !(b.collections || []).includes(openFolder.name)) return false;
+      }
       if (statusFilter === "favorites") return !!b.favorite;
       if (statusFilter !== "all") return getBookStatus(b) === statusFilter;
       return true;
     });
 
-    if (sortMode === "recent") {
+    if (openFolder && openFolder.type === "series") {
+      list.sort((a, b) => (a.series_index ?? 9999) - (b.series_index ?? 9999) || a.title.localeCompare(b.title, "de"));
+    } else if (sortMode === "recent") {
       list.sort((a, b) => dir * (((b.progress?.updatedAt || 0) - (a.progress?.updatedAt || 0)) || (b.id - a.id)));
     } else if (sortMode === "progress") {
       list.sort((a, b) => dir * ((getBookPct(b) - getBookPct(a)) || (b.id - a.id)));
@@ -1595,102 +1812,74 @@
       list.sort((a, b) => (sortDesc ? 1 : -1) * a.title.localeCompare(b.title, "de"));
     }
 
+    // Folder breadcrumb bar
+    if (openFolder && folderBreadcrumb) {
+      folderBreadcrumb.classList.remove("hidden");
+      const ico = openFolder.type === "series" ? "📚" : "📁";
+      const sub = openFolder.type === "series" ? `Serien-Ordner · ${list.length} Bände` : `Sammlungs-Ordner · ${list.length} Bücher`;
+      folderBreadcrumb.innerHTML = `
+        <div class="folder-bc-left">
+          <button class="btn btn-mini" id="bc-back-btn">← Alle Bücher</button>
+          <div>
+            <div class="folder-bc-title">${ico} ${escapeHtml(openFolder.name)}</div>
+            <div class="folder-bc-sub">${sub}</div>
+          </div>
+        </div>
+        ${openFolder.type === "collection" ? `<div style="display:flex;gap:6px;"><button class="btn btn-mini" id="bc-rename-btn">✎ Umbenennen</button><button class="btn btn-mini btn-danger" id="bc-del-btn">🗑 Löschen</button></div>` : ""}
+      `;
+      document.getElementById("bc-back-btn").onclick = () => { openFolder = null; renderCollectionBar(); renderLibrary(); };
+      const renBtn = document.getElementById("bc-rename-btn");
+      if (renBtn) renBtn.onclick = async () => {
+        const nxt = await ivPrompt("Neuer Name für den Ordner:", openFolder.name, "Ordner umbenennen");
+        if (!nxt || !nxt.trim() || nxt.trim() === openFolder.name) return;
+        const r = await fetch("/api/collections/manage", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "rename", name: openFolder.name, newName: nxt.trim() })
+        });
+        if ((await r.json()).ok) { openFolder.name = nxt.trim(); await loadLibrary(); showToast("📁 Ordner umbenannt!"); }
+      };
+      const delBtn = document.getElementById("bc-del-btn");
+      if (delBtn) delBtn.onclick = async () => {
+        if (!(await ivConfirm(`Ordner „${openFolder.name}“ entfernen? (Die Bücher bleiben erhalten)`, "Ordner löschen", true))) return;
+        const r = await fetch("/api/collections/manage", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "delete", name: openFolder.name })
+        });
+        if ((await r.json()).ok) { openFolder = null; await loadLibrary(); showToast("📁 Ordner entfernt."); }
+      };
+    } else if (folderBreadcrumb) {
+      folderBreadcrumb.classList.add("hidden");
+    }
+
     bookGrid.innerHTML = "";
     libEmpty.classList.toggle("hidden", list.length > 0);
 
+    // Inside a folder or while searching: show flat book cards
+    if (openFolder || q || !groupSeriesFolders) {
+      for (const book of list) bookGrid.appendChild(renderBookCard(book));
+      return;
+    }
+
+    // Top-level library: group multi-book series automatically into Series Folders!
+    const seriesBuckets = new Map();
+    for (const b of list) {
+      const s = (b.series || "").trim();
+      if (s) {
+        if (!seriesBuckets.has(s)) seriesBuckets.set(s, []);
+        seriesBuckets.get(s).push(b);
+      }
+    }
+    const renderedSeries = new Set();
     for (const book of list) {
-      const card = document.createElement("div");
-      card.className = "book-card";
-      card.onclick = () => openBook(book.id);
-
-      const prog = book.progress || {};
-      const hasProg = typeof prog.chapterIndex === "number" && prog.totalChapters > 0;
-      const pct = getBookPct(book);
-
-      const coverHtml = book.has_cover
-        ? `<img src="/api/cover/${book.id}?v=${coverBust}" alt="" loading="lazy">`
-        : `<div class="cover-fallback"><div class="cover-fallback-title">${escapeHtml(book.title)}</div><div class="cover-fallback-author">${escapeHtml(book.authors)}</div></div>`;
-
-      const seriesHtml = book.series
-        ? `<div class="series-tag" title="${escapeHtml(book.series)}">${escapeHtml(book.series)}${book.series_index != null ? ` #${book.series_index}` : ""}</div>`
-        : "";
-
-      const colsHtml = (book.collections && book.collections.length)
-        ? `<div style="margin-bottom:4px;">${book.collections.map(c => `<span class="col-chip">${escapeHtml(c)}</span>`).join("")}</div>`
-        : "";
-
-      card.innerHTML = `
-        <div class="book-cover-wrap">
-          <div class="card-actions">
-            <button class="card-icon-btn ${book.favorite ? "fav-on" : ""}" data-fav="${book.id}" title="Favorit">${book.favorite ? "★" : "☆"}</button>
-            <button class="card-icon-btn" data-edit="${book.id}" title="Buch bearbeiten, Sammlungen & Löschen">✎</button>
-            <button class="card-icon-btn" data-upd="${book.id}" title="Nach neuen Kapiteln suchen (bestehende EPUB aktualisieren)">↻</button>
-          </div>
-          ${coverHtml}
-          ${hasProg ? `<div class="book-badge">${pct}%</div>` : ""}
-        </div>
-        <div class="book-info">
-          ${seriesHtml}
-          ${colsHtml}
-          <div class="book-title" title="${escapeHtml(book.title)}">${escapeHtml(book.title)}</div>
-          <div class="book-author" title="${escapeHtml(book.authors)}">${escapeHtml(book.authors)}</div>
-          <div class="book-meta">
-            <div>${escapeHtml(hasProg ? `Kap. ${prog.chapterIndex + 1} / ${prog.totalChapters}` : formatSize(book.file_size))}</div>
-            ${hasProg ? `<div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>` : ""}
-          </div>
-        </div>
-      `;
-
-      card.querySelector("[data-edit]").addEventListener("click", (e) => {
-        e.stopPropagation();
-        openEditBookModal(book);
-      });
-
-      card.querySelector("[data-fav]").addEventListener("click", async (e) => {
-        e.stopPropagation();
-        const nextFav = !book.favorite;
-        book.favorite = nextFav;
-        await fetch("/api/favorite", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ bookId: book.id, favorite: nextFav })
-        });
-        renderLibrary();
-      });
-
-      card.querySelector("[data-upd]").addEventListener("click", async (e) => {
-        e.stopPropagation();
-        let srcUrl = book.sourceUrl || "";
-        if (!srcUrl) {
-          const entered = await ivPrompt(`Quell-URL für „${book.title}“ (leer lassen, falls URL schon im EPUB gespeichert ist):`, "", "↻ Kapitel-Update");
-          if (entered === null) return;
-          srcUrl = entered;
-        }
-        openImportModal();
-        importScanSection.classList.add("hidden");
-        importLogBox.classList.remove("hidden");
-        importLogBox.textContent = `Starte In-Place-Update für „${book.title}“...\n`;
-        try {
-          const res = await fetch(`/api/book/${book.id}/update`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ sourceUrl: srcUrl.trim(), title: book.title })
-          });
-          const data = await res.json();
-          if (data.error) throw new Error(data.error);
-          pollImportJob(data.jobId);
-        } catch (err) {
-          importLogBox.textContent += "Fehler: " + err.message;
-        }
-      });
-
-      card.addEventListener("contextmenu", (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        openBookContextMenu(book, e.clientX, e.clientY);
-      });
-
-      bookGrid.appendChild(card);
+      const s = (book.series || "").trim();
+      if (s && (seriesBuckets.get(s)?.length || 0) >= 2) {
+        if (renderedSeries.has(s)) continue;
+        renderedSeries.add(s);
+        const sBooks = [...seriesBuckets.get(s)].sort((a, b) => (a.series_index ?? 9999) - (b.series_index ?? 9999));
+        bookGrid.appendChild(renderFolderCard("series", s, sBooks));
+      } else {
+        bookGrid.appendChild(renderBookCard(book));
+      }
     }
   }
 
@@ -2200,7 +2389,12 @@
   let extensionTabHtml = {};
   let activeJobTimer = null;
 
-  function openImportModal() { importModal.classList.remove("hidden"); }
+  function openImportModal() {
+    importStartBtn.classList.remove("btn-success");
+    importStartBtn.textContent = "⬇ Importieren";
+    importStartBtn.disabled = false;
+    importModal.classList.remove("hidden");
+  }
   function closeImportModal() { importModal.classList.add("hidden"); }
 
   function renderScannedItems() {
@@ -2304,14 +2498,28 @@
         if (["done", "partial", "error"].includes(job.status)) {
           clearInterval(activeJobTimer);
           activeJobTimer = null;
-          importStartBtn.disabled = false;
-          importStartBtn.textContent = "⬇ Importieren";
           const totalOk = (job.addedBookIds?.length || 0) + (job.updatedBookIds?.length || 0);
           if (totalOk > 0 || job.status === "done") {
             importLogBox.textContent += `\n✅ Fertig! ${totalOk || job.completed || 1} Buch/Bücher in InkVault gespeichert.`;
             importLogBox.scrollTop = importLogBox.scrollHeight;
+            importStartBtn.disabled = false;
+            importStartBtn.classList.add("btn-success");
+            importStartBtn.textContent = "✅ Fertig!";
             showToast("✅ Import abgeschlossen! Bibliothek aktualisiert.");
             loadLibrary();
+            if (!(job.errors && job.errors.length)) {
+              setTimeout(() => {
+                if (!importModal.classList.contains("hidden")) {
+                  closeImportModal();
+                  importStartBtn.classList.remove("btn-success");
+                  importStartBtn.textContent = "⬇ Importieren";
+                }
+              }, 3000);
+            }
+          } else {
+            importStartBtn.disabled = false;
+            importStartBtn.classList.remove("btn-success");
+            importStartBtn.textContent = "⬇ Importieren";
           }
         }
       } catch (e) {
@@ -2505,6 +2713,14 @@
   document.getElementById("close-import-btn").addEventListener("click", closeImportModal);
   importScanBtn.addEventListener("click", runScan);
   importStartBtn.addEventListener("click", runImport);
+  document.getElementById("import-sel-all-btn")?.addEventListener("click", () => {
+    scannedItems.forEach(it => { it.selected = true; });
+    renderScannedItems();
+  });
+  document.getElementById("import-sel-first-btn")?.addEventListener("click", () => {
+    scannedItems.forEach((it, i) => { it.selected = (i === 0); });
+    renderScannedItems();
+  });
 
   document.getElementById("change-lib-btn").addEventListener("click", async () => {
     let next = "";
@@ -3008,64 +3224,129 @@
     });
   }
 
-  // ==================== COLLECTIONS, BOOK EDIT & DELETE ====================
+  // ==================== COLLECTIONS FOLDERS, MANAGER, BOOK EDIT & DELETE ====================
+  const colMgrModal = document.getElementById("collections-mgr-modal");
+  function renderColMgrList() {
+    const listEl = document.getElementById("col-mgr-list");
+    if (!listEl) return;
+    if (!customCollections.length) {
+      listEl.innerHTML = `<div style="color:var(--muted);font-size:13px;">Noch keine eigenen Ordner angelegt.</div>`;
+      return;
+    }
+    listEl.innerHTML = "";
+    for (const col of customCollections) {
+      const cnt = allBooks.filter(b => (b.collections || []).includes(col)).length;
+      const row = document.createElement("div");
+      row.className = "col-mgr-row";
+      row.innerHTML = `
+        <div>
+          <div style="font-weight:700;font-size:13.5px;">📁 ${escapeHtml(col)}</div>
+          <div style="font-size:11.5px;color:var(--muted);">${cnt} ${cnt === 1 ? "Buch" : "Bücher"}</div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn btn-mini" data-ren="${escapeHtml(col)}">✎ Umbenennen</button>
+          <button type="button" class="btn btn-mini btn-danger" data-del="${escapeHtml(col)}">🗑</button>
+        </div>
+      `;
+      row.querySelector("[data-ren]").onclick = async () => {
+        const nxt = await ivPrompt("Neuer Name für den Ordner:", col, "Ordner umbenennen");
+        if (!nxt || !nxt.trim() || nxt.trim() === col) return;
+        const r = await fetch("/api/collections/manage", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "rename", name: col, newName: nxt.trim() })
+        });
+        const d = await r.json();
+        if (d.ok) {
+          if (openFolder && openFolder.type === "collection" && openFolder.name === col) openFolder.name = nxt.trim();
+          await loadLibrary();
+          renderColMgrList();
+          showToast("📁 Ordner umbenannt!");
+        }
+      };
+      row.querySelector("[data-del]").onclick = async () => {
+        if (!(await ivConfirm(`Ordner „${col}“ entfernen? (Die Bücher bleiben erhalten)`, "Ordner löschen", true))) return;
+        const r = await fetch("/api/collections/manage", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "delete", name: col })
+        });
+        const d = await r.json();
+        if (d.ok) {
+          if (openFolder && openFolder.type === "collection" && openFolder.name === col) openFolder = null;
+          await loadLibrary();
+          renderColMgrList();
+          showToast("📁 Ordner entfernt.");
+        }
+      };
+      listEl.appendChild(row);
+    }
+  }
+  document.getElementById("close-col-mgr-btn")?.addEventListener("click", () => colMgrModal.classList.add("hidden"));
+  document.getElementById("col-mgr-create-btn")?.addEventListener("click", async () => {
+    const inp = document.getElementById("col-mgr-new-name");
+    const name = inp.value.trim();
+    if (!name) return;
+    const r = await fetch("/api/collections/manage", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "create", name })
+    });
+    const d = await r.json();
+    if (d.ok) {
+      inp.value = "";
+      customCollections = d.custom_collections || [];
+      renderCollectionBar();
+      renderColMgrList();
+      showToast(`📁 Ordner „${name}“ erstellt!`);
+    }
+  });
+
   function renderCollectionBar() {
     if (!collectionBar) return;
     collectionBar.innerHTML = "";
     const allBtn = document.createElement("button");
-    allBtn.className = "pill" + (activeCollection === "" ? " active" : "");
-    allBtn.textContent = "📁 Alle Regale";
-    allBtn.onclick = () => { activeCollection = ""; renderCollectionBar(); renderLibrary(); };
+    allBtn.className = "pill" + (!openFolder ? " active" : "");
+    allBtn.textContent = "📚 Alle Bücher";
+    allBtn.onclick = () => { openFolder = null; renderCollectionBar(); renderLibrary(); };
     collectionBar.appendChild(allBtn);
 
     for (const col of customCollections) {
       const cnt = allBooks.filter(b => (b.collections || []).includes(col)).length;
+      const isOpen = openFolder && openFolder.type === "collection" && openFolder.name === col;
       const btn = document.createElement("button");
-      btn.className = "pill" + (activeCollection === col ? " active" : "");
-      btn.textContent = `${col} (${cnt})`;
+      btn.className = "pill" + (isOpen ? " active" : "");
+      btn.textContent = `📁 ${col} (${cnt})`;
+      btn.title = "Ordner öffnen (Rechtsklick zum Verwalten)";
       btn.onclick = () => {
-        activeCollection = activeCollection === col ? "" : col;
+        openFolder = isOpen ? null : { type: "collection", name: col };
         renderCollectionBar();
         renderLibrary();
       };
-      btn.oncontextmenu = async (e) => {
+      btn.oncontextmenu = (e) => {
         e.preventDefault();
-        if (await ivConfirm(`Sammlung „${col}“ wirklich entfernen? (Bücher bleiben erhalten)`, "Sammlung entfernen", true)) {
-          const r = await fetch("/api/collections/manage", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: "delete", name: col })
-          });
-          const d = await r.json();
-          if (d.ok) {
-            customCollections = d.custom_collections || [];
-            if (activeCollection === col) activeCollection = "";
-            await loadLibrary();
-          }
-        }
+        renderColMgrList();
+        colMgrModal.classList.remove("hidden");
       };
       collectionBar.appendChild(btn);
     }
 
-    const addBtn = document.createElement("button");
-    addBtn.className = "pill";
-    addBtn.textContent = "+ Sammlung";
-    addBtn.title = "Neue Sammlung / Regal anlegen (Rechtsklick auf Regal zum Löschen)";
-    addBtn.onclick = async () => {
-      const name = await ivPrompt("Name der neuen Sammlung (z. B. Sci-Fi, Favoriten 2026):", "", "Neue Sammlung");
-      if (!name || !name.trim()) return;
-      const r = await fetch("/api/collections/manage", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "create", name: name.trim() })
-      });
-      const d = await r.json();
-      if (d.ok) {
-        customCollections = d.custom_collections || [];
-        renderCollectionBar();
-      }
+    const grpBtn = document.createElement("button");
+    grpBtn.className = "pill" + (groupSeriesFolders ? " active" : "");
+    grpBtn.textContent = groupSeriesFolders ? "📚 Serien-Ordner: An" : "📚 Serien-Ordner: Aus";
+    grpBtn.title = "Mehrteilige Buchreihen automatisch als Ordner gruppieren";
+    grpBtn.onclick = () => {
+      groupSeriesFolders = !groupSeriesFolders;
+      renderCollectionBar();
+      renderLibrary();
     };
-    collectionBar.appendChild(addBtn);
+    collectionBar.appendChild(grpBtn);
+
+    const mgrBtn = document.createElement("button");
+    mgrBtn.className = "pill";
+    mgrBtn.textContent = "⚙ Ordner verwalten";
+    mgrBtn.onclick = () => {
+      renderColMgrList();
+      colMgrModal.classList.remove("hidden");
+    };
+    collectionBar.appendChild(mgrBtn);
   }
 
   const editBookModal = document.getElementById("edit-book-modal");
