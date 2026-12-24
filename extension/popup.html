@@ -3,112 +3,240 @@
 <head>
 <meta charset="UTF-8">
 <style>
+  * { box-sizing: border-box; }
   body {
-    width: 375px;
+    width: 400px;
     margin: 0;
     padding: 14px;
-    background: #0c0c10;
+    background: #000000;
     color: #e6e6ee;
-    font-family: "Segoe UI", system-ui, sans-serif;
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
     font-size: 13px;
   }
+  .hidden { display: none !important; }
   .head {
     display: flex;
     align-items: center;
+    justify-content: space-between;
     gap: 10px;
-    margin-bottom: 8px;
+    margin-bottom: 10px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #1f1f2b;
   }
-  .head img {
-    width: 26px;
-    height: 26px;
-    border-radius: 6px;
-  }
+  .brand { display: flex; align-items: center; gap: 9px; }
+  .brand img { width: 28px; height: 28px; border-radius: 7px; }
   h2 {
     margin: 0;
     font-size: 15px;
+    font-weight: 700;
     background: linear-gradient(135deg, #8b5cf6, #38bdf8);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
   }
-  .hint {
-    font-size: 11px;
-    color: #9494a8;
-    margin-bottom: 10px;
+  .ver { font-size: 10px; color: #8a8a9e; font-family: Consolas, monospace; }
+  .conn-badge {
+    font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px;
+    background: #14141d; border: 1px solid #262636; color: #9494a8;
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
   }
+  .conn-badge.ok { border-color: rgba(52,211,153,0.45); color: #6ee7b7; background: rgba(16,185,129,0.12); }
+  .conn-badge.err { border-color: rgba(248,113,113,0.45); color: #fca5a5; background: rgba(239,68,68,0.12); }
+
+  .existing-banner {
+    background: linear-gradient(135deg, rgba(139,92,246,0.16), rgba(56,189,248,0.14));
+    border: 1px solid rgba(56,189,248,0.45);
+    border-radius: 10px;
+    padding: 9px 10px;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .existing-info { min-width: 0; flex: 1; }
+  .existing-lbl { font-size: 10px; font-weight: 700; color: #6ee7b7; text-transform: uppercase; letter-spacing: 0.4px; }
+  .existing-title { font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+
+  .toolbar {
+    display: flex; gap: 6px; margin-bottom: 8px; align-items: center;
+  }
+  .search-input {
+    flex: 1; background: #0e0e14; border: 1px solid #232332; border-radius: 8px;
+    padding: 6px 9px; color: #e6e6ee; font-size: 12px; outline: none;
+  }
+  .search-input:focus { border-color: #38bdf8; }
+  .quick-bar {
+    display: flex; gap: 5px; margin-bottom: 8px; flex-wrap: wrap;
+  }
+  .chip-btn {
+    background: #12121a; border: 1px solid #252535; color: #b4b4c6;
+    border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 600; cursor: pointer;
+    width: auto;
+  }
+  .chip-btn:hover { border-color: #38bdf8; color: #38bdf8; }
+
   .tab-list {
-    max-height: 210px;
+    max-height: 205px;
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 5px;
     margin-bottom: 10px;
+    padding-right: 2px;
   }
+  .tab-list::-webkit-scrollbar { width: 5px; }
+  .tab-list::-webkit-scrollbar-thumb { background: #262636; border-radius: 4px; }
+
   .tab-row {
     display: flex;
     align-items: center;
-    gap: 8px;
-    background: #15151d;
-    border: 1px solid #22222e;
-    border-radius: 7px;
+    gap: 7px;
+    background: #0e0e14;
+    border: 1px solid #1f1f2c;
+    border-radius: 8px;
     padding: 6px 8px;
     cursor: pointer;
+    transition: border-color 0.12s, background 0.12s;
   }
-  .tab-row:hover { border-color: #38bdf8; }
-  .tab-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tab-row:hover { border-color: #38bdf8; background: #14141d; }
+  .tab-row.is-story { border-left: 3px solid #8b5cf6; }
+  .tab-fav { width: 15px; height: 15px; border-radius: 3px; flex-shrink: 0; }
+  .tab-title { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; }
+  .site-badge {
+    font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 5px;
+    flex-shrink: 0; letter-spacing: 0.3px;
+    background: rgba(139,92,246,0.2); color: #c4b5fd; border: 1px solid rgba(139,92,246,0.4);
+  }
+  .site-badge.ao3 { background: rgba(239,68,68,0.18); color: #fca5a5; border-color: rgba(239,68,68,0.4); }
+  .site-badge.rr { background: rgba(56,189,248,0.18); color: #7dd3fc; border-color: rgba(56,189,248,0.4); }
+  .site-badge.reddit { background: rgba(249,115,22,0.18); color: #fdba74; border-color: rgba(249,115,22,0.4); }
+  .site-badge.sb { background: rgba(99,102,241,0.2); color: #a5b4fc; border-color: rgba(99,102,241,0.45); }
+
   .opts {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    margin-bottom: 10px;
-    font-size: 12px;
-    color: #b4b4c6;
-  }
-  .opts label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
-  .actions { display: flex; flex-direction: column; gap: 7px; }
-  button {
-    width: 100%;
+    margin-bottom: 11px;
     padding: 8px 10px;
-    border-radius: 8px;
+    background: #0c0c12;
+    border: 1px solid #1e1e2b;
+    border-radius: 9px;
+    font-size: 12px;
+    color: #c2c2d4;
+  }
+  .opt-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .switch {
+    position: relative; width: 32px; height: 18px; flex-shrink: 0;
+  }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .slider {
+    position: absolute; inset: 0; background: #262636; border-radius: 999px; transition: 0.18s;
+  }
+  .slider:before {
+    content: ""; position: absolute; width: 12px; height: 12px; left: 3px; bottom: 3px;
+    background: #9494a8; border-radius: 50%; transition: 0.18s;
+  }
+  .switch input:checked + .slider { background: linear-gradient(135deg, #8b5cf6, #38bdf8); }
+  .switch input:checked + .slider:before { transform: translateX(14px); background: #fff; }
+
+  .actions { display: flex; flex-direction: column; gap: 7px; }
+  button.primary-btn, button.secondary-btn {
+    width: 100%;
+    padding: 9px 11px;
+    border-radius: 9px;
     border: 1px solid #38bdf8;
-    background: linear-gradient(135deg, rgba(139,92,246,0.22), rgba(56,189,248,0.22));
-    color: #38bdf8;
+    background: linear-gradient(135deg, rgba(139,92,246,0.24), rgba(56,189,248,0.24));
+    color: #e6f6ff;
     font-weight: 600;
     cursor: pointer;
     font-size: 13px;
+    transition: background 0.15s, border-color 0.15s;
   }
-  button:hover { background: linear-gradient(135deg, rgba(139,92,246,0.34), rgba(56,189,248,0.34)); }
-  button.secondary {
-    border-color: #2e2e3d;
-    background: #15151d;
-    color: #e6e6ee;
+  button.primary-btn:hover { background: linear-gradient(135deg, rgba(139,92,246,0.38), rgba(56,189,248,0.38)); }
+  button.secondary-btn {
+    border-color: #2a2a3a;
+    background: #12121a;
+    color: #d8d8e6;
   }
-  button.secondary:hover { border-color: #38bdf8; }
-  .status { margin-top: 8px; font-size: 12px; color: #9494a8; min-height: 16px; }
-  .status.err { color: #ff7b7b; }
+  button.secondary-btn:hover { border-color: #38bdf8; color: #fff; }
+  button.mini-btn {
+    width: auto; padding: 5px 9px; border-radius: 7px; font-size: 11.5px; font-weight: 600;
+    border: 1px solid #38bdf8; background: rgba(56,189,248,0.18); color: #7dd3fc; cursor: pointer; white-space: nowrap;
+  }
+  button.mini-btn:hover { background: rgba(56,189,248,0.32); }
+  button:disabled { opacity: 0.55; cursor: default; }
+
+  .status { margin-top: 9px; font-size: 12px; color: #9494a8; min-height: 16px; line-height: 1.4; }
+  .status.err { color: #fca5a5; }
   .status.ok { color: #6ee7b7; }
+  .prog-track {
+    height: 4px; background: #1a1a26; border-radius: 99px; overflow: hidden; margin-top: 6px;
+  }
+  .prog-fill {
+    height: 100%; width: 0%; background: linear-gradient(90deg, #8b5cf6, #38bdf8); transition: width 0.25s;
+  }
 </style>
 </head>
 <body>
   <div class="head">
-    <img src="icon48.png" alt="InkVault">
-    <h2>InkVault — Send Tabs</h2>
+    <div class="brand">
+      <img src="icon48.png" alt="InkVault">
+      <div>
+        <h2>InkVault</h2>
+        <div class="ver">Send Tabs · v1.4.0</div>
+      </div>
+    </div>
+    <div id="conn-badge" class="conn-badge">● Prüfe…</div>
   </div>
-  <div class="hint">Wähle offene Tabs aus (100 % passiv, läuft nur beim Klick).</div>
 
-  <div id="tab-list" class="tab-list">Lade Tabs...</div>
+  <div id="existing-banner" class="existing-banner hidden">
+    <div class="existing-info">
+      <div class="existing-lbl">✓ Bereits in InkVault</div>
+      <div id="existing-title" class="existing-title"></div>
+    </div>
+    <button id="existing-update-btn" class="mini-btn">↻ Neue Kapitel</button>
+  </div>
+
+  <div class="toolbar">
+    <input id="tab-search" class="search-input" type="search" placeholder="Tabs filtern (Titel oder Domain)…">
+  </div>
+  <div class="quick-bar">
+    <button class="chip-btn" id="sel-stories-btn">✨ Nur Story-Tabs</button>
+    <button class="chip-btn" id="sel-active-btn">Aktiver Tab</button>
+    <button class="chip-btn" id="sel-all-btn">Alle</button>
+    <button class="chip-btn" id="sel-none-btn">Keine</button>
+  </div>
+
+  <div id="tab-list" class="tab-list">Lade Tabs…</div>
 
   <div class="opts">
-    <label><input type="checkbox" id="opt-discover" checked> Zusammenhängende Bücher / Sequels automatisch suchen</label>
-    <label><input type="checkbox" id="opt-instant"> ⚡ 1-Klick Sofort-Import (ohne Vorschau direkt in Calibre)</label>
-    <label><input type="checkbox" id="opt-combine"> Ausgewählte Tabs in 1 EPUB bündeln</label>
+    <label class="opt-row">
+      <span>Zusammenhängende Bücher / Sequels suchen</span>
+      <span class="switch"><input type="checkbox" id="opt-discover" checked><span class="slider"></span></span>
+    </label>
+    <label class="opt-row">
+      <span>⚡ 1-Klick Sofort-Import (ohne Vorschau)</span>
+      <span class="switch"><input type="checkbox" id="opt-instant"><span class="slider"></span></span>
+    </label>
+    <label class="opt-row">
+      <span>Ausgewählte Tabs in 1 EPUB bündeln</span>
+      <span class="switch"><input type="checkbox" id="opt-combine"><span class="slider"></span></span>
+    </label>
   </div>
 
   <div class="actions">
-    <button id="send-urls-btn">🔍 Links + Session an InkVault senden</button>
-    <button id="send-html-btn" class="secondary">📄 Geladenes HTML direkt aus Tabs erfassen</button>
+    <button id="send-urls-btn" class="primary-btn">🔍 Links + Session an InkVault senden</button>
+    <button id="send-html-btn" class="secondary-btn">📄 Geladenes HTML direkt aus Tabs erfassen</button>
   </div>
 
   <div id="status" class="status"></div>
+  <div id="prog-track" class="prog-track hidden"><div id="prog-fill" class="prog-fill"></div></div>
   <script src="popup.js"></script>
 </body>
 </html>

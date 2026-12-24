@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.3.0)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.4.0)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -33,10 +33,13 @@ Ich wollte einen Reader, der bei langen Webnovels (1.000+ Kapitel) nicht laggt, 
 - **Infinite Scroll mit kleinem RAM-Fenster:** Kapitel laden beim Scrollen automatisch nach, im DOM bleiben aber immer nur maximal 6 Kapitel gleichzeitig.
 - **Nahtloser Band-Wechsel:** Am Ende eines Serien-Bands gibt es unten einen Button, um direkt zum nächsten Teil zu springen, ohne die App neu zu laden.
 - **Volltextsuche (`Strg+K`):** Durchsucht das komplette Buch über alle Kapitel. Treffer werden in einer Seitenleiste pro Kapitel angezeigt, im Text markiert und lassen sich per `◀ / ▶` durchsteppen (`✕` räumt die Markierungen wieder weg).
-- **Zen-Modus & Lesezeichen:** Randloses Vollbild per `F`, Lesezeichen inkl. kurzer Notiz per `B` und 4 Themes (AMOLED, Dark, Sepia, Hell).
+- **Zen-Modus, Lesezeichen & Text-Markierungen:** Randloses Vollbild per `F`, Lesezeichen inkl. Notiz per `B`, farbige Text-Markierungen (5 Farben + Notiz) direkt im Kapitel sowie 4 Themes (AMOLED, Dark, Sepia, Hell).
+- **Volle Typografie-Freiheit:** Schriftart (inkl. eigener System-Schriftarten), Schriftgröße (12–36 px), Schriftstärke, Ausrichtung (Linksbündig / Blocksatz), Zeilen-, Absatz-, Buchstaben- und Wortabstand, Textbreite, Seitenrand sowie optionales **Bionic Reading**.
+- **Vorlesen (TTS) & Auto-Scroll:** Eingebauter Offline-Vorleser (`V`) mit Stimmenwahl, Geschwindigkeitsregler, automatischem Kapitelwechsel und Schlaf-Timer (15–60 Min.) sowie stufenloses Auto-Scroll (`A`).
 
 **Bibliothek & Verwaltung**
-- **Weiterlesen-Banner & Filter:** Zuletzt gelesenes Buch immer ganz oben; dazu Filter (Alle, Am Lesen, Ungelesen, Fertig, Favoriten), Serien-Badges (`#1`, `#2`, `#3`) und Sortierung nach Fortschritt, Hinzugefügt, Serie oder Titel (auf-/absteigend).
+- **Weiterlesen-Banner, Filter & eigene Sammlungen:** Zuletzt gelesenes Buch immer ganz oben; dazu Status-Filter (Alle, Am Lesen, Ungelesen, Fertig, Favoriten), eigene **Sammlungen / Regale** (z. B. Leseliste, Pausiert, Re-Read), Serien-Badges (`#1`, `#2`, `#3`) und Sortierung nach Fortschritt, Hinzugefügt, Serie oder Titel (auf-/absteigend).
+- **Bücher bearbeiten & löschen:** Über `✎` direkt Titel, Autor, Serie, Band-Nummer, Quell-URL, Cover und Sammlungen ändern oder Bücher sauber aus der Bibliothek entfernen (Desktop & Mobile).
 - **Calibre oder Eigenständig:** Funktioniert direkt auf einer bestehenden Calibre-Bibliothek (Calibre muss dafür nicht laufen) oder komplett ohne Calibre in `Dokumente\InkVault-Bibliothek`. In der App lässt sich jederzeit per Klick zwischen beiden wechseln – beim Trennen werden alle Bücher, Cover und Lesestände kopiert, beim Zusammenführen alles sauber nach Calibre importiert.
 - **JSON-Backup & Lesestatistik:** Ein-Klick-Export/Import (`inkvault-backup.json`) für Lesefortschritt, Favoriten, Lesezeichen, Quell-URLs und Einstellungen – 100 % kompatibel zwischen Desktop und InkVault Mobile. Dazu eine kompakte Lesestatistik (gelesene Bücher, Kapitel & geschätzte Lesezeit).
 - **Integrierter Auto-Updater:** Prüft beim Start unauffällig auf neue GitHub-Releases und blendet bei einem Update einen auffälligen Button im Hauptmenü ein. Auf Windows aktualisiert InkVault per **1-Klick vollautomatisch in-place** (ohne Neuinstallation; Bibliothek & Lesestände bleiben erhalten). Auf macOS, Android & iOS gibt es direkt das Changelog mit Download- bzw. Reload-Button.
@@ -98,9 +101,9 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine passive Manifest-V3-Extension (*InkVault — Send Tabs*). Sie läuft nur, wenn man tatsächlich aufs Icon klickt (kein Background-Worker).
+Im Installationsordner liegt unter `extension/` eine passive Manifest-V3-Extension (*InkVault — Send Tabs*, v1.4.0). Sie läuft nur, wenn man tatsächlich aufs Icon klickt (kein Background-Worker).
 
-Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – entweder als Links (optional als 1-Klick-Sofort-Import) oder direkt als bereits gerendertes HTML aus dem Tab, falls eine Seite direkte Requests blockt.
+Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – mit Live-Verbindungsstatus, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `QQ`, `RR`, `FFN`, `Reddit` u. a.), Quick-Select (*„Nur Story-Tabs“*), Duplikat-Erkennung inkl. 1-Klick-*„↻ Neue Kapitel“*-Button, Live-Fortschritt beim Sofort-Import oder direktem HTML-Capture.
 
 ## Shortcuts im Desktop-Reader
 
@@ -109,7 +112,9 @@ Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an Ink
 | `Strg + K` | Volltextsuche im gesamten Buch |
 | `F` | Vollbild an / aus |
 | `B` | Lesezeichen setzen |
-| `T` | Inhaltsverzeichnis & Lesezeichen |
+| `V` | Vorlesen (Text-to-Speech) an / aus |
+| `A` | Auto-Scroll an / aus |
+| `T` | Inhaltsverzeichnis, Lesezeichen & Markierungen |
 | `S` | Lese-Einstellungen |
 | `Esc` | Seitenleiste schließen / Vollbild verlassen |
 
@@ -157,6 +162,13 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v1.4.0** (2026-12-24)
+- **Volle Typografie-Freiheit (alle Plattformen):** Schriftart (inkl. eigener System-Schriftarten), Schriftgröße (12–36 px), Schriftstärke, Linksbündig/Blocksatz, Zeilen-, Absatz-, Buchstaben- & Wortabstand, Textbreite, Seitenrand, **Bionic Reading** & 1-Klick-Reset
+- **Vorlesen (TTS) & Auto-Scroll:** Offline-Sprachausgabe (`V`) mit Stimmenwahl, Tempo, Auto-Kapitelwechsel & Schlaf-Timer (15–60 Min.) sowie sanftes Auto-Scroll (`A`) auf Desktop & Mobile
+- **Text-Markierungen & Notizen:** Textstellen direkt im Kapitel in 5 Farben hervorheben + Notizen anheften, inkl. Übersicht im Navigationsmenü, JSON-Backup v2 und 2-Wege-WLAN-Sync
+- **Eigene Sammlungen / Regale & Buch-Verwaltung:** Eigene Regale anlegen & filtern sowie Bücher direkt in der App bearbeiten (Titel, Autor, Serie, Band-Nr., Quell-URL, Cover, Sammlungen) oder löschen
+- **Browser-Extension v1.4.0:** AMOLED-Redesign mit Live-Verbindungsstatus, Duplikat-Erkennung inkl. 1-Klick-Kapitel-Update, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `RR`, `Reddit` …), gemerkten Einstellungen & Live-Fortschrittsbalken
 
 **v1.3.0** (2026-12-24)
 - **In-Place Auto-Updater (alle Plattformen):** Automatischer GitHub-Update-Check beim Start + auffälliger Update-Button im Hauptmenü. Auf Windows vollautomatisches 1-Klick-Update ohne Neuinstallation (Bibliothek & Lesestände bleiben erhalten); auf macOS, Android & Web-App mit Changelog + Direkt-Download/Reload

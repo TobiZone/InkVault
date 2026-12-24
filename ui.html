@@ -20,6 +20,12 @@
     --reader-size: 19px;
     --reader-width: 780px;
     --reader-lh: 1.72;
+    --reader-para-gap: 0.9em;
+    --reader-letter-spacing: 0px;
+    --reader-word-spacing: 0px;
+    --reader-align: left;
+    --reader-padding: 24px;
+    --reader-weight: 400;
   }
 
   [data-theme="amoled"] {
@@ -260,7 +266,7 @@
   .reader-stage {
     max-width: var(--reader-width);
     margin: 0 auto;
-    padding: 84px 22px 120px;
+    padding: 84px var(--reader-padding) 140px;
   }
   .chapter-block { margin-bottom: 56px; }
   .chapter-divider {
@@ -272,11 +278,16 @@
     font-family: var(--reader-font);
     font-size: var(--reader-size);
     line-height: var(--reader-lh);
+    letter-spacing: var(--reader-letter-spacing);
+    word-spacing: var(--reader-word-spacing);
+    text-align: var(--reader-align);
+    font-weight: var(--reader-weight);
     word-wrap: break-word;
   }
-  .chapter-content p { margin: 0 0 1em 0; }
+  .chapter-content p { margin: 0 0 var(--reader-para-gap) 0; }
   .chapter-content img { max-width: 100%; height: auto; border-radius: 8px; }
   .chapter-content a { color: var(--accent); }
+  .bionic-lead { font-weight: 700; }
   mark.search-hit {
     background: rgba(56, 189, 248, 0.28);
     color: inherit; border-radius: 3px; padding: 0 2px;
@@ -285,6 +296,67 @@
     background: #fbbf24; color: #000; font-weight: 600;
     box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.5);
   }
+  mark.user-hl { color: inherit; border-radius: 3px; padding: 0 2px; cursor: pointer; }
+  mark.user-hl.hl-yellow { background: rgba(250, 204, 21, 0.32); border-bottom: 2px solid #facc15; }
+  mark.user-hl.hl-cyan { background: rgba(56, 189, 248, 0.28); border-bottom: 2px solid #38bdf8; }
+  mark.user-hl.hl-purple { background: rgba(168, 85, 247, 0.30); border-bottom: 2px solid #a855f7; }
+  mark.user-hl.hl-green { background: rgba(52, 211, 153, 0.28); border-bottom: 2px solid #34d399; }
+  mark.user-hl.hl-pink { background: rgba(244, 114, 182, 0.30); border-bottom: 2px solid #f472b6; }
+  .tts-active-para {
+    background: var(--accent-soft) !important;
+    border-radius: 6px;
+    box-shadow: -6px 0 0 var(--accent);
+    transition: background 0.15s;
+  }
+  .hl-popover {
+    position: fixed; z-index: 90;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 6px 8px;
+    display: flex; align-items: center; gap: 6px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+  }
+  .hl-dot {
+    width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.25);
+    cursor: pointer; transition: transform 0.12s;
+  }
+  .hl-dot:hover { transform: scale(1.18); border-color: #fff; }
+  .tts-bar {
+    position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 65;
+    background: rgba(18, 18, 24, 0.96); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 8px 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+    box-shadow: 0 14px 40px rgba(0,0,0,0.6); max-width: 95vw; font-size: 12px;
+  }
+  [data-theme="light"] .tts-bar { background: rgba(255,255,255,0.96); }
+  [data-theme="sepia"] .tts-bar { background: rgba(235,224,198,0.96); }
+  .collection-bar {
+    display: flex; flex-wrap: wrap; gap: 6px; align-items: center;
+    margin-bottom: 16px;
+  }
+  .col-chip {
+    font-size: 10px; padding: 2px 6px; border-radius: 4px;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+    display: inline-block; margin-right: 4px; margin-bottom: 4px;
+  }
+  .btn-danger {
+    background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.55); color: #f87171;
+  }
+  .btn-danger:hover { background: rgba(239, 68, 68, 0.25); border-color: #ef4444; }
+  .setting-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 8px 10px; background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 8px; cursor: pointer; font-size: 13px;
+  }
+  .hl-item {
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-left: 4px solid #facc15; border-radius: 8px; padding: 9px 10px; margin-bottom: 8px;
+  }
+  .hl-item.hl-cyan { border-left-color: #38bdf8; }
+  .hl-item.hl-purple { border-left-color: #a855f7; }
+  .hl-item.hl-green { border-left-color: #34d399; }
+  .hl-item.hl-pink { border-left-color: #f472b6; }
+  .hl-quote { font-size: 12px; color: var(--text); font-style: italic; margin: 4px 0; line-height: 1.4; }
 
   .load-prev-wrap, .sentinel-bar {
     text-align: center; padding: 18px 0; color: var(--muted); font-size: 13px;
@@ -568,6 +640,8 @@
     </div>
   </div>
 
+  <div class="collection-bar" id="collection-bar"></div>
+
   <div id="book-grid" class="book-grid"></div>
   <div id="lib-empty" class="empty-state hidden">Keine passenden EPUB-Bücher gefunden.</div>
 </div>
@@ -586,11 +660,44 @@
       <div id="topbar-chapter-info" class="topbar-chapter"></div>
     </div>
     <div class="topbar-right">
+      <button id="tts-toggle-btn" class="btn" title="Vorlesen (Text-to-Speech) (V)">🔊</button>
+      <button id="autoscroll-toggle-btn" class="btn" title="Auto-Scroll an/aus (A)">⏬</button>
       <button id="open-search-btn" class="btn" title="Im Buch suchen (Strg+K)">🔍</button>
       <button id="add-bookmark-btn" class="btn" title="Lesezeichen setzen (B)">🔖</button>
       <button id="fullscreen-btn" class="btn" title="Zen-Vollbild (F)">⛶</button>
       <button id="open-settings-btn" class="btn" title="Darstellung (S)">⚙</button>
     </div>
+  </div>
+
+  <!-- FLOATING TEXT HIGHLIGHT POPOVER -->
+  <div id="hl-popover" class="hl-popover hidden">
+    <button class="hl-dot" data-hl-color="yellow" style="background:#facc15" title="Gelb markieren"></button>
+    <button class="hl-dot" data-hl-color="cyan" style="background:#38bdf8" title="Blau markieren"></button>
+    <button class="hl-dot" data-hl-color="purple" style="background:#a855f7" title="Violett markieren"></button>
+    <button class="hl-dot" data-hl-color="green" style="background:#34d399" title="Grün markieren"></button>
+    <button class="hl-dot" data-hl-color="pink" style="background:#f472b6" title="Pink markieren"></button>
+    <button class="btn btn-mini" id="hl-note-btn" title="Mit Notiz markieren">📝</button>
+  </div>
+
+  <!-- FLOATING TTS PLAYER BAR -->
+  <div id="tts-bar" class="tts-bar hidden">
+    <button class="btn btn-mini" id="tts-prev-btn" title="Vorheriger Absatz">⏮</button>
+    <button class="btn btn-mini btn-primary" id="tts-playpause-btn">▶</button>
+    <button class="btn btn-mini" id="tts-next-btn" title="Nächster Absatz">⏭</button>
+    <button class="btn btn-mini" id="tts-stop-btn" title="Vorlesen beenden">■</button>
+    <select id="tts-voice-select" class="select" style="padding:4px 6px;font-size:11px;max-width:165px;"></select>
+    <label style="display:flex;align-items:center;gap:4px;color:var(--muted);">
+      <span id="tts-rate-val">1.0x</span>
+      <input type="range" id="tts-rate-range" min="0.5" max="2.5" step="0.1" value="1.0" style="width:65px;accent-color:var(--accent);">
+    </label>
+    <select id="tts-sleep-select" class="select" style="padding:4px 6px;font-size:11px;" title="Schlaf-Timer">
+      <option value="0">⏱ Aus</option>
+      <option value="15">⏱ 15m</option>
+      <option value="30">⏱ 30m</option>
+      <option value="45">⏱ 45m</option>
+      <option value="60">⏱ 60m</option>
+    </select>
+    <span id="tts-sleep-rem" style="color:var(--accent);font-family:monospace;"></span>
   </div>
 
   <div class="reader-stage">
@@ -757,7 +864,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.3.0</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.4.0</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -924,10 +1031,67 @@
   </div>
 </div>
 
+<!-- ==================== BOOK EDIT & COLLECTIONS MODAL ==================== -->
+<div id="edit-book-modal" class="modal-backdrop hidden">
+  <div class="modal-card" style="max-width:560px;">
+    <div class="modal-header">
+      <span>✎ Buch bearbeiten</span>
+      <button class="btn" id="close-edit-book-btn">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="edit-book-id">
+      <div class="setting-group" style="margin-bottom:0;">
+        <div class="setting-label"><span>Titel</span></div>
+        <input type="text" id="edit-book-title" class="input" style="width:100%;">
+      </div>
+      <div class="setting-group" style="margin-bottom:0;">
+        <div class="setting-label"><span>Autor(en)</span></div>
+        <input type="text" id="edit-book-authors" class="input" style="width:100%;">
+      </div>
+      <div class="setting-row-2">
+        <div class="setting-group" style="margin-bottom:0;">
+          <div class="setting-label"><span>Serie</span></div>
+          <input type="text" id="edit-book-series" class="input" style="width:100%;" placeholder="Optional">
+        </div>
+        <div class="setting-group" style="margin-bottom:0;">
+          <div class="setting-label"><span>Band-Nr.</span></div>
+          <input type="text" id="edit-book-sidx" class="input" style="width:100%;" placeholder="z. B. 1">
+        </div>
+      </div>
+      <div class="setting-group" style="margin-bottom:0;">
+        <div class="setting-label"><span>Quell-URL (für ↻ Kapitel-Updates)</span></div>
+        <input type="text" id="edit-book-source" class="input" style="width:100%;" placeholder="https://...">
+      </div>
+      <div class="setting-group" style="margin-bottom:0;">
+        <div class="setting-label"><span>Cover ändern (JPG/PNG)</span></div>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="file" id="edit-book-cover-file" accept="image/*" style="font-size:12px;flex:1;">
+          <button type="button" class="btn btn-mini" id="edit-book-cover-remove">Cover entfernen</button>
+        </div>
+      </div>
+      <div class="setting-group" style="margin-bottom:0;">
+        <div class="setting-label"><span>Sammlungen / Regale</span></div>
+        <div id="edit-book-collections" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+        <div style="display:flex;gap:6px;margin-top:8px;">
+          <input type="text" id="edit-book-new-col" class="input" style="flex:1;width:auto;" placeholder="Neue Sammlung anlegen...">
+          <button type="button" class="btn btn-mini" id="edit-book-add-col-btn">+ Hinzufügen</button>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;padding-top:8px;border-top:1px solid var(--border);margin-top:4px;">
+        <button type="button" class="btn btn-danger" id="delete-book-btn">🗑 Buch löschen</button>
+        <div style="display:flex;gap:8px;">
+          <button type="button" class="btn" id="cancel-edit-book-btn">Abbrechen</button>
+          <button type="button" class="btn btn-primary" id="save-edit-book-btn">💾 Speichern</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ==================== DRAWERS ==================== -->
 <div id="drawer-backdrop" class="drawer-backdrop hidden"></div>
 
-<!-- TOC + BOOKMARKS DRAWER -->
+<!-- TOC + BOOKMARKS + HIGHLIGHTS DRAWER -->
 <div id="toc-drawer" class="drawer drawer-left hidden">
   <div class="drawer-header">
     <span>Navigation</span>
@@ -935,7 +1099,8 @@
   </div>
   <div class="drawer-tabs">
     <button class="drawer-tab active" data-toc-tab="chapters">Kapitel</button>
-    <button class="drawer-tab" data-toc-tab="bookmarks">🔖 Lesezeichen</button>
+    <button class="drawer-tab" data-toc-tab="bookmarks">🔖 Lesez.</button>
+    <button class="drawer-tab" data-toc-tab="highlights">🖍 Mark.</button>
   </div>
   <div class="drawer-body" id="toc-tab-chapters">
     <input type="text" id="toc-search" class="input toc-search" placeholder="Kapitel filtern...">
@@ -943,6 +1108,9 @@
   </div>
   <div class="drawer-body hidden" id="toc-tab-bookmarks">
     <div id="bookmarks-list"></div>
+  </div>
+  <div class="drawer-body hidden" id="toc-tab-highlights">
+    <div id="highlights-list"></div>
   </div>
 </div>
 
@@ -987,24 +1155,75 @@
       <div class="setting-label"><span>Schriftart</span></div>
       <select id="set-font-family" class="select" style="width:100%">
         <option value="'Segoe UI', system-ui, sans-serif">Segoe UI / System Sans</option>
-        <option value="Tahoma, sans-serif">Tahoma</option>
         <option value="Georgia, serif">Georgia (Serif)</option>
         <option value="'Palatino Linotype', 'Book Antiqua', serif">Palatino (Buch)</option>
-        <option value="Verdana, sans-serif">Verdana</option>
+        <option value="Cambria, 'Times New Roman', serif">Cambria (Klassisch)</option>
+        <option value="Verdana, sans-serif">Verdana (Weit)</option>
+        <option value="Tahoma, sans-serif">Tahoma</option>
+        <option value="'Trebuchet MS', sans-serif">Trebuchet MS</option>
+        <option value="'Calibri', sans-serif">Calibri</option>
+        <option value="'Consolas', 'Cascadia Mono', monospace">Consolas (Monospace)</option>
+        <option value="custom">Eigene System-Schriftart…</option>
       </select>
+      <input type="text" id="set-custom-font" class="input hidden" style="width:100%;margin-top:6px;" placeholder="Schriftname z. B. Literata, OpenDyslexic, Inter">
+    </div>
+    <div class="setting-row-2">
+      <div class="setting-group">
+        <div class="setting-label"><span>Schriftstärke</span></div>
+        <select id="set-font-weight" class="select" style="width:100%">
+          <option value="300">Leicht (300)</option>
+          <option value="400">Normal (400)</option>
+          <option value="500">Mittel (500)</option>
+          <option value="600">Halbfett (600)</option>
+        </select>
+      </div>
+      <div class="setting-group">
+        <div class="setting-label"><span>Ausrichtung</span></div>
+        <select id="set-text-align" class="select" style="width:100%">
+          <option value="left">Linksbündig</option>
+          <option value="justify">Blocksatz</option>
+        </select>
+      </div>
     </div>
     <div class="setting-group">
       <div class="setting-label"><span>Schriftgröße</span><span id="val-font-size">19px</span></div>
-      <input type="range" id="set-font-size" min="14" max="28" step="1" value="19">
-    </div>
-    <div class="setting-group">
-      <div class="setting-label"><span>Textbreite</span><span id="val-max-width">780px</span></div>
-      <input type="range" id="set-max-width" min="580" max="1150" step="20" value="780">
+      <input type="range" id="set-font-size" min="12" max="36" step="1" value="19">
     </div>
     <div class="setting-group">
       <div class="setting-label"><span>Zeilenabstand</span><span id="val-line-height">1.72</span></div>
-      <input type="range" id="set-line-height" min="1.35" max="2.15" step="0.05" value="1.72">
+      <input type="range" id="set-line-height" min="1.20" max="2.50" step="0.05" value="1.72">
     </div>
+    <div class="setting-group">
+      <div class="setting-label"><span>Absatzabstand</span><span id="val-para-gap">0.90em</span></div>
+      <input type="range" id="set-para-gap" min="0.20" max="2.50" step="0.10" value="0.90">
+    </div>
+    <div class="setting-group">
+      <div class="setting-label"><span>Buchstabenabstand</span><span id="val-letter-spacing">0.0px</span></div>
+      <input type="range" id="set-letter-spacing" min="-0.5" max="3.0" step="0.1" value="0">
+    </div>
+    <div class="setting-group">
+      <div class="setting-label"><span>Wortabstand</span><span id="val-word-spacing">0.0px</span></div>
+      <input type="range" id="set-word-spacing" min="0" max="8.0" step="0.5" value="0">
+    </div>
+    <div class="setting-group">
+      <div class="setting-label"><span>Textbreite</span><span id="val-max-width">780px</span></div>
+      <input type="range" id="set-max-width" min="480" max="1200" step="20" value="780">
+    </div>
+    <div class="setting-group">
+      <div class="setting-label"><span>Seitenrand (Links/Rechts)</span><span id="val-page-padding">24px</span></div>
+      <input type="range" id="set-page-padding" min="8" max="80" step="4" value="24">
+    </div>
+    <div class="setting-group">
+      <div class="setting-label"><span>Auto-Scroll Tempo</span><span id="val-autoscroll-speed">40 px/s</span></div>
+      <input type="range" id="set-autoscroll-speed" min="10" max="150" step="5" value="40">
+    </div>
+    <div class="setting-group">
+      <label class="toggle-row">
+        <span><strong>Bi</strong>onic <strong>Rea</strong>ding</span>
+        <input type="checkbox" id="set-bionic-reading">
+      </label>
+    </div>
+    <button type="button" class="btn" id="reset-settings-btn" style="width:100%;justify-content:center;">↺ Standardwerte wiederherstellen</button>
   </div>
 </div>
 
@@ -1014,16 +1233,30 @@
 (() => {
   const MAX_DOM_CHAPTERS = 6;
   let allBooks = [];
+  let customCollections = ["Leseliste", "Pausiert", "Re-Read"];
+  let activeCollection = "";
   let libraryMeta = { mode: "calibre", path: "", defaultCalibre: "", defaultStandalone: "", calibreAvailable: false };
   let statusFilter = "all";
   let sortDesc = true;
-  let settings = {
+  const DEFAULT_SETTINGS = {
     theme: "amoled",
     fontFamily: "'Segoe UI', system-ui, sans-serif",
     fontSize: 19,
     maxWidth: 780,
-    lineHeight: 1.72
+    lineHeight: 1.72,
+    paragraphSpacing: 0.9,
+    letterSpacing: 0,
+    wordSpacing: 0,
+    textAlign: "left",
+    pagePadding: 24,
+    fontWeight: 400,
+    bionicReading: false,
+    ttsRate: 1.0,
+    ttsPitch: 1.0,
+    ttsVoice: "",
+    autoScrollSpeed: 40
   };
+  let settings = { ...DEFAULT_SETTINGS };
 
   let currentBook = null;
   let loadedIndices = [];
@@ -1065,6 +1298,9 @@
   const tocList = document.getElementById("toc-list");
   const tocSearch = document.getElementById("toc-search");
   const bookmarksList = document.getElementById("bookmarks-list");
+  const highlightsList = document.getElementById("highlights-list");
+  const collectionBar = document.getElementById("collection-bar");
+  const hlPopover = document.getElementById("hl-popover");
   const searchDrawer = document.getElementById("search-drawer");
   const settingsDrawer = document.getElementById("settings-drawer");
   const toastEl = document.getElementById("toast");
@@ -1089,14 +1325,51 @@
     document.documentElement.style.setProperty("--reader-size", settings.fontSize + "px");
     document.documentElement.style.setProperty("--reader-width", settings.maxWidth + "px");
     document.documentElement.style.setProperty("--reader-lh", settings.lineHeight);
+    document.documentElement.style.setProperty("--reader-para-gap", (settings.paragraphSpacing ?? 0.9) + "em");
+    document.documentElement.style.setProperty("--reader-letter-spacing", (settings.letterSpacing ?? 0) + "px");
+    document.documentElement.style.setProperty("--reader-word-spacing", (settings.wordSpacing ?? 0) + "px");
+    document.documentElement.style.setProperty("--reader-align", settings.textAlign || "left");
+    document.documentElement.style.setProperty("--reader-padding", (settings.pagePadding ?? 24) + "px");
+    document.documentElement.style.setProperty("--reader-weight", String(settings.fontWeight ?? 400));
 
-    document.getElementById("set-font-family").value = settings.fontFamily;
+    const fontSel = document.getElementById("set-font-family");
+    const customFontIn = document.getElementById("set-custom-font");
+    const knownOpts = Array.from(fontSel.options).map(o => o.value).filter(v => v !== "custom");
+    if (knownOpts.includes(settings.fontFamily)) {
+      fontSel.value = settings.fontFamily;
+      customFontIn.classList.add("hidden");
+    } else {
+      fontSel.value = "custom";
+      customFontIn.classList.remove("hidden");
+      customFontIn.value = settings.fontFamily;
+    }
+
+    document.getElementById("set-font-weight").value = String(settings.fontWeight ?? 400);
+    document.getElementById("set-text-align").value = settings.textAlign || "left";
     document.getElementById("set-font-size").value = settings.fontSize;
     document.getElementById("val-font-size").textContent = settings.fontSize + "px";
     document.getElementById("set-max-width").value = settings.maxWidth;
     document.getElementById("val-max-width").textContent = settings.maxWidth + "px";
     document.getElementById("set-line-height").value = settings.lineHeight;
     document.getElementById("val-line-height").textContent = Number(settings.lineHeight).toFixed(2);
+    document.getElementById("set-para-gap").value = settings.paragraphSpacing ?? 0.9;
+    document.getElementById("val-para-gap").textContent = Number(settings.paragraphSpacing ?? 0.9).toFixed(2) + "em";
+    document.getElementById("set-letter-spacing").value = settings.letterSpacing ?? 0;
+    document.getElementById("val-letter-spacing").textContent = Number(settings.letterSpacing ?? 0).toFixed(1) + "px";
+    document.getElementById("set-word-spacing").value = settings.wordSpacing ?? 0;
+    document.getElementById("val-word-spacing").textContent = Number(settings.wordSpacing ?? 0).toFixed(1) + "px";
+    document.getElementById("set-page-padding").value = settings.pagePadding ?? 24;
+    document.getElementById("val-page-padding").textContent = (settings.pagePadding ?? 24) + "px";
+    document.getElementById("set-autoscroll-speed").value = settings.autoScrollSpeed ?? 40;
+    document.getElementById("val-autoscroll-speed").textContent = (settings.autoScrollSpeed ?? 40) + " px/s";
+    document.getElementById("set-bionic-reading").checked = !!settings.bionicReading;
+
+    const ttsRateEl = document.getElementById("tts-rate-range");
+    if (ttsRateEl) {
+      ttsRateEl.value = settings.ttsRate ?? 1.0;
+      document.getElementById("tts-rate-val").textContent = Number(settings.ttsRate ?? 1.0).toFixed(1) + "x";
+    }
+
     document.querySelectorAll(".theme-btn").forEach(btn => {
       btn.classList.toggle("active", btn.dataset.themeVal === settings.theme);
     });
@@ -1145,10 +1418,14 @@
       };
       libPathText.textContent = `${libraryMeta.mode === "standalone" ? "[Eigenständig] " : "[Calibre] "}${libraryMeta.path}`;
       if (data.settings) {
-        settings = { ...settings, ...data.settings };
+        settings = { ...DEFAULT_SETTINGS, ...data.settings };
         applySettings();
       }
+      if (Array.isArray(data.custom_collections)) {
+        customCollections = data.custom_collections;
+      }
       allBooks = data.books || [];
+      renderCollectionBar();
       renderContinueBanner();
       renderLibrary();
       if (!data.tutorial_dismissed && !tutorialShownThisSession) {
@@ -1198,8 +1475,10 @@
       if (q && !(
         b.title.toLowerCase().includes(q) ||
         b.authors.toLowerCase().includes(q) ||
-        (b.series && b.series.toLowerCase().includes(q))
+        (b.series && b.series.toLowerCase().includes(q)) ||
+        (b.collections && b.collections.some(c => c.toLowerCase().includes(q)))
       )) return false;
+      if (activeCollection && !(b.collections || []).includes(activeCollection)) return false;
       if (statusFilter === "favorites") return !!b.favorite;
       if (statusFilter !== "all") return getBookStatus(b) === statusFilter;
       return true;
@@ -1246,10 +1525,15 @@
         ? `<div class="series-tag" title="${escapeHtml(book.series)}">${escapeHtml(book.series)}${book.series_index != null ? ` #${book.series_index}` : ""}</div>`
         : "";
 
+      const colsHtml = (book.collections && book.collections.length)
+        ? `<div style="margin-bottom:4px;">${book.collections.map(c => `<span class="col-chip">${escapeHtml(c)}</span>`).join("")}</div>`
+        : "";
+
       card.innerHTML = `
         <div class="book-cover-wrap">
           <div class="card-actions">
             <button class="card-icon-btn ${book.favorite ? "fav-on" : ""}" data-fav="${book.id}" title="Favorit">${book.favorite ? "★" : "☆"}</button>
+            <button class="card-icon-btn" data-edit="${book.id}" title="Buch bearbeiten, Sammlungen & Löschen">✎</button>
             <button class="card-icon-btn" data-upd="${book.id}" title="Nach neuen Kapiteln suchen (bestehende EPUB aktualisieren)">↻</button>
           </div>
           ${coverHtml}
@@ -1257,6 +1541,7 @@
         </div>
         <div class="book-info">
           ${seriesHtml}
+          ${colsHtml}
           <div class="book-title" title="${escapeHtml(book.title)}">${escapeHtml(book.title)}</div>
           <div class="book-author" title="${escapeHtml(book.authors)}">${escapeHtml(book.authors)}</div>
           <div class="book-meta">
@@ -1265,6 +1550,11 @@
           </div>
         </div>
       `;
+
+      card.querySelector("[data-edit]").addEventListener("click", (e) => {
+        e.stopPropagation();
+        openEditBookModal(book);
+      });
 
       card.querySelector("[data-fav]").addEventListener("click", async (e) => {
         e.stopPropagation();
@@ -1336,6 +1626,7 @@
 
       buildToc();
       renderBookmarks();
+      renderHighlights();
       await jumpToChapter(startIdx, startScrollRatio);
       setupObservers();
     } catch (e) {
@@ -1346,6 +1637,9 @@
   }
 
   function closeBook() {
+    stopTTS();
+    stopAutoScroll();
+    hideHighlightPopover();
     saveProgressNow();
     teardownObservers();
     clearSearchHighlights();
@@ -1382,7 +1676,10 @@
         jumpToChapter(parseInt(a.dataset.chapterJump, 10), 0);
       });
     });
-    if (activeSearchQuery) highlightElementText(el.querySelector(".chapter-content"), activeSearchQuery);
+    const contentEl = el.querySelector(".chapter-content");
+    applyUserHighlightsToChapter(contentEl, chData.index);
+    if (settings.bionicReading) applyBionicReading(contentEl);
+    if (activeSearchQuery) highlightElementText(contentEl, activeSearchQuery);
     return el;
   }
 
@@ -2091,6 +2388,7 @@
       const target = tab.dataset.tocTab;
       document.getElementById("toc-tab-chapters").classList.toggle("hidden", target !== "chapters");
       document.getElementById("toc-tab-bookmarks").classList.toggle("hidden", target !== "bookmarks");
+      document.getElementById("toc-tab-highlights").classList.toggle("hidden", target !== "highlights");
     });
   });
 
@@ -2126,10 +2424,54 @@
   document.querySelectorAll(".theme-btn").forEach(btn => {
     btn.addEventListener("click", () => { settings.theme = btn.dataset.themeVal; applySettings(); persistSettings(); });
   });
-  document.getElementById("set-font-family").addEventListener("change", e => { settings.fontFamily = e.target.value; applySettings(); persistSettings(); });
+  document.getElementById("set-font-family").addEventListener("change", e => {
+    const customIn = document.getElementById("set-custom-font");
+    if (e.target.value === "custom") {
+      customIn.classList.remove("hidden");
+      customIn.focus();
+      return;
+    }
+    customIn.classList.add("hidden");
+    settings.fontFamily = e.target.value;
+    applySettings();
+    persistSettings();
+  });
+  document.getElementById("set-custom-font").addEventListener("change", e => {
+    const val = e.target.value.trim();
+    if (!val) return;
+    settings.fontFamily = val.includes(",") ? val : `'${val}', system-ui, sans-serif`;
+    applySettings();
+    persistSettings();
+  });
+  document.getElementById("set-font-weight").addEventListener("change", e => { settings.fontWeight = Number(e.target.value); applySettings(); persistSettings(); });
+  document.getElementById("set-text-align").addEventListener("change", e => { settings.textAlign = e.target.value; applySettings(); persistSettings(); });
   document.getElementById("set-font-size").addEventListener("input", e => { settings.fontSize = Number(e.target.value); applySettings(); persistSettings(); });
   document.getElementById("set-max-width").addEventListener("input", e => { settings.maxWidth = Number(e.target.value); applySettings(); persistSettings(); });
   document.getElementById("set-line-height").addEventListener("input", e => { settings.lineHeight = Number(e.target.value); applySettings(); persistSettings(); });
+  document.getElementById("set-para-gap").addEventListener("input", e => { settings.paragraphSpacing = Number(e.target.value); applySettings(); persistSettings(); });
+  document.getElementById("set-letter-spacing").addEventListener("input", e => { settings.letterSpacing = Number(e.target.value); applySettings(); persistSettings(); });
+  document.getElementById("set-word-spacing").addEventListener("input", e => { settings.wordSpacing = Number(e.target.value); applySettings(); persistSettings(); });
+  document.getElementById("set-page-padding").addEventListener("input", e => { settings.pagePadding = Number(e.target.value); applySettings(); persistSettings(); });
+  document.getElementById("set-autoscroll-speed").addEventListener("input", e => { settings.autoScrollSpeed = Number(e.target.value); applySettings(); persistSettings(); });
+  document.getElementById("set-bionic-reading").addEventListener("change", e => {
+    settings.bionicReading = !!e.target.checked;
+    applySettings();
+    persistSettings();
+    if (currentBook) {
+      const { idx, ratio } = detectActiveChapterAndRatio();
+      jumpToChapter(idx, ratio);
+    }
+  });
+  document.getElementById("reset-settings-btn").addEventListener("click", () => {
+    settings = { ...DEFAULT_SETTINGS };
+    applySettings();
+    persistSettings();
+    showToast("Lese-Einstellungen zurückgesetzt.");
+    if (currentBook) {
+      const { idx, ratio } = detectActiveChapterAndRatio();
+      jumpToChapter(idx, ratio);
+    }
+  });
 
   window.addEventListener("keydown", (e) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && currentBook) {
@@ -2143,11 +2485,14 @@
     }
     if (e.key === "Escape") {
       closeDrawers(false);
+      hideHighlightPopover();
       if (window.pywebview?.api) window.pywebview.api.exit_fullscreen();
     } else if (currentBook && e.key.toLowerCase() === "t") openDrawer(tocDrawer);
     else if (currentBook && e.key.toLowerCase() === "s") openDrawer(settingsDrawer);
     else if (currentBook && e.key.toLowerCase() === "f") toggleFullscreen();
     else if (currentBook && e.key.toLowerCase() === "b") addBookmarkNow();
+    else if (currentBook && e.key.toLowerCase() === "a") toggleAutoScroll();
+    else if (currentBook && e.key.toLowerCase() === "v") toggleTTSBar();
   });
 
   // ==================== ANIMATED BASICS TUTORIAL & FAQ ====================
@@ -2559,9 +2904,561 @@
     });
   }
 
+  // ==================== COLLECTIONS, BOOK EDIT & DELETE ====================
+  function renderCollectionBar() {
+    if (!collectionBar) return;
+    collectionBar.innerHTML = "";
+    const allBtn = document.createElement("button");
+    allBtn.className = "pill" + (activeCollection === "" ? " active" : "");
+    allBtn.textContent = "📁 Alle Regale";
+    allBtn.onclick = () => { activeCollection = ""; renderCollectionBar(); renderLibrary(); };
+    collectionBar.appendChild(allBtn);
+
+    for (const col of customCollections) {
+      const cnt = allBooks.filter(b => (b.collections || []).includes(col)).length;
+      const btn = document.createElement("button");
+      btn.className = "pill" + (activeCollection === col ? " active" : "");
+      btn.textContent = `${col} (${cnt})`;
+      btn.onclick = () => {
+        activeCollection = activeCollection === col ? "" : col;
+        renderCollectionBar();
+        renderLibrary();
+      };
+      btn.oncontextmenu = async (e) => {
+        e.preventDefault();
+        if (confirm(`Sammlung „${col}“ wirklich entfernen? (Bücher bleiben erhalten)`)) {
+          const r = await fetch("/api/collections/manage", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "delete", name: col })
+          });
+          const d = await r.json();
+          if (d.ok) {
+            customCollections = d.custom_collections || [];
+            if (activeCollection === col) activeCollection = "";
+            await loadLibrary();
+          }
+        }
+      };
+      collectionBar.appendChild(btn);
+    }
+
+    const addBtn = document.createElement("button");
+    addBtn.className = "pill";
+    addBtn.textContent = "+ Sammlung";
+    addBtn.title = "Neue Sammlung / Regal anlegen (Rechtsklick auf Regal zum Löschen)";
+    addBtn.onclick = async () => {
+      const name = prompt("Name der neuen Sammlung (z. B. Sci-Fi, Favoriten 2026):");
+      if (!name || !name.trim()) return;
+      const r = await fetch("/api/collections/manage", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "create", name: name.trim() })
+      });
+      const d = await r.json();
+      if (d.ok) {
+        customCollections = d.custom_collections || [];
+        renderCollectionBar();
+      }
+    };
+    collectionBar.appendChild(addBtn);
+  }
+
+  const editBookModal = document.getElementById("edit-book-modal");
+  let editCoverB64 = "";
+  let editCoverRemove = false;
+  let editBookCols = new Set();
+
+  function renderEditBookCols() {
+    const host = document.getElementById("edit-book-collections");
+    host.innerHTML = "";
+    for (const col of customCollections) {
+      const lbl = document.createElement("label");
+      lbl.className = "pill" + (editBookCols.has(col) ? " active" : "");
+      lbl.style.cursor = "pointer";
+      lbl.innerHTML = `<input type="checkbox" ${editBookCols.has(col) ? "checked" : ""} style="display:none;"> ${escapeHtml(col)}`;
+      lbl.querySelector("input").addEventListener("change", (e) => {
+        if (e.target.checked) editBookCols.add(col);
+        else editBookCols.delete(col);
+        renderEditBookCols();
+      });
+      host.appendChild(lbl);
+    }
+  }
+
+  function openEditBookModal(book) {
+    document.getElementById("edit-book-id").value = String(book.id);
+    document.getElementById("edit-book-title").value = book.title || "";
+    document.getElementById("edit-book-authors").value = book.authors || "";
+    document.getElementById("edit-book-series").value = book.series || "";
+    document.getElementById("edit-book-sidx").value = book.series_index != null ? String(book.series_index) : "";
+    document.getElementById("edit-book-source").value = book.sourceUrl || "";
+    document.getElementById("edit-book-cover-file").value = "";
+    editCoverB64 = "";
+    editCoverRemove = false;
+    editBookCols = new Set(book.collections || []);
+    renderEditBookCols();
+    editBookModal.classList.remove("hidden");
+  }
+
+  document.getElementById("close-edit-book-btn").addEventListener("click", () => editBookModal.classList.add("hidden"));
+  document.getElementById("cancel-edit-book-btn").addEventListener("click", () => editBookModal.classList.add("hidden"));
+  document.getElementById("edit-book-cover-remove").addEventListener("click", () => {
+    editCoverRemove = true;
+    editCoverB64 = "";
+    document.getElementById("edit-book-cover-file").value = "";
+    showToast("Cover wird beim Speichern entfernt.");
+  });
+  document.getElementById("edit-book-cover-file").addEventListener("change", (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => { editCoverB64 = String(reader.result || ""); editCoverRemove = false; };
+    reader.readAsDataURL(file);
+  });
+  document.getElementById("edit-book-add-col-btn").addEventListener("click", () => {
+    const inp = document.getElementById("edit-book-new-col");
+    const name = inp.value.trim();
+    if (!name) return;
+    if (!customCollections.includes(name)) customCollections.push(name);
+    editBookCols.add(name);
+    inp.value = "";
+    renderEditBookCols();
+  });
+  document.getElementById("save-edit-book-btn").addEventListener("click", async () => {
+    const bid = Number(document.getElementById("edit-book-id").value);
+    const btn = document.getElementById("save-edit-book-btn");
+    btn.disabled = true;
+    try {
+      const r1 = await fetch(`/api/book/${bid}/edit`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: document.getElementById("edit-book-title").value.trim(),
+          authors: document.getElementById("edit-book-authors").value.trim(),
+          series: document.getElementById("edit-book-series").value.trim(),
+          series_index: document.getElementById("edit-book-sidx").value.trim(),
+          sourceUrl: document.getElementById("edit-book-source").value.trim(),
+          coverBase64: editCoverB64,
+          removeCover: editCoverRemove
+        })
+      });
+      const d1 = await r1.json();
+      if (!r1.ok || d1.error) throw new Error(d1.error || "Speichern fehlgeschlagen");
+      await fetch("/api/collections/set-book", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bookId: bid, collections: Array.from(editBookCols) })
+      });
+      editBookModal.classList.add("hidden");
+      showToast("💾 Buch aktualisiert!");
+      await loadLibrary();
+    } catch (e) {
+      showToast("Fehler: " + e.message);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+  document.getElementById("delete-book-btn").addEventListener("click", async () => {
+    const bid = Number(document.getElementById("edit-book-id").value);
+    const title = document.getElementById("edit-book-title").value;
+    if (!confirm(`Buch „${title}“ wirklich dauerhaft aus der Bibliothek löschen?`)) return;
+    try {
+      const r = await fetch(`/api/book/${bid}/delete`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const d = await r.json();
+      if (!r.ok || d.error) throw new Error(d.error || "Löschen fehlgeschlagen");
+      editBookModal.classList.add("hidden");
+      showToast("🗑 Buch gelöscht.");
+      await loadLibrary();
+    } catch (e) {
+      showToast("Fehler: " + e.message);
+    }
+  });
+
+  // ==================== BIONIC READING ====================
+  function applyBionicReading(rootEl) {
+    if (!rootEl) return;
+    const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null);
+    const nodes = [];
+    let n;
+    while ((n = walker.nextNode())) {
+      if (n.nodeValue && n.nodeValue.trim() && n.parentElement && !["SCRIPT", "STYLE", "CODE", "PRE", "B", "STRONG"].includes(n.parentElement.tagName)) {
+        nodes.push(n);
+      }
+    }
+    for (const tn of nodes) {
+      const parts = tn.nodeValue.split(/(\s+)/);
+      const frag = document.createDocumentFragment();
+      for (const p of parts) {
+        if (!p || /^\s+$/.test(p) || p.length < 2) {
+          frag.appendChild(document.createTextNode(p));
+          continue;
+        }
+        const leadLen = p.length <= 3 ? 1 : Math.ceil(p.length * 0.42);
+        const b = document.createElement("span");
+        b.className = "bionic-lead";
+        b.textContent = p.slice(0, leadLen);
+        frag.appendChild(b);
+        frag.appendChild(document.createTextNode(p.slice(leadLen)));
+      }
+      tn.parentNode.replaceChild(frag, tn);
+    }
+  }
+
+  // ==================== USER HIGHLIGHTS & NOTES ====================
+  let pendingSelection = null;
+
+  function hideHighlightPopover() {
+    hlPopover.classList.add("hidden");
+    pendingSelection = null;
+  }
+
+  function applyUserHighlightsToChapter(contentEl, chIdx) {
+    if (!currentBook || !contentEl) return;
+    const hls = (currentBook.highlights || []).filter(h => h.chapterIndex === chIdx);
+    for (const hl of hls) {
+      const escaped = hl.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (!escaped) continue;
+      const regex = new RegExp(escaped);
+      const walker = document.createTreeWalker(contentEl, NodeFilter.SHOW_TEXT, null);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (node.parentElement && node.parentElement.tagName === "MARK") continue;
+        const m = regex.exec(node.nodeValue);
+        if (m) {
+          const frag = document.createDocumentFragment();
+          if (m.index > 0) frag.appendChild(document.createTextNode(node.nodeValue.slice(0, m.index)));
+          const mark = document.createElement("mark");
+          mark.className = `user-hl hl-${hl.color || "yellow"}`;
+          mark.textContent = m[0];
+          mark.title = hl.note ? `Notiz: ${hl.note}` : "Markierung (Klick zum Bearbeiten)";
+          mark.onclick = () => editHighlightNote(hl);
+          frag.appendChild(mark);
+          const after = m.index + m[0].length;
+          if (after < node.nodeValue.length) frag.appendChild(document.createTextNode(node.nodeValue.slice(after)));
+          node.parentNode.replaceChild(frag, node);
+          break;
+        }
+      }
+    }
+  }
+
+  async function editHighlightNote(hl) {
+    if (!currentBook) return;
+    const next = prompt(`Notiz bearbeiten (leer lassen zum Entfernen der Notiz; Abbrechen schließt):\n„${hl.text.slice(0, 80)}“`, hl.note || "");
+    if (next === null) return;
+    const r = await fetch("/api/highlight/update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bookId: currentBook.id, highlightId: hl.id, note: next })
+    });
+    const d = await r.json();
+    currentBook.highlights = d.highlights || [];
+    renderHighlights();
+    showToast("📝 Markierung aktualisiert.");
+  }
+
+  function renderHighlights() {
+    if (!currentBook || !highlightsList) return;
+    const hls = currentBook.highlights || [];
+    highlightsList.innerHTML = "";
+    if (!hls.length) {
+      highlightsList.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:12px 4px;">Noch keine Text-Markierungen. Markiere einfach eine Textstelle im Kapitel, um sie farbig hervorzuheben!</div>`;
+      return;
+    }
+    for (const hl of hls) {
+      const div = document.createElement("div");
+      div.className = `hl-item hl-${hl.color || "yellow"}`;
+      div.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+          <div class="bm-ch" style="cursor:pointer;">Kap. ${hl.chapterIndex + 1} — ${escapeHtml(hl.chapterTitle || "")}</div>
+          <div style="display:flex;gap:4px;">
+            <button class="btn btn-mini" data-edit-hl="${hl.id}" title="Notiz bearbeiten">📝</button>
+            <button class="btn btn-mini" data-del-hl="${hl.id}" title="Löschen">✕</button>
+          </div>
+        </div>
+        <div class="hl-quote" style="cursor:pointer;">„${escapeHtml(hl.text)}“</div>
+        ${hl.note ? `<div class="bm-note">${escapeHtml(hl.note)}</div>` : ""}
+      `;
+      const go = () => { closeDrawers(); jumpToChapter(hl.chapterIndex, 0); };
+      div.querySelector(".bm-ch").onclick = go;
+      div.querySelector(".hl-quote").onclick = go;
+      div.querySelector("[data-edit-hl]").onclick = () => editHighlightNote(hl);
+      div.querySelector("[data-del-hl]").onclick = async () => {
+        const r = await fetch("/api/highlight/delete", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ bookId: currentBook.id, highlightId: hl.id })
+        });
+        const d = await r.json();
+        currentBook.highlights = d.highlights || [];
+        renderHighlights();
+        const { idx, ratio } = detectActiveChapterAndRatio();
+        jumpToChapter(idx, ratio);
+      };
+      highlightsList.appendChild(div);
+    }
+  }
+
+  async function saveSelectionHighlight(color, askNote = false) {
+    if (!currentBook || !pendingSelection) return;
+    let note = "";
+    if (askNote) {
+      const p = prompt("Notiz zur Markierung:", "");
+      if (p === null) { hideHighlightPopover(); return; }
+      note = p;
+    }
+    const { text, chapterIndex, chapterTitle } = pendingSelection;
+    hideHighlightPopover();
+    window.getSelection()?.removeAllRanges();
+    const r = await fetch("/api/highlight/add", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ bookId: currentBook.id, chapterIndex, chapterTitle, text, note, color })
+    });
+    const d = await r.json();
+    if (d.ok) {
+      currentBook.highlights = d.highlights || [];
+      renderHighlights();
+      const block = chaptersContainer.querySelector(`.chapter-block[data-chapter-index="${chapterIndex}"] .chapter-content`);
+      if (block) applyUserHighlightsToChapter(block, chapterIndex);
+      showToast("🖍 Markierung gespeichert!");
+    }
+  }
+
+  document.querySelectorAll(".hl-dot").forEach(btn => {
+    btn.addEventListener("mousedown", e => e.preventDefault());
+    btn.addEventListener("click", () => saveSelectionHighlight(btn.dataset.hlColor, false));
+  });
+  document.getElementById("hl-note-btn").addEventListener("mousedown", e => e.preventDefault());
+  document.getElementById("hl-note-btn").addEventListener("click", () => saveSelectionHighlight("yellow", true));
+
+  document.addEventListener("mouseup", () => {
+    if (!currentBook || readerView.classList.contains("hidden")) return;
+    setTimeout(() => {
+      const sel = window.getSelection();
+      if (!sel || sel.isCollapsed || !sel.rangeCount) { hideHighlightPopover(); return; }
+      const txt = sel.toString().trim();
+      if (txt.length < 3 || txt.length > 1000) { hideHighlightPopover(); return; }
+      const range = sel.getRangeAt(0);
+      const block = range.commonAncestorContainer.nodeType === 1
+        ? range.commonAncestorContainer.closest?.(".chapter-block")
+        : range.commonAncestorContainer.parentElement?.closest?.(".chapter-block");
+      if (!block) { hideHighlightPopover(); return; }
+      const chIdx = parseInt(block.dataset.chapterIndex, 10);
+      const ch = currentBook.chapters[chIdx];
+      pendingSelection = { text: txt, chapterIndex: chIdx, chapterTitle: ch ? ch.title : `Kapitel ${chIdx + 1}` };
+      const rect = range.getBoundingClientRect();
+      hlPopover.style.left = Math.max(12, Math.min(window.innerWidth - 220, rect.left + rect.width / 2 - 95)) + "px";
+      hlPopover.style.top = Math.max(64, rect.top - 48) + "px";
+      hlPopover.classList.remove("hidden");
+    }, 10);
+  });
+
+  // ==================== AUTO-SCROLL ====================
+  let autoScrollActive = false;
+  let autoScrollRaf = null;
+  let autoScrollLastTs = 0;
+
+  function stopAutoScroll() {
+    autoScrollActive = false;
+    if (autoScrollRaf) { cancelAnimationFrame(autoScrollRaf); autoScrollRaf = null; }
+    document.getElementById("autoscroll-toggle-btn")?.classList.remove("btn-primary");
+  }
+
+  function toggleAutoScroll() {
+    if (!currentBook) return;
+    if (autoScrollActive) {
+      stopAutoScroll();
+      showToast("Auto-Scroll pausiert.");
+      return;
+    }
+    autoScrollActive = true;
+    autoScrollLastTs = performance.now();
+    document.getElementById("autoscroll-toggle-btn")?.classList.add("btn-primary");
+    showToast(`⏬ Auto-Scroll aktiv (${settings.autoScrollSpeed || 40} px/s)`);
+    const step = (ts) => {
+      if (!autoScrollActive) return;
+      const dt = Math.min(0.1, (ts - autoScrollLastTs) / 1000);
+      autoScrollLastTs = ts;
+      window.scrollBy(0, (settings.autoScrollSpeed || 40) * dt);
+      autoScrollRaf = requestAnimationFrame(step);
+    };
+    autoScrollRaf = requestAnimationFrame(step);
+  }
+  document.getElementById("autoscroll-toggle-btn").addEventListener("click", toggleAutoScroll);
+
+  // ==================== TEXT-TO-SPEECH (TTS) + SLEEP TIMER ====================
+  const ttsBar = document.getElementById("tts-bar");
+  const ttsVoiceSel = document.getElementById("tts-voice-select");
+  const ttsRateRange = document.getElementById("tts-rate-range");
+  const ttsPlayPauseBtn = document.getElementById("tts-playpause-btn");
+  const ttsSleepSel = document.getElementById("tts-sleep-select");
+  const ttsSleepRem = document.getElementById("tts-sleep-rem");
+  let ttsParas = [];
+  let ttsIdx = 0;
+  let ttsPlaying = false;
+  let ttsPaused = false;
+  let ttsSleepEnd = 0;
+  let ttsSleepInterval = null;
+
+  function populateTtsVoices() {
+    if (!("speechSynthesis" in window) || !ttsVoiceSel) return;
+    const voices = window.speechSynthesis.getVoices() || [];
+    ttsVoiceSel.innerHTML = `<option value="">Standard-Stimme</option>`;
+    voices.forEach(v => {
+      const opt = document.createElement("option");
+      opt.value = v.name;
+      opt.textContent = `${v.name.slice(0, 22)} (${v.lang})`;
+      if (v.name === settings.ttsVoice) opt.selected = true;
+      ttsVoiceSel.appendChild(opt);
+    });
+  }
+  if ("speechSynthesis" in window) {
+    populateTtsVoices();
+    window.speechSynthesis.onvoiceschanged = populateTtsVoices;
+  }
+
+  function clearTtsHighlight() {
+    chaptersContainer.querySelectorAll(".tts-active-para").forEach(el => el.classList.remove("tts-active-para"));
+  }
+
+  function collectVisibleParas() {
+    const all = Array.from(chaptersContainer.querySelectorAll(".chapter-content p, .chapter-content li, .chapter-content h1, .chapter-content h2, .chapter-content h3, .chapter-content blockquote"));
+    return all.filter(el => (el.textContent || "").trim().length > 1);
+  }
+
+  function speakCurrentPara() {
+    if (!("speechSynthesis" in window)) { showToast("Sprachausgabe wird in diesem Browser nicht unterstützt."); return; }
+    window.speechSynthesis.cancel();
+    clearTtsHighlight();
+    if (!ttsPlaying) return;
+    ttsParas = collectVisibleParas();
+    if (!ttsParas.length) { stopTTS(); return; }
+    if (ttsIdx >= ttsParas.length) {
+      // Try loading next chapter automatically
+      loadNextChapter().then(() => {
+        ttsParas = collectVisibleParas();
+        if (ttsIdx < ttsParas.length && ttsPlaying) speakCurrentPara();
+        else stopTTS();
+      });
+      return;
+    }
+    const el = ttsParas[ttsIdx];
+    el.classList.add("tts-active-para");
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    const utt = new SpeechSynthesisUtterance(el.textContent.trim());
+    utt.rate = Number(settings.ttsRate || 1.0);
+    utt.pitch = Number(settings.ttsPitch || 1.0);
+    const voices = window.speechSynthesis.getVoices() || [];
+    const chosen = voices.find(v => v.name === settings.ttsVoice);
+    if (chosen) utt.voice = chosen;
+    utt.onend = () => {
+      if (!ttsPlaying || ttsPaused) return;
+      ttsIdx++;
+      speakCurrentPara();
+    };
+    utt.onerror = () => {
+      if (!ttsPlaying) return;
+      ttsIdx++;
+      if (ttsIdx < ttsParas.length) speakCurrentPara();
+    };
+    window.speechSynthesis.speak(utt);
+  }
+
+  function startTTSFromViewport() {
+    ttsParas = collectVisibleParas();
+    if (!ttsParas.length) return showToast("Kein lesbarer Text im Kapitel gefunden.");
+    const anchor = 100;
+    let startI = ttsParas.findIndex(el => el.getBoundingClientRect().bottom > anchor);
+    ttsIdx = startI >= 0 ? startI : 0;
+    ttsPlaying = true;
+    ttsPaused = false;
+    ttsPlayPauseBtn.textContent = "⏸";
+    speakCurrentPara();
+  }
+
+  function stopTTS() {
+    ttsPlaying = false;
+    ttsPaused = false;
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    clearTtsHighlight();
+    ttsPlayPauseBtn.textContent = "▶";
+    ttsBar.classList.add("hidden");
+    document.getElementById("tts-toggle-btn")?.classList.remove("btn-primary");
+    if (ttsSleepInterval) { clearInterval(ttsSleepInterval); ttsSleepInterval = null; }
+    ttsSleepRem.textContent = "";
+    ttsSleepSel.value = "0";
+  }
+
+  function toggleTTSBar() {
+    if (!currentBook) return;
+    if (!ttsBar.classList.contains("hidden")) {
+      stopTTS();
+      return;
+    }
+    populateTtsVoices();
+    ttsBar.classList.remove("hidden");
+    document.getElementById("tts-toggle-btn")?.classList.add("btn-primary");
+    startTTSFromViewport();
+  }
+
+  document.getElementById("tts-toggle-btn").addEventListener("click", toggleTTSBar);
+  document.getElementById("tts-stop-btn").addEventListener("click", stopTTS);
+  ttsPlayPauseBtn.addEventListener("click", () => {
+    if (!ttsPlaying) { startTTSFromViewport(); return; }
+    if (ttsPaused) {
+      ttsPaused = false;
+      ttsPlayPauseBtn.textContent = "⏸";
+      window.speechSynthesis.resume();
+    } else {
+      ttsPaused = true;
+      ttsPlayPauseBtn.textContent = "▶";
+      window.speechSynthesis.pause();
+    }
+  });
+  document.getElementById("tts-prev-btn").addEventListener("click", () => {
+    ttsIdx = Math.max(0, ttsIdx - 1);
+    if (ttsPlaying) { ttsPaused = false; ttsPlayPauseBtn.textContent = "⏸"; speakCurrentPara(); }
+  });
+  document.getElementById("tts-next-btn").addEventListener("click", () => {
+    ttsIdx = Math.min(Math.max(0, ttsParas.length - 1), ttsIdx + 1);
+    if (ttsPlaying) { ttsPaused = false; ttsPlayPauseBtn.textContent = "⏸"; speakCurrentPara(); }
+  });
+  ttsVoiceSel.addEventListener("change", () => {
+    settings.ttsVoice = ttsVoiceSel.value;
+    persistSettings();
+    if (ttsPlaying && !ttsPaused) speakCurrentPara();
+  });
+  ttsRateRange.addEventListener("input", () => {
+    settings.ttsRate = Number(ttsRateRange.value);
+    document.getElementById("tts-rate-val").textContent = settings.ttsRate.toFixed(1) + "x";
+    persistSettings();
+    if (ttsPlaying && !ttsPaused) speakCurrentPara();
+  });
+  ttsSleepSel.addEventListener("change", () => {
+    if (ttsSleepInterval) { clearInterval(ttsSleepInterval); ttsSleepInterval = null; }
+    const mins = Number(ttsSleepSel.value);
+    if (!mins) { ttsSleepRem.textContent = ""; return; }
+    ttsSleepEnd = Date.now() + mins * 60000;
+    const tick = () => {
+      const rem = Math.max(0, Math.ceil((ttsSleepEnd - Date.now()) / 1000));
+      if (rem <= 0) {
+        stopTTS();
+        showToast("😴 Schlaf-Timer abgelaufen — Vorlesen gestoppt.");
+        return;
+      }
+      const m = Math.floor(rem / 60);
+      const s = rem % 60;
+      ttsSleepRem.textContent = `${m}:${String(s).padStart(2, "0")}`;
+    };
+    tick();
+    ttsSleepInterval = setInterval(tick, 1000);
+  });
+
   // ==================== READING STATS ====================
   function updateReadingStats() {
-    const books = state.books || [];
+    const books = allBooks || [];
     let finished = 0;
     let totalCh = 0;
     for (const b of books) {

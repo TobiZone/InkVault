@@ -210,6 +210,9 @@ class LanSyncManager:
                             books = reader_mod.list_books()
                             with reader_mod.STATE_LOCK:
                                 bms_map = dict(reader_mod.APP_STATE.get("bookmarks", {}))
+                                hls_map = dict(reader_mod.APP_STATE.get("highlights", {}))
+                                cols_map = dict(reader_mod.APP_STATE.get("collections", {}))
+                                custom_cols = list(reader_mod.APP_STATE.get("custom_collections", []))
                                 settings = dict(reader_mod.APP_STATE.get("settings", {}))
                             manifest_books = []
                             for b in books:
@@ -228,6 +231,8 @@ class LanSyncManager:
                                         "progress": b.get("progress") or {},
                                         "favorite": bool(b.get("favorite")),
                                         "bookmarks": list(bms_map.get(bid, [])),
+                                        "highlights": list(hls_map.get(bid, [])),
+                                        "collections": list(cols_map.get(bid, [])),
                                         "sourceUrl": b.get("sourceUrl") or "",
                                     }
                                 )
@@ -237,6 +242,7 @@ class LanSyncManager:
                                     "ok": True,
                                     "hostname": socket.gethostname(),
                                     "settings": settings,
+                                    "custom_collections": custom_cols,
                                     "books": manifest_books,
                                 }
                             )
@@ -301,6 +307,9 @@ class LanSyncManager:
                                 pc_prog_map = reader_mod.APP_STATE.setdefault("progress", {})
                                 pc_favs = set(str(x) for x in reader_mod.APP_STATE.get("favorites", []))
                                 pc_bms_map = reader_mod.APP_STATE.setdefault("bookmarks", {})
+                                pc_hls_map = reader_mod.APP_STATE.setdefault("highlights", {})
+                                pc_cols_map = reader_mod.APP_STATE.setdefault("collections", {})
+                                pc_cc = list(reader_mod.APP_STATE.get("custom_collections", []))
 
                                 # First index all mobile books by normalized title
                                 mob_by_norm = {
@@ -319,27 +328,37 @@ class LanSyncManager:
                                     pc_p = dict(pc_prog_map.get(bid, {}))
                                     pc_fav = bid in pc_favs
                                     pc_bms = list(pc_bms_map.get(bid, []))
+                                    pc_hls = list(pc_hls_map.get(bid, []))
+                                    pc_cols = list(pc_cols_map.get(bid, []))
 
                                     if not mob_b:
                                         merged_for_mobile[norm] = {
                                             "progress": pc_p,
                                             "favorite": pc_fav,
                                             "bookmarks": pc_bms,
+                                            "highlights": pc_hls,
+                                            "collections": pc_cols,
                                         }
                                         continue
 
                                     mob_p = dict(mob_b.get("progress") or {})
                                     mob_fav = bool(mob_b.get("favorite"))
                                     mob_bms = list(mob_b.get("bookmarks") or [])
+                                    mob_hls = list(mob_b.get("highlights") or [])
+                                    mob_cols = list(mob_b.get("collections") or [])
 
                                     if direction == "pc_to_mobile":
                                         final_p = pc_p
                                         final_fav = pc_fav
                                         final_bms = pc_bms
+                                        final_hls = pc_hls
+                                        final_cols = pc_cols
                                     elif direction == "mobile_to_pc":
                                         final_p = mob_p if mob_p else pc_p
                                         final_fav = mob_fav
                                         final_bms = mob_bms
+                                        final_hls = mob_hls
+                                        final_cols = mob_cols
                                         if final_p:
                                             pc_prog_map[bid] = final_p
                                         if final_fav:
@@ -347,9 +366,14 @@ class LanSyncManager:
                                         else:
                                             pc_favs.discard(bid)
                                         pc_bms_map[bid] = final_bms
+                                        pc_hls_map[bid] = final_hls
+                                        pc_cols_map[bid] = final_cols
+                                        for c in final_cols:
+                                            if c not in pc_cc:
+                                                pc_cc.append(c)
                                         updated_pc += 1
                                     else:
-                                        # Smart 2-way merge: newer updatedAt wins for progress; union for bookmarks & favorites
+                                        # Smart 2-way merge: newer updatedAt wins for progress; union for bookmarks, highlights, collections & favorites
                                         pc_ts = int(pc_p.get("updatedAt") or 0)
                                         mob_ts = int(mob_p.get("updatedAt") or 0)
                                         if mob_ts > pc_ts and mob_p:
@@ -379,13 +403,38 @@ class LanSyncManager:
                                             pc_bms_map[bid] = final_bms
                                             updated_pc += 1
 
+                                        seen_hl = set()
+                                        final_hls = []
+                                        for hl in pc_hls + mob_hls:
+                                            key = (
+                                                int(hl.get("chapterIndex", 0)),
+                                                str(hl.get("text", "")).strip(),
+                                            )
+                                            if key not in seen_hl:
+                                                seen_hl.add(key)
+                                                final_hls.append(hl)
+                                        if len(final_hls) != len(pc_hls):
+                                            pc_hls_map[bid] = final_hls
+                                            updated_pc += 1
+
+                                        final_cols = list(dict.fromkeys(pc_cols + mob_cols))
+                                        if set(final_cols) != set(pc_cols):
+                                            pc_cols_map[bid] = final_cols
+                                            for c in final_cols:
+                                                if c not in pc_cc:
+                                                    pc_cc.append(c)
+                                            updated_pc += 1
+
                                     merged_for_mobile[norm] = {
                                         "progress": final_p,
                                         "favorite": final_fav,
                                         "bookmarks": final_bms,
+                                        "highlights": final_hls,
+                                        "collections": final_cols,
                                     }
 
                                 reader_mod.APP_STATE["favorites"] = sorted(pc_favs)
+                                reader_mod.APP_STATE["custom_collections"] = pc_cc
 
                             if updated_pc > 0:
                                 reader_mod.save_state()

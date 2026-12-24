@@ -163,16 +163,55 @@
   .reader-ch-title { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
   .reader-stage {
-    max-width: 740px; margin: 0 auto;
-    padding: calc(68px + env(safe-area-inset-top)) 18px calc(96px + env(safe-area-inset-bottom));
-    font-size: var(--reader-fs, 18px); line-height: var(--reader-lh, 1.72);
+    max-width: var(--reader-width, 740px); margin: 0 auto;
+    padding: calc(68px + env(safe-area-inset-top)) var(--reader-pad, 18px) calc(120px + env(safe-area-inset-bottom));
+    font-family: var(--reader-font, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+    font-size: var(--reader-fs, 18px);
+    line-height: var(--reader-lh, 1.72);
+    letter-spacing: var(--reader-ls, 0px);
+    word-spacing: var(--reader-ws, 0px);
+    text-align: var(--reader-align, left);
+    font-weight: var(--reader-fw, 400);
     word-break: break-word;
   }
   .reader-stage img { max-width: 100%; height: auto; border-radius: 6px; }
-  .reader-stage p { margin: 0 0 0.95em; }
+  .reader-stage p { margin: 0 0 var(--reader-pgap, 0.95em); }
   .reader-stage h1, .reader-stage h2, .reader-stage h3 { line-height: 1.3; margin: 1.2em 0 0.6em; }
+  .bionic-lead { font-weight: 700; }
   .reader-stage mark.search-hit { background: rgba(251,191,36,0.35); color: inherit; border-radius: 3px; padding: 0 2px; }
   .reader-stage mark.search-hit.current { background: #f59e0b; color: #000; }
+  .reader-stage mark.user-hl { color: inherit; border-radius: 3px; padding: 0 2px; cursor: pointer; }
+  .reader-stage mark.user-hl.hl-yellow { background: rgba(250, 204, 21, 0.34); border-bottom: 2px solid #facc15; }
+  .reader-stage mark.user-hl.hl-cyan { background: rgba(56, 189, 248, 0.30); border-bottom: 2px solid #38bdf8; }
+  .reader-stage mark.user-hl.hl-purple { background: rgba(168, 85, 247, 0.32); border-bottom: 2px solid #a855f7; }
+  .reader-stage mark.user-hl.hl-green { background: rgba(52, 211, 153, 0.30); border-bottom: 2px solid #34d399; }
+  .reader-stage mark.user-hl.hl-pink { background: rgba(244, 114, 182, 0.32); border-bottom: 2px solid #f472b6; }
+  .tts-active-para { background: var(--accent-soft) !important; border-radius: 6px; box-shadow: -4px 0 0 var(--accent); }
+  .hl-bar {
+    position: fixed; bottom: 64px; left: 50%; transform: translateX(-50%); z-index: 80;
+    background: var(--surface); border: 1px solid var(--accent); border-radius: 12px;
+    padding: 6px 10px; display: flex; align-items: center; gap: 7px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.65);
+  }
+  .hl-dot { width: 22px; height: 22px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.3); cursor: pointer; }
+  .tts-bar {
+    position: fixed; bottom: 58px; left: 8px; right: 8px; z-index: 70;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 8px 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.65); font-size: 12px;
+  }
+  .col-chip {
+    font-size: 10px; padding: 1px 5px; border-radius: 4px;
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+    display: inline-block; margin-right: 3px;
+  }
+  .toggle-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 9px 11px; background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 10px; font-size: 13px; cursor: pointer;
+  }
+  .setting-row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn-danger { background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.55); color: #f87171; }
 
   .chapter-nav-bar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
@@ -273,6 +312,8 @@
     <button class="pill" data-filter="favorites">★ Favoriten</button>
   </div>
 
+  <div class="filter-pills" id="mob-collection-pills"></div>
+
   <div id="continue-card" class="continue-card hidden">
     <img id="continue-cover" alt="">
     <div class="continue-info">
@@ -305,14 +346,46 @@
       <div id="reader-book-title" class="reader-book-title"></div>
       <div id="reader-ch-title" class="reader-ch-title"></div>
     </div>
-    <div style="display:flex;gap:6px;">
-      <button id="open-toc-btn" class="btn btn-sm" title="Kapitel & Lesezeichen">☰</button>
+    <div style="display:flex;gap:5px;">
+      <button id="mob-tts-btn" class="btn btn-sm" title="Vorlesen (TTS)">🔊</button>
+      <button id="mob-autoscroll-btn" class="btn btn-sm" title="Auto-Scroll">⏬</button>
+      <button id="open-toc-btn" class="btn btn-sm" title="Kapitel, Lesezeichen & Markierungen">☰</button>
       <button id="open-search-btn" class="btn btn-sm" title="Suche">🔍</button>
       <button id="open-settings-btn" class="btn btn-sm" title="Darstellung">⚙</button>
     </div>
   </div>
 
   <div id="reader-stage" class="reader-stage"></div>
+
+  <!-- FLOATING HIGHLIGHT BAR -->
+  <div id="mob-hl-bar" class="hl-bar hidden">
+    <button class="hl-dot" data-hl-color="yellow" style="background:#facc15"></button>
+    <button class="hl-dot" data-hl-color="cyan" style="background:#38bdf8"></button>
+    <button class="hl-dot" data-hl-color="purple" style="background:#a855f7"></button>
+    <button class="hl-dot" data-hl-color="green" style="background:#34d399"></button>
+    <button class="hl-dot" data-hl-color="pink" style="background:#f472b6"></button>
+    <button class="btn btn-sm" id="mob-hl-note-btn">📝</button>
+    <button class="btn btn-sm" id="mob-hl-close-btn">✕</button>
+  </div>
+
+  <!-- FLOATING TTS BAR -->
+  <div id="mob-tts-bar" class="tts-bar hidden">
+    <button class="btn btn-sm" id="mob-tts-prev">⏮</button>
+    <button class="btn btn-sm btn-primary" id="mob-tts-play">▶</button>
+    <button class="btn btn-sm" id="mob-tts-next">⏭</button>
+    <button class="btn btn-sm" id="mob-tts-stop">■</button>
+    <select id="mob-tts-voice" class="select" style="padding:4px 6px;font-size:11px;max-width:130px;"></select>
+    <span id="mob-tts-rate-val" style="color:var(--muted);">1.0x</span>
+    <input type="range" id="mob-tts-rate" min="0.5" max="2.5" step="0.1" value="1.0" style="width:60px;accent-color:var(--accent);">
+    <select id="mob-tts-sleep" class="select" style="padding:4px 6px;font-size:11px;">
+      <option value="0">⏱ Aus</option>
+      <option value="15">⏱ 15m</option>
+      <option value="30">⏱ 30m</option>
+      <option value="45">⏱ 45m</option>
+      <option value="60">⏱ 60m</option>
+    </select>
+    <span id="mob-tts-sleep-rem" style="color:var(--accent);font-family:monospace;"></span>
+  </div>
 
   <div id="chapter-nav-bar" class="chapter-nav-bar">
     <button id="prev-ch-btn" class="btn btn-sm">← Zurück</button>
@@ -416,7 +489,7 @@
       <div class="info-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <strong>📊 Deine Mobile-Lesestatistik</strong>
-          <span style="font-size:11px;font-family:monospace;">v1.3.0</span>
+          <span style="font-size:11px;font-family:monospace;">v1.4.0</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-books" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Bücher</div></div>
@@ -468,20 +541,62 @@
   </div>
 </div>
 
-<!-- ==================== TOC & BOOKMARKS MODAL ==================== -->
+<!-- ==================== EDIT BOOK MODAL ==================== -->
+<div id="mob-edit-modal" class="modal-backdrop hidden">
+  <div class="modal-card">
+    <div class="modal-header">
+      <span>✎ Buch bearbeiten</span>
+      <button class="btn btn-sm" data-close="mob-edit-modal">✕</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="mob-edit-id">
+      <div>
+        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Titel</label>
+        <input id="mob-edit-title" class="input" style="width:100%;">
+      </div>
+      <div>
+        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Autor(en)</label>
+        <input id="mob-edit-authors" class="input" style="width:100%;">
+      </div>
+      <div>
+        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:4px;">Cover ändern</label>
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input id="mob-edit-cover" type="file" accept="image/*" style="font-size:12px;flex:1;">
+          <button type="button" id="mob-edit-cover-clear" class="btn btn-sm">Entfernen</button>
+        </div>
+      </div>
+      <div>
+        <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:6px;">Sammlungen / Regale</label>
+        <div id="mob-edit-cols" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
+        <div style="display:flex;gap:6px;margin-top:8px;">
+          <input id="mob-edit-new-col" class="input" style="flex:1;" placeholder="Neue Sammlung…">
+          <button type="button" id="mob-edit-add-col" class="btn btn-sm">+ Neu</button>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;gap:8px;padding-top:8px;border-top:1px solid var(--border);">
+        <button type="button" id="mob-edit-delete" class="btn btn-sm btn-danger">🗑 Löschen</button>
+        <button type="button" id="mob-edit-save" class="btn btn-primary btn-sm">💾 Speichern</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== TOC, BOOKMARKS & HIGHLIGHTS MODAL ==================== -->
 <div id="toc-modal" class="modal-backdrop hidden">
   <div class="modal-card">
     <div class="modal-header">
-      <span>☰ Kapitel &amp; Lesezeichen</span>
+      <span>☰ Navigation</span>
       <button class="btn btn-sm" data-close="toc-modal">✕</button>
     </div>
     <div class="modal-body">
-      <div style="display:flex;gap:8px;">
+      <div style="display:flex;gap:6px;">
         <button id="tab-toc-btn" class="btn btn-primary btn-sm" style="flex:1;">Kapitel</button>
-        <button id="tab-bm-btn" class="btn btn-sm" style="flex:1;">Lesezeichen</button>
+        <button id="tab-bm-btn" class="btn btn-sm" style="flex:1;">🔖 Lesez.</button>
+        <button id="tab-hl-btn" class="btn btn-sm" style="flex:1;">🖍 Mark.</button>
       </div>
       <div id="toc-list"></div>
       <div id="bm-list" class="hidden"></div>
+      <div id="hl-list" class="hidden"></div>
     </div>
   </div>
 </div>
@@ -507,7 +622,7 @@
 <div id="settings-modal" class="modal-backdrop hidden">
   <div class="modal-card">
     <div class="modal-header">
-      <span>⚙ Darstellung</span>
+      <span>⚙ Darstellung &amp; Lesen</span>
       <button class="btn btn-sm" data-close="settings-modal">✕</button>
     </div>
     <div class="modal-body">
@@ -518,17 +633,75 @@
         <button class="theme-btn" data-theme="light">Hell</button>
       </div>
       <div>
-        <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:6px;">
-          <span>Schriftgröße</span><span id="fs-val">18 px</span>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:5px;">Schriftart</div>
+        <select id="mob-font-family" class="select" style="width:100%;">
+          <option value="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">System Sans</option>
+          <option value="Georgia, serif">Georgia (Serif)</option>
+          <option value="'Palatino Linotype', 'Book Antiqua', Palatino, serif">Palatino (Buch)</option>
+          <option value="Cambria, 'Times New Roman', serif">Cambria (Klassisch)</option>
+          <option value="Verdana, sans-serif">Verdana (Weit)</option>
+          <option value="Tahoma, sans-serif">Tahoma</option>
+          <option value="'Trebuchet MS', sans-serif">Trebuchet MS</option>
+          <option value="ui-monospace, Consolas, monospace">Monospace</option>
+          <option value="custom">Eigene Schriftart…</option>
+        </select>
+        <input id="mob-custom-font" class="input hidden" style="width:100%;margin-top:6px;" placeholder="Schriftname z. B. Literata, OpenDyslexic">
+      </div>
+      <div class="setting-row-2">
+        <div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">Schriftstärke</div>
+          <select id="mob-font-weight" class="select" style="width:100%;">
+            <option value="300">Leicht (300)</option>
+            <option value="400">Normal (400)</option>
+            <option value="500">Mittel (500)</option>
+            <option value="600">Halbfett (600)</option>
+          </select>
         </div>
-        <input id="fs-range" type="range" min="14" max="28" value="18" style="width:100%;accent-color:var(--accent);">
+        <div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">Ausrichtung</div>
+          <select id="mob-text-align" class="select" style="width:100%;">
+            <option value="left">Linksbündig</option>
+            <option value="justify">Blocksatz</option>
+          </select>
+        </div>
       </div>
       <div>
-        <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:6px;">
-          <span>Zeilenabstand</span><span id="lh-val">1.72</span>
-        </div>
-        <input id="lh-range" type="range" min="1.3" max="2.2" step="0.05" value="1.72" style="width:100%;accent-color:var(--accent);">
+        <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:4px;"><span>Schriftgröße</span><span id="fs-val">18 px</span></div>
+        <input id="fs-range" type="range" min="12" max="36" value="18" style="width:100%;accent-color:var(--accent);">
       </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:4px;"><span>Zeilenabstand</span><span id="lh-val">1.72</span></div>
+        <input id="lh-range" type="range" min="1.2" max="2.5" step="0.05" value="1.72" style="width:100%;accent-color:var(--accent);">
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:4px;"><span>Absatzabstand</span><span id="pgap-val">0.95 em</span></div>
+        <input id="pgap-range" type="range" min="0.2" max="2.5" step="0.1" value="0.95" style="width:100%;accent-color:var(--accent);">
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:4px;"><span>Buchstabenabstand</span><span id="ls-val">0.0 px</span></div>
+        <input id="ls-range" type="range" min="-0.5" max="3.0" step="0.1" value="0" style="width:100%;accent-color:var(--accent);">
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:4px;"><span>Wortabstand</span><span id="ws-val">0.0 px</span></div>
+        <input id="ws-range" type="range" min="0" max="8.0" step="0.5" value="0" style="width:100%;accent-color:var(--accent);">
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:4px;"><span>Textbreite</span><span id="mw-val">740 px</span></div>
+        <input id="mw-range" type="range" min="420" max="1100" step="20" value="740" style="width:100%;accent-color:var(--accent);">
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:4px;"><span>Seitenrand</span><span id="pad-val">18 px</span></div>
+        <input id="pad-range" type="range" min="8" max="56" step="4" value="18" style="width:100%;accent-color:var(--accent);">
+      </div>
+      <div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:4px;"><span>Auto-Scroll Tempo</span><span id="as-val">40 px/s</span></div>
+        <input id="as-range" type="range" min="10" max="150" step="5" value="40" style="width:100%;accent-color:var(--accent);">
+      </div>
+      <label class="toggle-row">
+        <span><strong>Bi</strong>onic <strong>Rea</strong>ding</span>
+        <input type="checkbox" id="mob-bionic-check">
+      </label>
+      <button type="button" id="mob-reset-settings" class="btn btn-sm" style="width:100%;">↺ Standardwerte wiederherstellen</button>
     </div>
   </div>
 </div>
@@ -595,19 +768,39 @@
 
   // ==================== LOCAL STATE ====================
   const STATE_KEY = "inkvault_mobile_state_v1";
+  const DEFAULT_MOB_SETTINGS = {
+    theme: "amoled",
+    fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
+    fontSize: 18,
+    lineHeight: 1.72,
+    paragraphSpacing: 0.95,
+    letterSpacing: 0,
+    wordSpacing: 0,
+    maxWidth: 740,
+    pagePadding: 18,
+    fontWeight: 400,
+    textAlign: "left",
+    bionicReading: false,
+    autoScrollSpeed: 40,
+    ttsRate: 1.0,
+    ttsVoice: ""
+  };
   function loadLocalState() {
     try {
       const raw = JSON.parse(localStorage.getItem(STATE_KEY) || "{}");
       return {
-        settings: Object.assign({ theme: "amoled", fontSize: 18, lineHeight: 1.72 }, raw.settings || {}),
+        settings: Object.assign({}, DEFAULT_MOB_SETTINGS, raw.settings || {}),
         progress: raw.progress || {},
         favorites: raw.favorites || [],
         bookmarks: raw.bookmarks || {},
+        highlights: raw.highlights || {},
+        collections: raw.collections || {},
+        custom_collections: Array.isArray(raw.custom_collections) ? raw.custom_collections : ["Leseliste", "Pausiert", "Re-Read"],
         syncHost: raw.syncHost || "",
         syncPin: raw.syncPin || "",
       };
     } catch {
-      return { settings: { theme: "amoled", fontSize: 18, lineHeight: 1.72 }, progress: {}, favorites: [], bookmarks: {}, syncHost: "", syncPin: "" };
+      return { settings: { ...DEFAULT_MOB_SETTINGS }, progress: {}, favorites: [], bookmarks: {}, highlights: {}, collections: {}, custom_collections: ["Leseliste", "Pausiert", "Re-Read"], syncHost: "", syncPin: "" };
     }
   }
   const APP_STATE = loadLocalState();
@@ -631,15 +824,50 @@
     toastTimer = setTimeout(() => el.classList.add("hidden"), 3200);
   }
   function applySettings() {
-    document.documentElement.setAttribute("data-theme", APP_STATE.settings.theme || "amoled");
-    document.documentElement.style.setProperty("--reader-fs", (APP_STATE.settings.fontSize || 18) + "px");
-    document.documentElement.style.setProperty("--reader-lh", String(APP_STATE.settings.lineHeight || 1.72));
-    document.getElementById("fs-range").value = APP_STATE.settings.fontSize || 18;
-    document.getElementById("fs-val").textContent = (APP_STATE.settings.fontSize || 18) + " px";
-    document.getElementById("lh-range").value = APP_STATE.settings.lineHeight || 1.72;
-    document.getElementById("lh-val").textContent = Number(APP_STATE.settings.lineHeight || 1.72).toFixed(2);
+    const s = APP_STATE.settings;
+    const root = document.documentElement;
+    root.setAttribute("data-theme", s.theme || "amoled");
+    root.style.setProperty("--reader-font", s.fontFamily || DEFAULT_MOB_SETTINGS.fontFamily);
+    root.style.setProperty("--reader-fs", (s.fontSize || 18) + "px");
+    root.style.setProperty("--reader-lh", String(s.lineHeight || 1.72));
+    root.style.setProperty("--reader-pgap", (s.paragraphSpacing ?? 0.95) + "em");
+    root.style.setProperty("--reader-ls", (s.letterSpacing ?? 0) + "px");
+    root.style.setProperty("--reader-ws", (s.wordSpacing ?? 0) + "px");
+    root.style.setProperty("--reader-width", (s.maxWidth || 740) + "px");
+    root.style.setProperty("--reader-pad", (s.pagePadding ?? 18) + "px");
+    root.style.setProperty("--reader-fw", String(s.fontWeight || 400));
+    root.style.setProperty("--reader-align", s.textAlign || "left");
+
+    const fSel = document.getElementById("mob-font-family");
+    const cFont = document.getElementById("mob-custom-font");
+    const known = Array.from(fSel.options).map(o => o.value).filter(v => v !== "custom");
+    if (known.includes(s.fontFamily)) { fSel.value = s.fontFamily; cFont.classList.add("hidden"); }
+    else { fSel.value = "custom"; cFont.classList.remove("hidden"); cFont.value = s.fontFamily || ""; }
+
+    document.getElementById("mob-font-weight").value = String(s.fontWeight || 400);
+    document.getElementById("mob-text-align").value = s.textAlign || "left";
+    document.getElementById("fs-range").value = s.fontSize || 18;
+    document.getElementById("fs-val").textContent = (s.fontSize || 18) + " px";
+    document.getElementById("lh-range").value = s.lineHeight || 1.72;
+    document.getElementById("lh-val").textContent = Number(s.lineHeight || 1.72).toFixed(2);
+    document.getElementById("pgap-range").value = s.paragraphSpacing ?? 0.95;
+    document.getElementById("pgap-val").textContent = Number(s.paragraphSpacing ?? 0.95).toFixed(2) + " em";
+    document.getElementById("ls-range").value = s.letterSpacing ?? 0;
+    document.getElementById("ls-val").textContent = Number(s.letterSpacing ?? 0).toFixed(1) + " px";
+    document.getElementById("ws-range").value = s.wordSpacing ?? 0;
+    document.getElementById("ws-val").textContent = Number(s.wordSpacing ?? 0).toFixed(1) + " px";
+    document.getElementById("mw-range").value = s.maxWidth || 740;
+    document.getElementById("mw-val").textContent = (s.maxWidth || 740) + " px";
+    document.getElementById("pad-range").value = s.pagePadding ?? 18;
+    document.getElementById("pad-val").textContent = (s.pagePadding ?? 18) + " px";
+    document.getElementById("as-range").value = s.autoScrollSpeed || 40;
+    document.getElementById("as-val").textContent = (s.autoScrollSpeed || 40) + " px/s";
+    document.getElementById("mob-bionic-check").checked = !!s.bionicReading;
+    const rateEl = document.getElementById("mob-tts-rate");
+    if (rateEl) { rateEl.value = s.ttsRate || 1.0; document.getElementById("mob-tts-rate-val").textContent = Number(s.ttsRate || 1.0).toFixed(1) + "x"; }
+
     document.querySelectorAll("#theme-grid .theme-btn").forEach(b => {
-      b.classList.toggle("active", b.dataset.theme === (APP_STATE.settings.theme || "amoled"));
+      b.classList.toggle("active", b.dataset.theme === (s.theme || "amoled"));
     });
   }
 
@@ -912,10 +1140,47 @@
   // ==================== LIBRARY RENDERING ====================
   let allBooks = [];
   let activeFilter = "all";
+  let activeCollection = "";
+
+  function renderMobCollections() {
+    const bar = document.getElementById("mob-collection-pills");
+    if (!bar) return;
+    const cols = APP_STATE.custom_collections || [];
+    bar.innerHTML = "";
+    const allBtn = document.createElement("button");
+    allBtn.className = "pill" + (activeCollection === "" ? " active" : "");
+    allBtn.textContent = "📁 Alle";
+    allBtn.onclick = () => { activeCollection = ""; renderMobCollections(); renderLibrary(); };
+    bar.appendChild(allBtn);
+
+    cols.forEach(col => {
+      const cnt = allBooks.filter(b => (APP_STATE.collections[b.id] || []).includes(col)).length;
+      const btn = document.createElement("button");
+      btn.className = "pill" + (activeCollection === col ? " active" : "");
+      btn.textContent = `${col} (${cnt})`;
+      btn.onclick = () => { activeCollection = activeCollection === col ? "" : col; renderMobCollections(); renderLibrary(); };
+      bar.appendChild(btn);
+    });
+
+    const addBtn = document.createElement("button");
+    addBtn.className = "pill";
+    addBtn.textContent = "+ Regal";
+    addBtn.onclick = () => {
+      const n = prompt("Neue Sammlung anlegen:");
+      if (!n || !n.trim()) return;
+      if (!APP_STATE.custom_collections.includes(n.trim())) {
+        APP_STATE.custom_collections.push(n.trim());
+        saveLocalState();
+        renderMobCollections();
+      }
+    };
+    bar.appendChild(addBtn);
+  }
 
   async function loadLibrary() {
     allBooks = await dbGetAllBooks();
     document.getElementById("lib-stats").textContent = `${allBooks.length} ${allBooks.length === 1 ? "Buch" : "Bücher"} offline`;
+    renderMobCollections();
     renderLibrary();
   }
 
@@ -952,7 +1217,9 @@
     const favSet = new Set(APP_STATE.favorites || []);
 
     let list = allBooks.filter(b => {
-      if (q && !(b.title.toLowerCase().includes(q) || (b.authors || "").toLowerCase().includes(q))) return false;
+      const bCols = APP_STATE.collections[b.id] || [];
+      if (q && !(b.title.toLowerCase().includes(q) || (b.authors || "").toLowerCase().includes(q) || bCols.some(c => c.toLowerCase().includes(q)))) return false;
+      if (activeCollection && !bCols.includes(activeCollection)) return false;
       const pct = getProgressPct(b);
       if (activeFilter === "reading") return pct > 0 && pct < 100;
       if (activeFilter === "unread") return pct === 0;
@@ -977,6 +1244,8 @@
     grid.innerHTML = list.map(b => {
       const pct = getProgressPct(b);
       const isFav = favSet.has(b.id);
+      const bCols = APP_STATE.collections[b.id] || [];
+      const colHtml = bCols.length ? `<div>${bCols.map(c => `<span class="col-chip">${escapeHtml(c)}</span>`).join("")}</div>` : "";
       return `
         <div class="book-card" data-id="${escapeHtml(b.id)}">
           <div class="book-cover-wrap">
@@ -985,12 +1254,16 @@
             <button class="fav-btn ${isFav ? "active" : ""}" data-fav="${escapeHtml(b.id)}" title="Favorit">${isFav ? "★" : "☆"}</button>
           </div>
           <div class="book-meta">
+            ${colHtml}
             <div class="book-title">${escapeHtml(b.title)}</div>
             <div class="book-author">${escapeHtml(b.authors || "Unbekannt")}</div>
             <div class="book-prog-bar"><div class="book-prog-fill" style="width:${pct}%"></div></div>
             <div class="book-foot">
               <span>${pct}% · ${b.chapters.length} Kap.</span>
-              <button class="btn btn-sm" style="padding:2px 6px;font-size:11px;" data-del="${escapeHtml(b.id)}" title="Buch löschen">🗑</button>
+              <div style="display:flex;gap:4px;">
+                <button class="btn btn-sm" style="padding:2px 6px;font-size:11px;" data-edit="${escapeHtml(b.id)}" title="Buch bearbeiten">✎</button>
+                <button class="btn btn-sm" style="padding:2px 6px;font-size:11px;" data-del="${escapeHtml(b.id)}" title="Buch löschen">🗑</button>
+              </div>
             </div>
           </div>
         </div>
@@ -999,8 +1272,15 @@
 
     grid.querySelectorAll(".book-card").forEach(card => {
       card.addEventListener("click", (e) => {
-        if (e.target.closest("[data-fav]") || e.target.closest("[data-del]")) return;
+        if (e.target.closest("[data-fav]") || e.target.closest("[data-del]") || e.target.closest("[data-edit]")) return;
         openBook(card.dataset.id);
+      });
+    });
+    grid.querySelectorAll("[data-edit]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const bk = allBooks.find(x => x.id === btn.dataset.edit);
+        if (bk) openMobEditModal(bk);
       });
     });
     grid.querySelectorAll("[data-fav]").forEach(btn => {
@@ -1053,6 +1333,8 @@
       html = html.replace(new RegExp(`(>[^<]*?)(${esc})`, "gi"), '$1<mark class="search-hit">$2</mark>');
     }
     stage.innerHTML = html;
+    applyMobHighlights(stage, currentChapterIdx);
+    if (APP_STATE.settings.bionicReading) applyMobBionic(stage);
     document.getElementById("reader-ch-title").textContent = ch.title || `Kapitel ${currentChapterIdx + 1}`;
     document.getElementById("ch-counter").textContent = `${currentChapterIdx + 1} / ${currentBook.chapters.length}`;
     document.getElementById("prev-ch-btn").disabled = currentChapterIdx === 0;
@@ -1098,6 +1380,9 @@
   });
 
   document.getElementById("back-lib-btn").addEventListener("click", () => {
+    stopMobTTS();
+    stopMobAutoScroll();
+    document.getElementById("mob-hl-bar").classList.add("hidden");
     saveCurrentProgress();
     currentBook = null;
     barsHidden = false;
@@ -1168,21 +1453,47 @@
       });
     });
 
+    const hlList = document.getElementById("hl-list");
+    const hls = APP_STATE.highlights[currentBook.id] || [];
+    hlList.innerHTML = hls.length ? hls.map(hl => `
+      <div class="sync-book-row" style="margin-bottom:8px;border-left:4px solid ${hlColorHex(hl.color)};">
+        <div style="flex:1;cursor:pointer;" data-hl-jump="${hl.chapterIndex}">
+          <div style="font-weight:700;color:var(--accent);font-size:12px;">${escapeHtml(hl.chapterTitle || ("Kap. " + (hl.chapterIndex + 1)))}</div>
+          <div style="font-size:12px;font-style:italic;margin:2px 0;">„${escapeHtml(hl.text)}“</div>
+          ${hl.note ? `<div style="font-size:11.5px;color:var(--muted);">${escapeHtml(hl.note)}</div>` : ""}
+        </div>
+        <button class="btn btn-sm" data-hl-del="${hl.id}">🗑</button>
+      </div>
+    `).join("") : `<div class="info-box">Noch keine Text-Markierungen. Markiere einfach Text im Kapitel!</div>`;
+    hlList.querySelectorAll("[data-hl-jump]").forEach(el => {
+      el.addEventListener("click", () => {
+        document.getElementById("toc-modal").classList.add("hidden");
+        renderChapter(Number(el.dataset.hlJump));
+      });
+    });
+    hlList.querySelectorAll("[data-hl-del]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        APP_STATE.highlights[currentBook.id] = (APP_STATE.highlights[currentBook.id] || []).filter(x => x.id !== btn.dataset.hlDel);
+        saveLocalState();
+        renderChapter(currentChapterIdx);
+        openTocModal();
+      });
+    });
+
     document.getElementById("toc-modal").classList.remove("hidden");
   }
   document.getElementById("open-toc-btn").addEventListener("click", openTocModal);
-  document.getElementById("tab-toc-btn").addEventListener("click", () => {
-    document.getElementById("toc-list").classList.remove("hidden");
-    document.getElementById("bm-list").classList.add("hidden");
-    document.getElementById("tab-toc-btn").classList.add("btn-primary");
-    document.getElementById("tab-bm-btn").classList.remove("btn-primary");
-  });
-  document.getElementById("tab-bm-btn").addEventListener("click", () => {
-    document.getElementById("toc-list").classList.add("hidden");
-    document.getElementById("bm-list").classList.remove("hidden");
-    document.getElementById("tab-bm-btn").classList.add("btn-primary");
-    document.getElementById("tab-toc-btn").classList.remove("btn-primary");
-  });
+  const switchTocTab = (tab) => {
+    document.getElementById("toc-list").classList.toggle("hidden", tab !== "toc");
+    document.getElementById("bm-list").classList.toggle("hidden", tab !== "bm");
+    document.getElementById("hl-list").classList.toggle("hidden", tab !== "hl");
+    document.getElementById("tab-toc-btn").classList.toggle("btn-primary", tab === "toc");
+    document.getElementById("tab-bm-btn").classList.toggle("btn-primary", tab === "bm");
+    document.getElementById("tab-hl-btn").classList.toggle("btn-primary", tab === "hl");
+  };
+  document.getElementById("tab-toc-btn").addEventListener("click", () => switchTocTab("toc"));
+  document.getElementById("tab-bm-btn").addEventListener("click", () => switchTocTab("bm"));
+  document.getElementById("tab-hl-btn").addEventListener("click", () => switchTocTab("hl"));
 
   // In-book search
   document.getElementById("open-search-btn").addEventListener("click", () => {
@@ -1225,8 +1536,37 @@
   document.querySelectorAll("#theme-grid .theme-btn").forEach(btn => {
     btn.addEventListener("click", () => { APP_STATE.settings.theme = btn.dataset.theme; saveLocalState(); applySettings(); });
   });
+  document.getElementById("mob-font-family").addEventListener("change", e => {
+    const cf = document.getElementById("mob-custom-font");
+    if (e.target.value === "custom") { cf.classList.remove("hidden"); cf.focus(); return; }
+    cf.classList.add("hidden");
+    APP_STATE.settings.fontFamily = e.target.value; saveLocalState(); applySettings();
+  });
+  document.getElementById("mob-custom-font").addEventListener("change", e => {
+    const v = e.target.value.trim();
+    if (!v) return;
+    APP_STATE.settings.fontFamily = v.includes(",") ? v : `'${v}', sans-serif`;
+    saveLocalState(); applySettings();
+  });
+  document.getElementById("mob-font-weight").addEventListener("change", e => { APP_STATE.settings.fontWeight = Number(e.target.value); saveLocalState(); applySettings(); });
+  document.getElementById("mob-text-align").addEventListener("change", e => { APP_STATE.settings.textAlign = e.target.value; saveLocalState(); applySettings(); });
   document.getElementById("fs-range").addEventListener("input", e => { APP_STATE.settings.fontSize = Number(e.target.value); saveLocalState(); applySettings(); });
   document.getElementById("lh-range").addEventListener("input", e => { APP_STATE.settings.lineHeight = Number(e.target.value); saveLocalState(); applySettings(); });
+  document.getElementById("pgap-range").addEventListener("input", e => { APP_STATE.settings.paragraphSpacing = Number(e.target.value); saveLocalState(); applySettings(); });
+  document.getElementById("ls-range").addEventListener("input", e => { APP_STATE.settings.letterSpacing = Number(e.target.value); saveLocalState(); applySettings(); });
+  document.getElementById("ws-range").addEventListener("input", e => { APP_STATE.settings.wordSpacing = Number(e.target.value); saveLocalState(); applySettings(); });
+  document.getElementById("mw-range").addEventListener("input", e => { APP_STATE.settings.maxWidth = Number(e.target.value); saveLocalState(); applySettings(); });
+  document.getElementById("pad-range").addEventListener("input", e => { APP_STATE.settings.pagePadding = Number(e.target.value); saveLocalState(); applySettings(); });
+  document.getElementById("as-range").addEventListener("input", e => { APP_STATE.settings.autoScrollSpeed = Number(e.target.value); saveLocalState(); applySettings(); });
+  document.getElementById("mob-bionic-check").addEventListener("change", e => {
+    APP_STATE.settings.bionicReading = !!e.target.checked; saveLocalState(); applySettings();
+    if (currentBook) renderChapter(currentChapterIdx);
+  });
+  document.getElementById("mob-reset-settings").addEventListener("click", () => {
+    APP_STATE.settings = { ...DEFAULT_MOB_SETTINGS }; saveLocalState(); applySettings();
+    if (currentBook) renderChapter(currentChapterIdx);
+    showToast("Darstellung zurückgesetzt.");
+  });
 
   // ==================== LOCAL FILE IMPORT ====================
   const fileInput = document.getElementById("file-input");
@@ -1397,6 +1737,11 @@
       if (pcBook.progress && Object.keys(pcBook.progress).length) APP_STATE.progress[id] = pcBook.progress;
       if (pcBook.favorite) APP_STATE.favorites = [...new Set([...(APP_STATE.favorites || []), id])];
       if (pcBook.bookmarks?.length) APP_STATE.bookmarks[id] = pcBook.bookmarks;
+      if (pcBook.highlights?.length) APP_STATE.highlights[id] = pcBook.highlights;
+      if (pcBook.collections?.length) {
+        APP_STATE.collections[id] = pcBook.collections;
+        pcBook.collections.forEach(c => { if (!APP_STATE.custom_collections.includes(c)) APP_STATE.custom_collections.push(c); });
+      }
       saveLocalState();
       await loadLibrary();
       renderSyncDiff(lastPcManifest.books);
@@ -1443,7 +1788,9 @@
           title: b.title,
           progress: APP_STATE.progress[b.id] || {},
           favorite: (APP_STATE.favorites || []).includes(b.id),
-          bookmarks: APP_STATE.bookmarks[b.id] || []
+          bookmarks: APP_STATE.bookmarks[b.id] || [],
+          highlights: APP_STATE.highlights[b.id] || [],
+          collections: APP_STATE.collections[b.id] || []
         }))
       };
       const resp = await fetch(`${host}/api/sync/merge`, {
@@ -1461,9 +1808,15 @@
           if (m.progress && Object.keys(m.progress).length) APP_STATE.progress[b.id] = m.progress;
           if (m.favorite) favSet.add(b.id); else if (direction === "pc_to_mobile") favSet.delete(b.id);
           if (Array.isArray(m.bookmarks)) APP_STATE.bookmarks[b.id] = m.bookmarks;
+          if (Array.isArray(m.highlights)) APP_STATE.highlights[b.id] = m.highlights;
+          if (Array.isArray(m.collections)) {
+            APP_STATE.collections[b.id] = m.collections;
+            m.collections.forEach(c => { if (!APP_STATE.custom_collections.includes(c)) APP_STATE.custom_collections.push(c); });
+          }
         }
         APP_STATE.favorites = [...favSet];
         saveLocalState();
+        renderMobCollections();
         renderLibrary();
       }
       syncStatusMsg.textContent = `✅ Sync erfolgreich! (${data.updatedOnPc} Updates am PC übernommen)`;
@@ -1479,12 +1832,15 @@
     allBooks.forEach(b => { catalog[b.id] = { title: b.title, authors: b.authors }; });
     const backup = {
       app: "InkVault",
-      version: 1,
+      version: 2,
       exportedAt: Math.floor(Date.now() / 1000),
       settings: APP_STATE.settings,
       progress: APP_STATE.progress,
       favorites: APP_STATE.favorites,
       bookmarks: APP_STATE.bookmarks,
+      highlights: APP_STATE.highlights,
+      collections: APP_STATE.collections,
+      custom_collections: APP_STATE.custom_collections,
       bookCatalog: catalog
     };
     const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
@@ -1518,8 +1874,14 @@
         APP_STATE.favorites = [...set];
       }
       if (data.bookmarks) Object.entries(data.bookmarks).forEach(([k, v]) => { APP_STATE.bookmarks[mapId(k)] = v; });
+      if (data.highlights) Object.entries(data.highlights).forEach(([k, v]) => { APP_STATE.highlights[mapId(k)] = v; });
+      if (data.collections) Object.entries(data.collections).forEach(([k, v]) => { APP_STATE.collections[mapId(k)] = v; });
+      if (Array.isArray(data.custom_collections)) {
+        data.custom_collections.forEach(c => { if (c && !APP_STATE.custom_collections.includes(c)) APP_STATE.custom_collections.push(c); });
+      }
       saveLocalState();
       applySettings();
+      renderMobCollections();
       renderLibrary();
       showToast("Backup erfolgreich importiert!");
     } catch (e) {
@@ -1537,8 +1899,307 @@
     document.getElementById("sync-modal").classList.remove("hidden");
     if (syncHostInput.value && syncPinInput.value && location.protocol === "http:") connectToPc();
   };
+  // ==================== MOBILE EDIT BOOK, BIONIC, HIGHLIGHTS, AUTO-SCROLL & TTS ====================
+  let mobEditCoverData = null;
+  let mobEditCols = new Set();
+
+  function renderMobEditCols() {
+    const host = document.getElementById("mob-edit-cols");
+    host.innerHTML = "";
+    (APP_STATE.custom_collections || []).forEach(c => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "pill" + (mobEditCols.has(c) ? " active" : "");
+      btn.textContent = c;
+      btn.onclick = () => { if (mobEditCols.has(c)) mobEditCols.delete(c); else mobEditCols.add(c); renderMobEditCols(); };
+      host.appendChild(btn);
+    });
+  }
+
+  function openMobEditModal(book) {
+    document.getElementById("mob-edit-id").value = book.id;
+    document.getElementById("mob-edit-title").value = book.title || "";
+    document.getElementById("mob-edit-authors").value = book.authors || "";
+    document.getElementById("mob-edit-cover").value = "";
+    mobEditCoverData = null;
+    mobEditCols = new Set(APP_STATE.collections[book.id] || []);
+    renderMobEditCols();
+    document.getElementById("mob-edit-modal").classList.remove("hidden");
+  }
+
+  document.getElementById("mob-edit-cover").addEventListener("change", e => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const rd = new FileReader();
+    rd.onload = () => { mobEditCoverData = String(rd.result || ""); };
+    rd.readAsDataURL(f);
+  });
+  document.getElementById("mob-edit-cover-clear").addEventListener("click", () => {
+    mobEditCoverData = "";
+    document.getElementById("mob-edit-cover").value = "";
+    showToast("Cover wird beim Speichern entfernt.");
+  });
+  document.getElementById("mob-edit-add-col").addEventListener("click", () => {
+    const inp = document.getElementById("mob-edit-new-col");
+    const n = inp.value.trim();
+    if (!n) return;
+    if (!APP_STATE.custom_collections.includes(n)) APP_STATE.custom_collections.push(n);
+    mobEditCols.add(n);
+    inp.value = "";
+    renderMobEditCols();
+  });
+  document.getElementById("mob-edit-save").addEventListener("click", async () => {
+    const id = document.getElementById("mob-edit-id").value;
+    const bk = allBooks.find(x => x.id === id);
+    if (!bk) return;
+    bk.title = document.getElementById("mob-edit-title").value.trim() || bk.title;
+    bk.authors = document.getElementById("mob-edit-authors").value.trim() || "Unbekannt";
+    if (mobEditCoverData !== null) bk.coverDataUrl = mobEditCoverData;
+    await dbPutBook(bk);
+    APP_STATE.collections[id] = [...mobEditCols];
+    saveLocalState();
+    document.getElementById("mob-edit-modal").classList.add("hidden");
+    await loadLibrary();
+    showToast("💾 Buch aktualisiert!");
+  });
+  document.getElementById("mob-edit-delete").addEventListener("click", async () => {
+    const id = document.getElementById("mob-edit-id").value;
+    if (!confirm("Dieses Buch wirklich vom Gerät löschen?")) return;
+    await dbDeleteBook(id);
+    delete APP_STATE.progress[id];
+    delete APP_STATE.bookmarks[id];
+    delete APP_STATE.highlights[id];
+    delete APP_STATE.collections[id];
+    APP_STATE.favorites = (APP_STATE.favorites || []).filter(x => x !== id);
+    saveLocalState();
+    document.getElementById("mob-edit-modal").classList.add("hidden");
+    await loadLibrary();
+    showToast("🗑 Buch gelöscht.");
+  });
+
+  function hlColorHex(c) {
+    return ({ yellow: "#facc15", cyan: "#38bdf8", purple: "#a855f7", green: "#34d399", pink: "#f472b6" })[c] || "#facc15";
+  }
+
+  function applyMobBionic(rootEl) {
+    const walker = document.createTreeWalker(rootEl, NodeFilter.SHOW_TEXT, null);
+    const nodes = [];
+    let n;
+    while ((n = walker.nextNode())) {
+      if (n.nodeValue && n.nodeValue.trim() && n.parentElement && !["SCRIPT", "STYLE", "B", "STRONG", "CODE"].includes(n.parentElement.tagName)) nodes.push(n);
+    }
+    for (const tn of nodes) {
+      const parts = tn.nodeValue.split(/(\s+)/);
+      const frag = document.createDocumentFragment();
+      for (const p of parts) {
+        if (!p || /^\s+$/.test(p) || p.length < 2) { frag.appendChild(document.createTextNode(p)); continue; }
+        const len = p.length <= 3 ? 1 : Math.ceil(p.length * 0.42);
+        const sp = document.createElement("span"); sp.className = "bionic-lead"; sp.textContent = p.slice(0, len);
+        frag.appendChild(sp); frag.appendChild(document.createTextNode(p.slice(len)));
+      }
+      tn.parentNode.replaceChild(frag, tn);
+    }
+  }
+
+  function applyMobHighlights(stageEl, chIdx) {
+    if (!currentBook) return;
+    const hls = (APP_STATE.highlights[currentBook.id] || []).filter(h => h.chapterIndex === chIdx);
+    for (const hl of hls) {
+      const esc = hl.text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      if (!esc) continue;
+      const re = new RegExp(esc);
+      const walker = document.createTreeWalker(stageEl, NodeFilter.SHOW_TEXT, null);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (node.parentElement && node.parentElement.tagName === "MARK") continue;
+        const m = re.exec(node.nodeValue);
+        if (m) {
+          const frag = document.createDocumentFragment();
+          if (m.index > 0) frag.appendChild(document.createTextNode(node.nodeValue.slice(0, m.index)));
+          const mk = document.createElement("mark");
+          mk.className = `user-hl hl-${hl.color || "yellow"}`;
+          mk.textContent = m[0];
+          mk.onclick = (e) => {
+            e.stopPropagation();
+            const nxt = prompt(`Notiz bearbeiten:\n„${hl.text.slice(0, 70)}“`, hl.note || "");
+            if (nxt === null) return;
+            hl.note = nxt.trim();
+            saveLocalState();
+            showToast("📝 Markierung gespeichert.");
+          };
+          frag.appendChild(mk);
+          const after = m.index + m[0].length;
+          if (after < node.nodeValue.length) frag.appendChild(document.createTextNode(node.nodeValue.slice(after)));
+          node.parentNode.replaceChild(frag, node);
+          break;
+        }
+      }
+    }
+  }
+
+  let mobPendingSel = "";
+  const mobHlBar = document.getElementById("mob-hl-bar");
+  document.addEventListener("selectionchange", () => {
+    if (!currentBook || document.getElementById("reader-view").classList.contains("hidden")) return;
+    const sel = window.getSelection();
+    const txt = (sel && !sel.isCollapsed) ? sel.toString().trim() : "";
+    if (txt.length >= 3 && txt.length <= 1000) {
+      mobPendingSel = txt;
+      mobHlBar.classList.remove("hidden");
+    } else if (!txt) {
+      mobPendingSel = "";
+      mobHlBar.classList.add("hidden");
+    }
+  });
+  function saveMobHighlight(color, askNote = false) {
+    if (!currentBook || !mobPendingSel) return;
+    let note = "";
+    if (askNote) {
+      const p = prompt("Notiz zur Markierung:", "");
+      if (p === null) return;
+      note = p.trim();
+    }
+    APP_STATE.highlights[currentBook.id] = APP_STATE.highlights[currentBook.id] || [];
+    APP_STATE.highlights[currentBook.id].push({
+      id: Math.random().toString(36).slice(2, 10),
+      chapterIndex: currentChapterIdx,
+      chapterTitle: currentBook.chapters[currentChapterIdx]?.title || `Kapitel ${currentChapterIdx + 1}`,
+      text: mobPendingSel,
+      note,
+      color,
+      createdAt: Math.floor(Date.now() / 1000)
+    });
+    saveLocalState();
+    mobPendingSel = "";
+    mobHlBar.classList.add("hidden");
+    window.getSelection()?.removeAllRanges();
+    renderChapter(currentChapterIdx);
+    showToast("🖍 Markierung gespeichert!");
+  }
+  mobHlBar.querySelectorAll(".hl-dot").forEach(b => b.addEventListener("click", () => saveMobHighlight(b.dataset.hlColor, false)));
+  document.getElementById("mob-hl-note-btn").addEventListener("click", () => saveMobHighlight("yellow", true));
+  document.getElementById("mob-hl-close-btn").addEventListener("click", () => { mobHlBar.classList.add("hidden"); window.getSelection()?.removeAllRanges(); });
+
+  // Auto-Scroll
+  let mobAsActive = false, mobAsRaf = null, mobAsTs = 0;
+  function stopMobAutoScroll() {
+    mobAsActive = false;
+    if (mobAsRaf) { cancelAnimationFrame(mobAsRaf); mobAsRaf = null; }
+    document.getElementById("mob-autoscroll-btn")?.classList.remove("btn-primary");
+  }
+  document.getElementById("mob-autoscroll-btn").addEventListener("click", () => {
+    if (mobAsActive) { stopMobAutoScroll(); showToast("Auto-Scroll pausiert."); return; }
+    mobAsActive = true; mobAsTs = performance.now();
+    document.getElementById("mob-autoscroll-btn").classList.add("btn-primary");
+    const step = (ts) => {
+      if (!mobAsActive) return;
+      const dt = Math.min(0.1, (ts - mobAsTs) / 1000);
+      mobAsTs = ts;
+      window.scrollBy(0, (APP_STATE.settings.autoScrollSpeed || 40) * dt);
+      mobAsRaf = requestAnimationFrame(step);
+    };
+    mobAsRaf = requestAnimationFrame(step);
+  });
+
+  // TTS + Sleep Timer
+  const mobTtsBar = document.getElementById("mob-tts-bar");
+  const mobTtsVoice = document.getElementById("mob-tts-voice");
+  const mobTtsPlay = document.getElementById("mob-tts-play");
+  const mobTtsSleep = document.getElementById("mob-tts-sleep");
+  const mobTtsSleepRem = document.getElementById("mob-tts-sleep-rem");
+  let mobTtsParas = [], mobTtsIdx = 0, mobTtsPlaying = false, mobTtsPaused = false, mobSleepTimer = null, mobSleepEnd = 0;
+
+  function loadMobVoices() {
+    if (!("speechSynthesis" in window)) return;
+    const vs = window.speechSynthesis.getVoices() || [];
+    mobTtsVoice.innerHTML = `<option value="">Standard</option>`;
+    vs.forEach(v => {
+      const o = document.createElement("option");
+      o.value = v.name; o.textContent = `${v.name.slice(0, 18)} (${v.lang})`;
+      if (v.name === APP_STATE.settings.ttsVoice) o.selected = true;
+      mobTtsVoice.appendChild(o);
+    });
+  }
+  if ("speechSynthesis" in window) { loadMobVoices(); window.speechSynthesis.onvoiceschanged = loadMobVoices; }
+
+  function speakMobPara() {
+    if (!("speechSynthesis" in window)) { showToast("TTS nicht verfügbar."); return; }
+    window.speechSynthesis.cancel();
+    document.querySelectorAll(".tts-active-para").forEach(e => e.classList.remove("tts-active-para"));
+    if (!mobTtsPlaying) return;
+    mobTtsParas = Array.from(document.querySelectorAll("#reader-stage p, #reader-stage li, #reader-stage h1, #reader-stage h2, #reader-stage h3")).filter(e => e.textContent.trim().length > 1);
+    if (!mobTtsParas.length) { stopMobTTS(); return; }
+    if (mobTtsIdx >= mobTtsParas.length) {
+      if (currentBook && currentChapterIdx < currentBook.chapters.length - 1) {
+        renderChapter(currentChapterIdx + 1, 0);
+        mobTtsIdx = 0;
+        setTimeout(() => { if (mobTtsPlaying) speakMobPara(); }, 350);
+      } else stopMobTTS();
+      return;
+    }
+    const el = mobTtsParas[mobTtsIdx];
+    el.classList.add("tts-active-para");
+    el.scrollIntoView({ behavior: "smooth", block: "center" });
+    const u = new SpeechSynthesisUtterance(el.textContent.trim());
+    u.rate = Number(APP_STATE.settings.ttsRate || 1.0);
+    const v = (window.speechSynthesis.getVoices() || []).find(x => x.name === APP_STATE.settings.ttsVoice);
+    if (v) u.voice = v;
+    u.onend = () => { if (mobTtsPlaying && !mobTtsPaused) { mobTtsIdx++; speakMobPara(); } };
+    window.speechSynthesis.speak(u);
+  }
+
+  function stopMobTTS() {
+    mobTtsPlaying = false; mobTtsPaused = false;
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    document.querySelectorAll(".tts-active-para").forEach(e => e.classList.remove("tts-active-para"));
+    mobTtsPlay.textContent = "▶";
+    mobTtsBar.classList.add("hidden");
+    document.getElementById("mob-tts-btn")?.classList.remove("btn-primary");
+    if (mobSleepTimer) { clearInterval(mobSleepTimer); mobSleepTimer = null; }
+    mobTtsSleepRem.textContent = ""; mobTtsSleep.value = "0";
+  }
+
+  document.getElementById("mob-tts-btn").addEventListener("click", () => {
+    if (!mobTtsBar.classList.contains("hidden")) { stopMobTTS(); return; }
+    loadMobVoices();
+    mobTtsBar.classList.remove("hidden");
+    document.getElementById("mob-tts-btn").classList.add("btn-primary");
+    mobTtsParas = Array.from(document.querySelectorAll("#reader-stage p, #reader-stage li, #reader-stage h1, #reader-stage h2, #reader-stage h3")).filter(e => e.textContent.trim().length > 1);
+    const si = mobTtsParas.findIndex(e => e.getBoundingClientRect().bottom > 80);
+    mobTtsIdx = si >= 0 ? si : 0;
+    mobTtsPlaying = true; mobTtsPaused = false; mobTtsPlay.textContent = "⏸";
+    speakMobPara();
+  });
+  document.getElementById("mob-tts-stop").addEventListener("click", stopMobTTS);
+  mobTtsPlay.addEventListener("click", () => {
+    if (!mobTtsPlaying) { mobTtsPlaying = true; mobTtsPaused = false; mobTtsPlay.textContent = "⏸"; speakMobPara(); return; }
+    if (mobTtsPaused) { mobTtsPaused = false; mobTtsPlay.textContent = "⏸"; window.speechSynthesis.resume(); }
+    else { mobTtsPaused = true; mobTtsPlay.textContent = "▶"; window.speechSynthesis.pause(); }
+  });
+  document.getElementById("mob-tts-prev").addEventListener("click", () => { mobTtsIdx = Math.max(0, mobTtsIdx - 1); if (mobTtsPlaying) speakMobPara(); });
+  document.getElementById("mob-tts-next").addEventListener("click", () => { mobTtsIdx = Math.min(Math.max(0, mobTtsParas.length - 1), mobTtsIdx + 1); if (mobTtsPlaying) speakMobPara(); });
+  mobTtsVoice.addEventListener("change", () => { APP_STATE.settings.ttsVoice = mobTtsVoice.value; saveLocalState(); if (mobTtsPlaying && !mobTtsPaused) speakMobPara(); });
+  document.getElementById("mob-tts-rate").addEventListener("input", e => {
+    APP_STATE.settings.ttsRate = Number(e.target.value);
+    document.getElementById("mob-tts-rate-val").textContent = APP_STATE.settings.ttsRate.toFixed(1) + "x";
+    saveLocalState();
+    if (mobTtsPlaying && !mobTtsPaused) speakMobPara();
+  });
+  mobTtsSleep.addEventListener("change", () => {
+    if (mobSleepTimer) { clearInterval(mobSleepTimer); mobSleepTimer = null; }
+    const m = Number(mobTtsSleep.value);
+    if (!m) { mobTtsSleepRem.textContent = ""; return; }
+    mobSleepEnd = Date.now() + m * 60000;
+    const tick = () => {
+      const r = Math.max(0, Math.ceil((mobSleepEnd - Date.now()) / 1000));
+      if (r <= 0) { stopMobTTS(); showToast("😴 Schlaf-Timer abgelaufen."); return; }
+      mobTtsSleepRem.textContent = `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`;
+    };
+    tick(); mobSleepTimer = setInterval(tick, 1000);
+  });
+
   // ==================== MOBILE AUTO-UPDATE CHECK & STATS ====================
-  const MOBILE_VERSION = "1.3.0";
+  const MOBILE_VERSION = "1.4.0";
   let mobLatestRel = null;
   function parseVer(v) {
     return (String(v || "").match(/\d+/g) || ["0"]).slice(0, 4).map(Number);

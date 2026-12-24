@@ -1,7 +1,15 @@
 const READER_URL = "http://127.0.0.1:8765";
 
 const tabListEl = document.getElementById("tab-list");
+const tabSearchEl = document.getElementById("tab-search");
 const statusEl = document.getElementById("status");
+const progTrackEl = document.getElementById("prog-track");
+const progFillEl = document.getElementById("prog-fill");
+const connBadgeEl = document.getElementById("conn-badge");
+const existingBannerEl = document.getElementById("existing-banner");
+const existingTitleEl = document.getElementById("existing-title");
+const existingUpdateBtn = document.getElementById("existing-update-btn");
+
 const optDiscover = document.getElementById("opt-discover");
 const optInstant = document.getElementById("opt-instant");
 const optCombine = document.getElementById("opt-combine");
@@ -9,45 +17,201 @@ const sendUrlsBtn = document.getElementById("send-urls-btn");
 const sendHtmlBtn = document.getElementById("send-html-btn");
 
 let loadedTabs = [];
+let selectedTabIds = new Set();
+let existingMatchBook = null;
+
+const STORY_SITES = [
+  { re: /archiveofourown\.org/i, label: "AO3", cls: "ao3" },
+  { re: /forums\.spacebattles\.com/i, label: "SB", cls: "sb" },
+  { re: /forums\.sufficientvelocity\.com/i, label: "SV", cls: "sb" },
+  { re: /forum\.questionablequesting\.com/i, label: "QQ", cls: "sb" },
+  { re: /royalroad\.com/i, label: "RR", cls: "rr" },
+  { re: /fanfiction\.net/i, label: "FFN", cls: "" },
+  { re: /reddit\.com/i, label: "Reddit", cls: "reddit" },
+  { re: /scribblehub\.com/i, label: "SH", cls: "" },
+  { re: /wattpad\.com/i, label: "Wattpad", cls: "" },
+  { re: /webnovel\.com/i, label: "WN", cls: "" },
+  { re: /fiction\.live/i, label: "FL", cls: "" },
+];
+
+function detectStorySite(url) {
+  for (const s of STORY_SITES) {
+    if (s.re.test(url || "")) return s;
+  }
+  return null;
+}
+
+function normalizeUrl(u) {
+  try {
+    const parsed = new URL(u);
+    return (parsed.hostname.replace(/^www\./, "") + parsed.pathname.replace(/\/+$/, "")).toLowerCase();
+  } catch {
+    return String(u || "").trim().toLowerCase();
+  }
+}
 
 function setStatus(msg, cls = "") {
   statusEl.textContent = msg;
   statusEl.className = "status " + cls;
 }
 
-async function initTabs() {
-  const tabs = await chrome.tabs.query({ currentWindow: true });
-  loadedTabs = tabs.filter(t => t.url && (t.url.startsWith("http://") || t.url.startsWith("https://")) && !t.url.startsWith(READER_URL));
-  tabListEl.innerHTML = "";
+function setProgress(pct) {
+  if (pct === null) {
+    progTrackEl.classList.add("hidden");
+    progFillEl.style.width = "0%";
+  } else {
+    progTrackEl.classList.remove("hidden");
+    progFillEl.style.width = `${Math.max(5, Math.min(100, pct))}%`;
+  }
+}
 
-  if (!loadedTabs.length) {
-    tabListEl.textContent = "Keine Webseiten-Tabs in diesem Fenster gefunden.";
+// Persist toggle preferences
+async function loadPrefs() {
+  try {
+    const data = await chrome.storage.local.get(["optDiscover", "optInstant", "optCombine"]);
+    if (typeof data.optDiscover === "boolean") optDiscover.checked = data.optDiscover;
+    if (typeof data.optInstant === "boolean") optInstant.checked = data.optInstant;
+    if (typeof data.optCombine === "boolean") optCombine.checked = data.optCombine;
+  } catch {}
+}
+
+function savePrefs() {
+  try {
+    chrome.storage.local.set({
+      optDiscover: optDiscover.checked,
+      optInstant: optInstant.checked,
+      optCombine: optCombine.checked,
+    });
+  } catch {}
+}
+
+[optDiscover, optInstant, optCombine].forEach(el => el.addEventListener("change", savePrefs));
+
+// Check live InkVault desktop connection & duplicate/update match for active tab
+async function checkInkVaultConnection(activeTab) {
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 2200);
+    const r = await fetch(`${READER_URL}/api/ping`, { signal: ctrl.signal });
+    clearTimeout(t);
+    const d = await r.json();
+    if (!r.ok || !d.ok) throw new Error("offline");
+    connBadgeEl.textContent = `● InkVault v${d.version || "?"}`;
+    connBadgeEl.className = "conn-badge ok";
+    connBadgeEl.title = `${d.bookCount || 0} Bücher (${d.library_mode === "standalone" ? "Eigenständig" : "Calibre"})`;
+
+    // Check if active tab is already in library by sourceUrl
+    if (activeTab && activeTab.url) {
+      const br = await fetch(`${READER_URL}/api/books`);
+      const bd = await br.json();
+      const books = bd.books || [];
+      const activeNorm = normalizeUrl(activeTab.url);
+      const match = books.find(b => {
+        if (!b.sourceUrl) return false;
+        const bn = normalizeUrl(b.sourceUrl);
+        return bn === activeNorm || activeNorm.startsWith(bn) || bn.startsWith(activeNorm);
+      });
+      if (match) {
+        existingMatchBook = match;
+        existingTitleEl.textContent = match.title;
+        existingBannerEl.classList.remove("hidden");
+      }
+    }
+  } catch {
+    connBadgeEl.textContent = "● Offline";
+    connBadgeEl.className = "conn-badge err";
+    connBadgeEl.title = "InkVault Desktop läuft gerade nicht";
+  }
+}
+
+function renderTabList() {
+  const q = (tabSearchEl.value || "").trim().toLowerCase();
+  const visible = loadedTabs.filter(t => {
+    if (!q) return true;
+    return (t.title || "").toLowerCase().includes(q) || (t.url || "").toLowerCase().includes(q);
+  });
+
+  tabListEl.innerHTML = "";
+  if (!visible.length) {
+    tabListEl.innerHTML = `<div style="color:#8a8a9e;font-size:12px;padding:10px 4px;">Keine passenden Tabs gefunden.</div>`;
     return;
   }
 
-  loadedTabs.forEach((tab, idx) => {
+  for (const tab of visible) {
+    const site = detectStorySite(tab.url);
     const label = document.createElement("label");
-    label.className = "tab-row";
+    label.className = "tab-row" + (site ? " is-story" : "");
+
     const cb = document.createElement("input");
     cb.type = "checkbox";
-    cb.checked = !!tab.active;
-    cb.dataset.idx = String(idx);
+    cb.checked = selectedTabIds.has(tab.id);
+    cb.addEventListener("change", () => {
+      if (cb.checked) selectedTabIds.add(tab.id);
+      else selectedTabIds.delete(tab.id);
+    });
+
+    label.appendChild(cb);
+
+    if (tab.favIconUrl && tab.favIconUrl.startsWith("http")) {
+      const img = document.createElement("img");
+      img.className = "tab-fav";
+      img.src = tab.favIconUrl;
+      img.onerror = () => img.remove();
+      label.appendChild(img);
+    }
 
     const span = document.createElement("span");
     span.className = "tab-title";
     span.textContent = tab.title || tab.url;
     span.title = tab.url;
-
-    label.appendChild(cb);
     label.appendChild(span);
+
+    if (site) {
+      const badge = document.createElement("span");
+      badge.className = "site-badge " + site.cls;
+      badge.textContent = site.label;
+      label.appendChild(badge);
+    }
+
     tabListEl.appendChild(label);
-  });
+  }
+}
+
+async function initTabs() {
+  await loadPrefs();
+  const tabs = await chrome.tabs.query({ currentWindow: true });
+  loadedTabs = tabs.filter(
+    t => t.url && (t.url.startsWith("http://") || t.url.startsWith("https://")) && !t.url.startsWith(READER_URL)
+  );
+  const activeTab = loadedTabs.find(t => t.active) || null;
+  selectedTabIds = new Set(activeTab ? [activeTab.id] : []);
+  renderTabList();
+  checkInkVaultConnection(activeTab);
 }
 
 function getSelectedTabs() {
-  const cbs = tabListEl.querySelectorAll("input[type='checkbox']:checked");
-  return Array.from(cbs).map(cb => loadedTabs[Number(cb.dataset.idx)]).filter(Boolean);
+  return loadedTabs.filter(t => selectedTabIds.has(t.id));
 }
+
+tabSearchEl.addEventListener("input", renderTabList);
+document.getElementById("sel-stories-btn").addEventListener("click", () => {
+  selectedTabIds = new Set(loadedTabs.filter(t => detectStorySite(t.url)).map(t => t.id));
+  renderTabList();
+  setStatus(`${selectedTabIds.size} Story-Tab(s) ausgewählt.`);
+});
+document.getElementById("sel-active-btn").addEventListener("click", () => {
+  const act = loadedTabs.find(t => t.active);
+  selectedTabIds = new Set(act ? [act.id] : []);
+  renderTabList();
+});
+document.getElementById("sel-all-btn").addEventListener("click", () => {
+  selectedTabIds = new Set(loadedTabs.map(t => t.id));
+  renderTabList();
+});
+document.getElementById("sel-none-btn").addEventListener("click", () => {
+  selectedTabIds.clear();
+  renderTabList();
+});
 
 async function collectCookiesForTabs(tabs) {
   const cookiesByDomain = {};
@@ -61,20 +225,20 @@ async function collectCookiesForTabs(tabs) {
       if (cookies && cookies.length) {
         cookiesByDomain[u.hostname] = cookies.map(c => `${c.name}=${c.value}`).join("; ");
       }
-    } catch (e) {}
+    } catch {}
   }
   return cookiesByDomain;
 }
 
-async function postToInkVault(payload) {
+async function postToInkVault(endpoint, payload) {
   let res;
   try {
-    res = await fetch(`${READER_URL}/api/import/queue-from-extension`, {
+    res = await fetch(`${READER_URL}${endpoint}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
     });
-  } catch (e) {
+  } catch {
     throw new Error("InkVault läuft gerade nicht — bitte zuerst die InkVault-App starten!");
   }
   const data = await res.json();
@@ -84,33 +248,88 @@ async function postToInkVault(payload) {
   return data;
 }
 
+function pollJobLive(jobId, successLabel) {
+  setProgress(15);
+  const timer = setInterval(async () => {
+    try {
+      const r = await fetch(`${READER_URL}/api/import/status/${jobId}`);
+      const job = await r.json();
+      const total = Math.max(1, Number(job.total || 1));
+      const done = Number(job.completed || 0);
+      const pct = job.status === "running" ? Math.min(92, Math.max(18, Math.round((done / total) * 100))) : 100;
+      setProgress(pct);
+      const lastLog = (job.logs || []).slice(-1)[0] || "";
+      if (job.status === "running") {
+        setStatus(`⏳ ${lastLog || `Verarbeite (${done}/${total})…`}`);
+      } else {
+        clearInterval(timer);
+        if (job.status === "error" || (job.errors && job.errors.length && !(job.updatedBookIds || []).length)) {
+          setStatus(`⚠ ${(job.errors || [])[0] || "Import mit Fehlern beendet."}`, "err");
+        } else {
+          setStatus(`✅ ${successLabel}`, "ok");
+        }
+        setTimeout(() => setProgress(null), 1800);
+      }
+    } catch {
+      clearInterval(timer);
+      setProgress(null);
+    }
+  }, 900);
+}
+
+existingUpdateBtn.addEventListener("click", async () => {
+  if (!existingMatchBook) return;
+  existingUpdateBtn.disabled = true;
+  setStatus(`Prüfe „${existingMatchBook.title}“ auf neue Kapitel…`);
+  try {
+    const data = await postToInkVault(`/api/book/${existingMatchBook.id}/update`, {
+      sourceUrl: existingMatchBook.sourceUrl || "",
+      title: existingMatchBook.title
+    });
+    if (data.jobId) {
+      pollJobLive(data.jobId, `„${existingMatchBook.title}“ aktualisiert!`);
+    } else {
+      setStatus("✅ Kapitel-Update gestartet!", "ok");
+    }
+  } catch (e) {
+    setStatus(e.message, "err");
+  } finally {
+    setTimeout(() => { existingUpdateBtn.disabled = false; }, 1500);
+  }
+});
+
 sendUrlsBtn.addEventListener("click", async () => {
   const selected = getSelectedTabs();
   if (!selected.length) return setStatus("Bitte mindestens einen Tab auswählen.", "err");
-  setStatus("Sammle Session & sende an InkVault...");
+  sendUrlsBtn.disabled = true;
+  setStatus("Sammle Session & sende an InkVault…");
   try {
     const cookiesByDomain = await collectCookiesForTabs(selected);
-    const data = await postToInkVault({
+    const data = await postToInkVault("/api/import/queue-from-extension", {
       urls: selected.map(t => t.url),
       cookiesByDomain,
       discoverRelated: optDiscover.checked,
       instantImport: optInstant.checked,
       combineAsSingleBook: optCombine.checked
     });
-    if (data.instant) {
-      setStatus("⚡ Sofort-Import in InkVault gestartet!", "ok");
+    if (data.instant && data.jobId) {
+      setStatus("⚡ Sofort-Import läuft in InkVault…");
+      pollJobLive(data.jobId, "Fertig in InkVault importiert!");
     } else {
       setStatus("✅ An InkVault gesendet! Wechsel kurz ins InkVault-Fenster.", "ok");
     }
   } catch (e) {
     setStatus(e.message, "err");
+  } finally {
+    sendUrlsBtn.disabled = false;
   }
 });
 
 sendHtmlBtn.addEventListener("click", async () => {
   const selected = getSelectedTabs();
   if (!selected.length) return setStatus("Bitte mindestens einen Tab auswählen.", "err");
-  setStatus("Lese geladenes HTML aus den Tabs...");
+  sendHtmlBtn.disabled = true;
+  setStatus("Lese geladenes HTML aus den Tabs…");
   try {
     const capturedItems = [];
     for (const tab of selected) {
@@ -126,19 +345,22 @@ sendHtmlBtn.addEventListener("click", async () => {
         });
       }
     }
-    const data = await postToInkVault({
+    const data = await postToInkVault("/api/import/queue-from-extension", {
       capturedItems,
       discoverRelated: false,
       instantImport: optInstant.checked,
       combineAsSingleBook: optCombine.checked || capturedItems.length > 1
     });
-    if (data.instant) {
-      setStatus("⚡ Sofort-Import aus Browser-HTML gestartet!", "ok");
+    if (data.instant && data.jobId) {
+      setStatus("⚡ HTML-Sofort-Import läuft…");
+      pollJobLive(data.jobId, "HTML-Buch erfolgreich importiert!");
     } else {
       setStatus("✅ HTML an InkVault übertragen! Wechsel ins InkVault-Fenster.", "ok");
     }
   } catch (e) {
     setStatus(e.message, "err");
+  } finally {
+    sendHtmlBtn.disabled = false;
   }
 });
 

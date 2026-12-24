@@ -48,7 +48,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
@@ -178,10 +178,24 @@ def load_state() -> dict:
             "fontSize": 19,
             "maxWidth": 780,
             "lineHeight": 1.72,
+            "paragraphSpacing": 0.9,
+            "letterSpacing": 0,
+            "wordSpacing": 0,
+            "textAlign": "left",
+            "pagePadding": 24,
+            "fontWeight": 400,
+            "bionicReading": False,
+            "ttsRate": 1.0,
+            "ttsPitch": 1.0,
+            "ttsVoice": "",
+            "autoScrollSpeed": 40,
         },
         "progress": {},
         "favorites": [],
         "bookmarks": {},
+        "highlights": {},
+        "collections": {},
+        "custom_collections": ["Leseliste", "Pausiert", "Re-Read"],
         "source_urls": {},
         "tutorial_dismissed": False,
     }
@@ -204,6 +218,12 @@ def load_state() -> dict:
                     default["favorites"] = [str(x) for x in data["favorites"]]
                 if isinstance(data.get("bookmarks"), dict):
                     default["bookmarks"] = data["bookmarks"]
+                if isinstance(data.get("highlights"), dict):
+                    default["highlights"] = data["highlights"]
+                if isinstance(data.get("collections"), dict):
+                    default["collections"] = data["collections"]
+                if isinstance(data.get("custom_collections"), list):
+                    default["custom_collections"] = [str(x).strip() for x in data["custom_collections"] if str(x).strip()]
                 if isinstance(data.get("source_urls"), dict):
                     default["source_urls"] = data["source_urls"]
                 if isinstance(data.get("tutorial_dismissed"), bool):
@@ -262,6 +282,8 @@ def list_books_standalone(lib_path: Path) -> list[dict]:
         progress_map = dict(APP_STATE.get("progress", {}))
         favorites_set = set(str(x) for x in APP_STATE.get("favorites", []))
         bookmarks_map = dict(APP_STATE.get("bookmarks", {}))
+        highlights_map = dict(APP_STATE.get("highlights", {}))
+        collections_map = dict(APP_STATE.get("collections", {}))
         source_urls_map = dict(APP_STATE.get("source_urls", {}))
 
     books = []
@@ -287,6 +309,8 @@ def list_books_standalone(lib_path: Path) -> list[dict]:
                 "progress": progress_map.get(bid_str, {}),
                 "favorite": bid_str in favorites_set,
                 "bookmarkCount": len(bookmarks_map.get(bid_str, [])),
+                "highlightCount": len(highlights_map.get(bid_str, [])),
+                "collections": list(collections_map.get(bid_str, [])),
                 "sourceUrl": source_urls_map.get(bid_str, ""),
             }
         )
@@ -368,6 +392,8 @@ def list_books() -> list[dict]:
             progress_map = dict(APP_STATE.get("progress", {}))
             favorites_set = set(str(x) for x in APP_STATE.get("favorites", []))
             bookmarks_map = dict(APP_STATE.get("bookmarks", {}))
+            highlights_map = dict(APP_STATE.get("highlights", {}))
+            collections_map = dict(APP_STATE.get("collections", {}))
             source_urls_map = dict(APP_STATE.get("source_urls", {}))
 
         books = []
@@ -404,6 +430,8 @@ def list_books() -> list[dict]:
                     "progress": prog,
                     "favorite": bid_str in favorites_set,
                     "bookmarkCount": len(bookmarks_map.get(bid_str, [])),
+                    "highlightCount": len(highlights_map.get(bid_str, [])),
+                    "collections": list(collections_map.get(bid_str, [])),
                     "sourceUrl": source_urls_map.get(bid_str, ""),
                 }
             )
@@ -1153,6 +1181,16 @@ def _remap_state_ids(id_map: dict[str, str]):
             new_bm[id_map.get(str(old_id), str(old_id))] = bms
         APP_STATE["bookmarks"] = new_bm
 
+        new_hl = {}
+        for old_id, hls in APP_STATE.get("highlights", {}).items():
+            new_hl[id_map.get(str(old_id), str(old_id))] = hls
+        APP_STATE["highlights"] = new_hl
+
+        new_col = {}
+        for old_id, cols in APP_STATE.get("collections", {}).items():
+            new_col[id_map.get(str(old_id), str(old_id))] = cols
+        APP_STATE["collections"] = new_col
+
         new_src = {}
         for old_id, u in APP_STATE.get("source_urls", {}).items():
             new_src[id_map.get(str(old_id), str(old_id))] = u
@@ -1303,12 +1341,15 @@ def export_smart_backup() -> dict:
     with STATE_LOCK:
         return {
             "app": "InkVault",
-            "version": 1,
+            "version": 2,
             "exportedAt": int(time.time()),
             "settings": dict(APP_STATE.get("settings", {})),
             "progress": dict(APP_STATE.get("progress", {})),
             "favorites": list(APP_STATE.get("favorites", [])),
             "bookmarks": dict(APP_STATE.get("bookmarks", {})),
+            "highlights": dict(APP_STATE.get("highlights", {})),
+            "collections": dict(APP_STATE.get("collections", {})),
+            "custom_collections": list(APP_STATE.get("custom_collections", [])),
             "source_urls": dict(APP_STATE.get("source_urls", {})),
             "bookCatalog": title_by_id,
         }
@@ -1356,6 +1397,24 @@ def import_smart_backup(payload: dict) -> dict:
             for old_id, bms in payload["bookmarks"].items():
                 new_id = map_id(old_id)
                 APP_STATE.setdefault("bookmarks", {})[new_id] = bms
+
+        if isinstance(payload.get("highlights"), dict):
+            for old_id, hls in payload["highlights"].items():
+                new_id = map_id(old_id)
+                APP_STATE.setdefault("highlights", {})[new_id] = hls
+
+        if isinstance(payload.get("collections"), dict):
+            for old_id, cols in payload["collections"].items():
+                new_id = map_id(old_id)
+                APP_STATE.setdefault("collections", {})[new_id] = list(cols) if isinstance(cols, list) else []
+
+        if isinstance(payload.get("custom_collections"), list):
+            existing_cc = list(APP_STATE.get("custom_collections", []))
+            for c in payload["custom_collections"]:
+                cs = str(c).strip()
+                if cs and cs not in existing_cc:
+                    existing_cc.append(cs)
+            APP_STATE["custom_collections"] = existing_cc
 
         if isinstance(payload.get("source_urls"), dict):
             for old_id, url in payload["source_urls"].items():
@@ -1413,12 +1472,30 @@ class ReaderHandler(BaseHTTPRequestHandler):
                 self._send_bytes(ICON_PNG.read_bytes(), "image/png")
                 return
 
+            if path == "/api/ping":
+                try:
+                    bks = list_books()
+                    bcount = len(bks)
+                except Exception:
+                    bcount = 0
+                self._send_json(
+                    {
+                        "ok": True,
+                        "app": "InkVault",
+                        "version": APP_VERSION,
+                        "library_mode": get_library_mode(),
+                        "bookCount": bcount,
+                    }
+                )
+                return
+
             if path == "/api/books":
                 books = list_books()
                 with STATE_LOCK:
                     lib_path = APP_STATE.get("library_path", str(DEFAULT_LIBRARY))
                     lib_mode = APP_STATE.get("library_mode", "calibre")
                     settings = APP_STATE.get("settings", {})
+                    custom_collections = list(APP_STATE.get("custom_collections", []))
                     tut_dismissed = bool(APP_STATE.get("tutorial_dismissed", False))
                 try:
                     importer.find_calibredb()
@@ -1435,6 +1512,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                         "calibre_available": calibre_cli_ok,
                         "tutorial_dismissed": tut_dismissed,
                         "settings": settings,
+                        "custom_collections": custom_collections,
                         "books": books,
                     }
                 )
@@ -1520,6 +1598,8 @@ class ReaderHandler(BaseHTTPRequestHandler):
                 with STATE_LOCK:
                     prog = APP_STATE.get("progress", {}).get(bid_str, {})
                     bms = list(APP_STATE.get("bookmarks", {}).get(bid_str, []))
+                    hls = list(APP_STATE.get("highlights", {}).get(bid_str, []))
+                    cols = list(APP_STATE.get("collections", {}).get(bid_str, []))
                     src_url = APP_STATE.get("source_urls", {}).get(bid_str, "")
                     is_fav = bid_str in set(str(x) for x in APP_STATE.get("favorites", []))
                 next_book = find_next_book_in_series(book_id)
@@ -1532,6 +1612,8 @@ class ReaderHandler(BaseHTTPRequestHandler):
                         "toc": book.toc,
                         "progress": prog,
                         "bookmarks": bms,
+                        "highlights": hls,
+                        "collections": cols,
                         "sourceUrl": src_url,
                         "favorite": is_fav,
                         "nextBook": next_book,
@@ -1692,6 +1774,238 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     APP_STATE["bookmarks"][book_id] = bms
                 save_state()
                 self._send_json({"ok": True, "bookmarks": bms})
+                return
+
+            if path == "/api/highlight/add":
+                book_id = str(body["bookId"])
+                hl = {
+                    "id": str(uuid.uuid4())[:8],
+                    "chapterIndex": int(body.get("chapterIndex", 0)),
+                    "chapterTitle": str(body.get("chapterTitle", "")),
+                    "text": str(body.get("text", "")).strip()[:1200],
+                    "note": str(body.get("note", "")).strip()[:800],
+                    "color": str(body.get("color", "yellow")) if str(body.get("color", "yellow")) in ("yellow", "cyan", "purple", "green", "pink") else "yellow",
+                    "createdAt": int(time.time()),
+                }
+                if not hl["text"]:
+                    self._send_json({"error": "Kein Text markiert."}, status=400)
+                    return
+                with STATE_LOCK:
+                    hls = APP_STATE.setdefault("highlights", {}).setdefault(book_id, [])
+                    hls.append(hl)
+                save_state()
+                self._send_json({"ok": True, "highlight": hl, "highlights": hls})
+                return
+
+            if path == "/api/highlight/update":
+                book_id = str(body["bookId"])
+                hl_id = str(body.get("highlightId", ""))
+                with STATE_LOCK:
+                    hls = APP_STATE.setdefault("highlights", {}).get(book_id, [])
+                    for h in hls:
+                        if h.get("id") == hl_id:
+                            if "note" in body:
+                                h["note"] = str(body.get("note", "")).strip()[:800]
+                            if "color" in body and body["color"] in ("yellow", "cyan", "purple", "green", "pink"):
+                                h["color"] = body["color"]
+                            break
+                save_state()
+                self._send_json({"ok": True, "highlights": hls})
+                return
+
+            if path == "/api/highlight/delete":
+                book_id = str(body["bookId"])
+                hl_id = str(body.get("highlightId", ""))
+                with STATE_LOCK:
+                    hls = APP_STATE.setdefault("highlights", {}).get(book_id, [])
+                    hls = [h for h in hls if h.get("id") != hl_id]
+                    APP_STATE["highlights"][book_id] = hls
+                save_state()
+                self._send_json({"ok": True, "highlights": hls})
+                return
+
+            if path == "/api/collections/set-book":
+                book_id = str(body["bookId"])
+                cols = [str(c).strip() for c in (body.get("collections") or []) if str(c).strip()]
+                cols = list(dict.fromkeys(cols))
+                with STATE_LOCK:
+                    APP_STATE.setdefault("collections", {})[book_id] = cols
+                    cc = list(APP_STATE.get("custom_collections", []))
+                    for c in cols:
+                        if c not in cc:
+                            cc.append(c)
+                    APP_STATE["custom_collections"] = cc
+                save_state()
+                self._send_json({"ok": True, "collections": cols, "custom_collections": cc})
+                return
+
+            if path == "/api/collections/manage":
+                action = str(body.get("action", "")).strip()
+                name = str(body.get("name", "")).strip()
+                new_name = str(body.get("newName", "")).strip()
+                with STATE_LOCK:
+                    cc = list(APP_STATE.get("custom_collections", []))
+                    col_map = APP_STATE.setdefault("collections", {})
+                    if action == "create" and name:
+                        if name not in cc:
+                            cc.append(name)
+                    elif action == "rename" and name and new_name and name != new_name:
+                        cc = [new_name if c == name else c for c in cc]
+                        cc = list(dict.fromkeys(cc))
+                        for bid, bcols in col_map.items():
+                            col_map[bid] = list(dict.fromkeys([new_name if c == name else c for c in bcols]))
+                    elif action == "delete" and name:
+                        cc = [c for c in cc if c != name]
+                        for bid, bcols in col_map.items():
+                            col_map[bid] = [c for c in bcols if c != name]
+                    APP_STATE["custom_collections"] = cc
+                save_state()
+                self._send_json({"ok": True, "custom_collections": cc})
+                return
+
+            m_edit = re.fullmatch(r"/api/book/(\d+)/edit", path)
+            if m_edit:
+                import base64
+                import subprocess
+                import tempfile
+
+                book_id = int(m_edit.group(1))
+                bid_str = str(book_id)
+                new_title = str(body.get("title") or "").strip()
+                new_authors = str(body.get("authors") or "").strip()
+                new_series = str(body.get("series") or "").strip()
+                raw_sidx = body.get("series_index")
+                new_sidx = None
+                if raw_sidx is not None and str(raw_sidx).strip() != "":
+                    try:
+                        new_sidx = float(str(raw_sidx).replace(",", "."))
+                        if new_sidx.is_integer():
+                            new_sidx = int(new_sidx)
+                    except ValueError:
+                        new_sidx = None
+                new_src_url = str(body.get("sourceUrl") or "").strip()
+                cover_b64 = str(body.get("coverBase64") or "").strip()
+                remove_cover = bool(body.get("removeCover", False))
+
+                lib_path = get_library_path()
+                if get_library_mode() == "standalone":
+                    db_file = lib_path / "inkvault_library.json"
+                    db = json.loads(db_file.read_text(encoding="utf-8"))
+                    entry = next((b for b in db.get("books", []) if int(b["id"]) == book_id), None)
+                    if not entry:
+                        self._send_json({"error": "Buch nicht gefunden."}, status=404)
+                        return
+                    if new_title:
+                        entry["title"] = new_title
+                    if new_authors:
+                        entry["authors"] = new_authors
+                    entry["series"] = new_series
+                    entry["series_index"] = new_sidx if new_series else None
+
+                    covers_dir = lib_path / "covers"
+                    covers_dir.mkdir(parents=True, exist_ok=True)
+                    if remove_cover and entry.get("cover"):
+                        try:
+                            (covers_dir / entry["cover"]).unlink(missing_ok=True)
+                        except Exception:
+                            pass
+                        entry["cover"] = ""
+                    elif cover_b64:
+                        if "," in cover_b64:
+                            cover_b64 = cover_b64.split(",", 1)[1]
+                        cov_bytes = base64.b64decode(cover_b64)
+                        cov_name = f"cover_{book_id}.jpg"
+                        (covers_dir / cov_name).write_bytes(cov_bytes)
+                        entry["cover"] = cov_name
+
+                    tmp_db = db_file.with_suffix(".tmp")
+                    tmp_db.write_text(json.dumps(db, ensure_ascii=False, indent=2), encoding="utf-8")
+                    tmp_db.replace(db_file)
+                else:
+                    # Calibre mode: use calibredb set_metadata
+                    calibredb = importer.find_calibredb()
+                    cmd = [calibredb, "set_metadata", "--with-library", str(lib_path), str(book_id)]
+                    if new_title:
+                        cmd += ["-f", f"title:{new_title}"]
+                    if new_authors:
+                        cmd += ["-f", f"authors:{new_authors}"]
+                    cmd += ["-f", f"series:{new_series}"]
+                    if new_series and new_sidx is not None:
+                        cmd += ["-f", f"series_index:{new_sidx}"]
+                    tmp_cov = None
+                    try:
+                        if cover_b64:
+                            if "," in cover_b64:
+                                cover_b64 = cover_b64.split(",", 1)[1]
+                            tmp_cov = Path(tempfile.gettempdir()) / f"inkvault_cov_{book_id}_{int(time.time())}.jpg"
+                            tmp_cov.write_bytes(base64.b64decode(cover_b64))
+                            cmd += ["-f", f"cover:{tmp_cov}"]
+                        no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                        res = subprocess.run(cmd, capture_output=True, text=True, creationflags=no_win, timeout=30)
+                        if res.returncode != 0:
+                            raise RuntimeError(res.stderr.strip() or res.stdout.strip() or "calibredb set_metadata fehlgeschlagen")
+                    finally:
+                        if tmp_cov and tmp_cov.exists():
+                            tmp_cov.unlink(missing_ok=True)
+
+                with STATE_LOCK:
+                    if new_src_url:
+                        APP_STATE.setdefault("source_urls", {})[bid_str] = new_src_url
+                    elif "sourceUrl" in body:
+                        APP_STATE.setdefault("source_urls", {}).pop(bid_str, None)
+                save_state()
+                EPUB_CACHE.invalidate(book_id)
+                self._send_json({"ok": True})
+                return
+
+            m_del = re.fullmatch(r"/api/book/(\d+)/delete", path)
+            if m_del:
+                import subprocess
+
+                book_id = int(m_del.group(1))
+                bid_str = str(book_id)
+                EPUB_CACHE.invalidate(book_id)
+                lib_path = get_library_path()
+                if get_library_mode() == "standalone":
+                    db_file = lib_path / "inkvault_library.json"
+                    db = json.loads(db_file.read_text(encoding="utf-8"))
+                    entry = next((b for b in db.get("books", []) if int(b["id"]) == book_id), None)
+                    if not entry:
+                        self._send_json({"error": "Buch nicht gefunden."}, status=404)
+                        return
+                    try:
+                        if entry.get("file"):
+                            (lib_path / "books" / entry["file"]).unlink(missing_ok=True)
+                        if entry.get("cover"):
+                            (lib_path / "covers" / entry["cover"]).unlink(missing_ok=True)
+                    except Exception:
+                        pass
+                    db["books"] = [b for b in db.get("books", []) if int(b["id"]) != book_id]
+                    tmp_db = db_file.with_suffix(".tmp")
+                    tmp_db.write_text(json.dumps(db, ensure_ascii=False, indent=2), encoding="utf-8")
+                    tmp_db.replace(db_file)
+                else:
+                    calibredb = importer.find_calibredb()
+                    no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+                    res = subprocess.run(
+                        [calibredb, "remove", "--with-library", str(lib_path), str(book_id)],
+                        capture_output=True,
+                        text=True,
+                        creationflags=no_win,
+                        timeout=30,
+                    )
+                    if res.returncode != 0:
+                        raise RuntimeError(res.stderr.strip() or res.stdout.strip() or "calibredb remove fehlgeschlagen")
+
+                with STATE_LOCK:
+                    APP_STATE.get("progress", {}).pop(bid_str, None)
+                    APP_STATE["favorites"] = [x for x in APP_STATE.get("favorites", []) if str(x) != bid_str]
+                    APP_STATE.get("bookmarks", {}).pop(bid_str, None)
+                    APP_STATE.get("highlights", {}).pop(bid_str, None)
+                    APP_STATE.get("collections", {}).pop(bid_str, None)
+                    APP_STATE.get("source_urls", {}).pop(bid_str, None)
+                save_state()
+                self._send_json({"ok": True})
                 return
 
             if path == "/api/settings":
