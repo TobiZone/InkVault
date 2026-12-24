@@ -48,9 +48,102 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
+APP_VERSION = "1.3.0"
+GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
 FORMAT_PRIORITY = {fmt: idx for idx, fmt in enumerate(SUPPORTED_FORMATS)}
+
+UPDATE_STATE_LOCK = threading.Lock()
+UPDATE_STATE: dict[str, Any] = {"status": "idle", "percent": 0, "message": "", "error": ""}
+
+
+def _parse_ver(v: str) -> tuple[int, ...]:
+    nums = re.findall(r"\d+", str(v or ""))
+    return tuple(int(x) for x in nums[:4]) if nums else (0,)
+
+
+def check_github_update() -> dict[str, Any]:
+    import requests as _req
+
+    url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+    r = _req.get(url, timeout=6, headers={"Accept": "application/vnd.github+json", "User-Agent": f"InkVault/{APP_VERSION}"})
+    r.raise_for_status()
+    rel = r.json()
+    latest_tag = str(rel.get("tag_name") or "").lstrip("v").strip()
+    is_newer = _parse_ver(latest_tag) > _parse_ver(APP_VERSION)
+    assets = rel.get("assets") or []
+    win_asset = next((a for a in assets if str(a.get("name", "")).lower() == "inkvault-setup.exe"), None)
+    mac_asset = next((a for a in assets if str(a.get("name", "")).lower() == "inkvault-macos.zip"), None)
+    chosen = win_asset if sys.platform == "win32" else mac_asset
+    can_auto = bool(sys.platform == "win32" and getattr(sys, "frozen", False) and win_asset)
+    return {
+        "ok": True,
+        "currentVersion": APP_VERSION,
+        "latestVersion": latest_tag or APP_VERSION,
+        "updateAvailable": is_newer,
+        "releaseUrl": rel.get("html_url") or f"https://github.com/{GITHUB_REPO}/releases/latest",
+        "notes": rel.get("body") or "",
+        "canAutoInstall": can_auto,
+        "assetUrl": (chosen or {}).get("browser_download_url") or "",
+        "assetName": (chosen or {}).get("name") or "",
+    }
+
+
+def start_auto_update_install(asset_url: str) -> dict[str, Any]:
+    import requests as _req
+    import subprocess
+    import tempfile
+
+    if not asset_url:
+        raise ValueError("Kein Download-Link für das Update vorhanden.")
+    if not (sys.platform == "win32" and getattr(sys, "frozen", False)):
+        raise RuntimeError("Automatisches In-Place-Update ist nur in der installierten Windows-App verfügbar.")
+
+    install_dir = Path(sys.executable).resolve().parent
+
+    with UPDATE_STATE_LOCK:
+        if UPDATE_STATE.get("status") == "downloading":
+            return dict(UPDATE_STATE)
+        UPDATE_STATE.update({"status": "downloading", "percent": 0, "message": "Lade Update herunter…", "error": ""})
+
+    def worker():
+        try:
+            tmp_exe = Path(tempfile.gettempdir()) / f"InkVault-Setup-Update-{int(time.time())}.exe"
+            with _req.get(asset_url, stream=True, timeout=60, headers={"User-Agent": f"InkVault/{APP_VERSION}"}) as resp:
+                resp.raise_for_status()
+                total = int(resp.headers.get("Content-Length") or 0)
+                done = 0
+                with open(tmp_exe, "wb") as f:
+                    for chunk in resp.iter_content(chunk_size=131072):
+                        if not chunk:
+                            continue
+                        f.write(chunk)
+                        done += len(chunk)
+                        if total > 0:
+                            pct = min(99, int(done * 100 / total))
+                            with UPDATE_STATE_LOCK:
+                                UPDATE_STATE["percent"] = pct
+                                UPDATE_STATE["message"] = f"Lade Update herunter… {pct}%"
+
+            with UPDATE_STATE_LOCK:
+                UPDATE_STATE.update({"status": "installing", "percent": 100, "message": "Installiere Update & starte InkVault neu…"})
+
+            stop_lan_sync()
+            no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            subprocess.Popen(
+                [str(tmp_exe), "--silent-update", str(install_dir)],
+                creationflags=no_win,
+                close_fds=True,
+            )
+            time.sleep(0.5)
+            os._exit(0)
+        except Exception as e:
+            with UPDATE_STATE_LOCK:
+                UPDATE_STATE.update({"status": "error", "error": str(e), "message": f"Update fehlgeschlagen: {e}"})
+
+    threading.Thread(target=worker, daemon=True).start()
+    return {"ok": True, "status": "downloading"}
 
 
 def stop_lan_sync():
@@ -1334,6 +1427,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     calibre_cli_ok = False
                 self._send_json(
                     {
+                        "app_version": APP_VERSION,
                         "library_path": lib_path,
                         "library_mode": lib_mode,
                         "default_calibre_path": str(DEFAULT_LIBRARY),
@@ -1344,6 +1438,18 @@ class ReaderHandler(BaseHTTPRequestHandler):
                         "books": books,
                     }
                 )
+                return
+
+            if path == "/api/update/check":
+                try:
+                    self._send_json(check_github_update())
+                except Exception as e:
+                    self._send_json({"ok": False, "currentVersion": APP_VERSION, "updateAvailable": False, "error": str(e)})
+                return
+
+            if path == "/api/update/progress":
+                with UPDATE_STATE_LOCK:
+                    self._send_json(dict(UPDATE_STATE))
                 return
 
             if path == "/api/state":
@@ -1470,9 +1576,67 @@ class ReaderHandler(BaseHTTPRequestHandler):
         path = parsed.path
 
         try:
+            if path == "/api/import/upload-file":
+                import tempfile
+
+                length = int(self.headers.get("Content-Length", "0"))
+                if length <= 0 or length > 200 * 1024 * 1024:
+                    self._send_json({"error": "Ungültige Dateigröße (max. 200 MB)."}, status=400)
+                    return
+                raw_bytes = self.rfile.read(length)
+                fname = urllib.parse.unquote(self.headers.get("X-Filename") or "upload.epub")
+                fname = os.path.basename(fname) or "upload.epub"
+                tmp_dir = Path(tempfile.mkdtemp(prefix="inkvault_drop_"))
+                try:
+                    tmp_file = tmp_dir / fname
+                    tmp_file.write_bytes(raw_bytes)
+                    res = importer.import_local_file(
+                        tmp_file,
+                        get_library_path(),
+                        library_mode=get_library_mode(),
+                    )
+                    self._send_json(res)
+                finally:
+                    shutil.rmtree(tmp_dir, ignore_errors=True)
+                return
+
             length = int(self.headers.get("Content-Length", "0"))
             raw = self.rfile.read(length) if length > 0 else b"{}"
             body = json.loads(raw.decode("utf-8"))
+
+            if path == "/api/update/install":
+                asset_url = str(body.get("assetUrl") or "").strip()
+                res = start_auto_update_install(asset_url)
+                self._send_json(res)
+                return
+
+            if path == "/api/books/update-all":
+                books = list_books()
+                targets = []
+                for b in books:
+                    if b.get("sourceUrl") and (b.get("format") or "EPUB").upper() == "EPUB":
+                        try:
+                            _, epub_path = resolve_book_paths(b["id"])
+                            targets.append(
+                                {
+                                    "bookId": b["id"],
+                                    "title": b["title"],
+                                    "sourceUrl": b["sourceUrl"],
+                                    "epubPath": str(epub_path),
+                                }
+                            )
+                        except Exception:
+                            continue
+                if not targets:
+                    self._send_json({"error": "Keine Bücher mit gespeicherter Quell-URL gefunden."}, status=400)
+                    return
+                job_id = importer.start_update_all_job(
+                    targets=targets,
+                    lib_path=get_library_path(),
+                    library_mode=get_library_mode(),
+                )
+                self._send_json({"ok": True, "jobId": job_id, "count": len(targets)})
+                return
 
             if path == "/api/progress":
                 book_id = str(body["bookId"])

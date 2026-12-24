@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.2.0)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.3.0)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -38,13 +38,14 @@ Ich wollte einen Reader, der bei langen Webnovels (1.000+ Kapitel) nicht laggt, 
 **Bibliothek & Verwaltung**
 - **Weiterlesen-Banner & Filter:** Zuletzt gelesenes Buch immer ganz oben; dazu Filter (Alle, Am Lesen, Ungelesen, Fertig, Favoriten), Serien-Badges (`#1`, `#2`, `#3`) und Sortierung nach Fortschritt, Hinzugefügt, Serie oder Titel (auf-/absteigend).
 - **Calibre oder Eigenständig:** Funktioniert direkt auf einer bestehenden Calibre-Bibliothek (Calibre muss dafür nicht laufen) oder komplett ohne Calibre in `Dokumente\InkVault-Bibliothek`. In der App lässt sich jederzeit per Klick zwischen beiden wechseln – beim Trennen werden alle Bücher, Cover und Lesestände kopiert, beim Zusammenführen alles sauber nach Calibre importiert.
-- **JSON-Backup:** Ein-Klick-Export/Import (`inkvault-backup.json`) für Lesefortschritt, Favoriten, Lesezeichen, Quell-URLs und Einstellungen – 100 % kompatibel zwischen Desktop und InkVault Mobile.
+- **JSON-Backup & Lesestatistik:** Ein-Klick-Export/Import (`inkvault-backup.json`) für Lesefortschritt, Favoriten, Lesezeichen, Quell-URLs und Einstellungen – 100 % kompatibel zwischen Desktop und InkVault Mobile. Dazu eine kompakte Lesestatistik (gelesene Bücher, Kapitel & geschätzte Lesezeit).
+- **Integrierter Auto-Updater:** Prüft beim Start unauffällig auf neue GitHub-Releases und blendet bei einem Update einen auffälligen Button im Hauptmenü ein. Auf Windows aktualisiert InkVault per **1-Klick vollautomatisch in-place** (ohne Neuinstallation; Bibliothek & Lesestände bleiben erhalten). Auf macOS, Android & iOS gibt es direkt das Changelog mit Download- bzw. Reload-Button.
 - **Schnellstart & Hilfe:** Beim ersten Start gibt es eine kurze Basis-Tour (abschaltbar über „Nicht mehr anzeigen“), und unter *Hilfe & FAQ* sind alle Funktionen und Shortcuts erklärt.
 
 **Story-Import & Updates (Desktop)**
 - **Web-Importer:** Links von SpaceBattles, Sufficient Velocity, AO3, Questionable Questing, FanFiction.net, r/HFY u. a. lassen sich direkt als EPUB laden. AO3-Serien und verlinkte Forum-Sequels werden automatisch erkannt und chronologisch sortiert.
-- **Lokaler Datei-Import:** Über *+ Importieren → Dateien wählen…* lassen sich lokale E-Books aller unterstützten Formate direkt hinzufügen.
-- **In-Place Kapitel-Updates:** Über den `↻`-Button an einem Buch werden neue Kapitel direkt in die bestehende EPUB geschrieben, ohne Duplikate anzulegen oder die Leseposition zu verlieren.
+- **Lokaler Datei-Import & Drag & Drop:** Über *+ Importieren → Dateien wählen…* oder einfach per **Drag & Drop** ins App-Fenster lassen sich lokale E-Books aller unterstützten Formate direkt hinzufügen.
+- **In-Place Kapitel-Updates (einzeln & alle):** Über den `↻`-Button an einem Buch – oder per **„↻ Alle Kapitel prüfen“** für alle laufenden Storys auf einmal – werden neue Kapitel direkt in die bestehenden EPUBs geschrieben, ohne Duplikate anzulegen oder die Leseposition zu verlieren.
 
 ---
 
@@ -156,6 +157,12 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v1.3.0** (2026-12-24)
+- **In-Place Auto-Updater (alle Plattformen):** Automatischer GitHub-Update-Check beim Start + auffälliger Update-Button im Hauptmenü. Auf Windows vollautomatisches 1-Klick-Update ohne Neuinstallation (Bibliothek & Lesestände bleiben erhalten); auf macOS, Android & Web-App mit Changelog + Direkt-Download/Reload
+- **Drag & Drop Import:** E-Books einfach aus dem Explorer ins Desktop-Fenster ziehen
+- **Alle Storys aktualisieren:** 1-Klick-Button „↻ Alle Kapitel prüfen“ für alle laufenden Webnovels mit Quell-URL
+- **Lesestatistik:** Kompakte Übersicht (Bücher, Fertig, Kapitel, geschätzte Lesezeit) in Desktop & Mobile/Web-App
 
 **v1.2.0** (2026-12-24)
 - **Echte Android-App (`InkVault-Android.apk`):** Installierbare Android-App direkt in den Releases (automatisch gebaut über GitHub Actions + Capacitor), inkl. direktem 2-Wege-WLAN-Sync ohne Browser-Umweg

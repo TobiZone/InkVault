@@ -216,7 +216,51 @@ class SetupApi:
         return {"ok": True}
 
 
+def run_silent_update(install_dir: Path):
+    """In-place silent update: waits for InkVault.exe to exit, extracts payload, relaunches InkVault."""
+    import time
+
+    exe_path = install_dir / "InkVault.exe"
+    install_dir.mkdir(parents=True, exist_ok=True)
+
+    # Wait briefly for InkVault.exe to close cleanly
+    for _ in range(16):
+        time.sleep(0.5)
+        try:
+            if exe_path.exists():
+                with open(exe_path, "ab"):
+                    pass
+            break
+        except PermissionError:
+            continue
+    else:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/IM", "InkVault.exe"], capture_output=True, creationflags=NO_WINDOW)
+            time.sleep(0.8)
+
+    if PAYLOAD_ZIP.exists():
+        with zipfile.ZipFile(PAYLOAD_ZIP, "r") as zf:
+            zf.extractall(install_dir)
+        inner_ext = install_dir / "_internal" / "extension"
+        top_ext = install_dir / "extension"
+        if inner_ext.exists():
+            if top_ext.exists():
+                shutil.rmtree(top_ext, ignore_errors=True)
+            shutil.copytree(inner_ext, top_ext)
+
+    if exe_path.exists():
+        subprocess.Popen([str(exe_path)], cwd=str(install_dir))
+
+
 def main():
+    if "--silent-update" in sys.argv:
+        idx = sys.argv.index("--silent-update")
+        target = Path(sys.argv[idx + 1]) if idx + 1 < len(sys.argv) else DEFAULT_INSTALL_DIR
+        try:
+            run_silent_update(target)
+        finally:
+            os._exit(0)
+
     if os.name == "nt":
         try:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("InkVault.Setup.1")

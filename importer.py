@@ -1082,6 +1082,71 @@ def get_job(job_id: str) -> dict[str, Any] | None:
         return dict(job) if job else None
 
 
+def start_update_all_job(
+    targets: list[dict[str, Any]],
+    lib_path: Path,
+    library_mode: str = "calibre",
+) -> str:
+    job_id = str(uuid.uuid4())[:8]
+    job = {
+        "id": job_id,
+        "status": "running",
+        "total": len(targets),
+        "completed": 0,
+        "currentTitle": "",
+        "logs": [f"Prüfe {len(targets)} Story(s) auf neue Kapitel..."],
+        "addedBookIds": [],
+        "updatedBookIds": [],
+        "errors": [],
+    }
+    with JOBS_LOCK:
+        JOBS[job_id] = job
+
+    def log(msg: str):
+        with JOBS_LOCK:
+            job["logs"].append(msg)
+
+    def worker():
+        tmp_root = Path(tempfile.mkdtemp(prefix="inkvault_upall_"))
+        try:
+            for idx, t in enumerate(targets, start=1):
+                bid = int(t["bookId"])
+                title = t.get("title") or f"Buch #{bid}"
+                src_url = t.get("sourceUrl") or ""
+                epub_path = Path(t["epubPath"])
+                with JOBS_LOCK:
+                    job["currentTitle"] = title
+                log(f"[{idx}/{len(targets)}] Prüfe „{title}“...")
+                try:
+                    item_dir = tmp_root / f"item_{idx}"
+                    item_dir.mkdir(parents=True, exist_ok=True)
+                    updated_epub = update_epub_with_fanficfare(epub_path, item_dir, source_url=src_url)
+                    if library_mode == "standalone":
+                        import_epub_into_standalone(updated_epub, lib_path, replace_book_id=bid)
+                    else:
+                        import_epub_into_calibre(updated_epub, lib_path, replace_book_id=bid)
+                    with JOBS_LOCK:
+                        job["updatedBookIds"].append(bid)
+                    log(f"[{idx}/{len(targets)}] ✅ „{title}“ aktualisiert.")
+                except Exception as e:
+                    err_msg = f"{title}: {e}"
+                    log(f"[{idx}/{len(targets)}] Fehler: {e}")
+                    with JOBS_LOCK:
+                        job["errors"].append(err_msg)
+                finally:
+                    with JOBS_LOCK:
+                        job["completed"] = idx
+
+            with JOBS_LOCK:
+                ok_cnt = len(job["updatedBookIds"])
+                job["status"] = "done" if not job["errors"] else ("partial" if ok_cnt else "error")
+        finally:
+            shutil.rmtree(tmp_root, ignore_errors=True)
+
+    threading.Thread(target=worker, daemon=True).start()
+    return job_id
+
+
 SUPPORTED_LOCAL_EXTS = {".epub", ".fb2", ".txt", ".html", ".htm", ".md", ".pdf", ".mobi", ".azw3"}
 
 

@@ -415,6 +415,36 @@
     color: var(--text); padding: 10px 16px; border-radius: 10px;
     font-size: 13px; box-shadow: 0 12px 30px rgba(0,0,0,0.45);
   }
+  @keyframes updatePulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(124,108,255,0.55); }
+    50% { box-shadow: 0 0 18px 2px rgba(56,189,248,0.65); }
+  }
+  .btn-update-glow {
+    background: linear-gradient(135deg, #7c6cff, #0ea5e9);
+    border: 1px solid rgba(255,255,255,0.22);
+    color: #fff !important; font-weight: 700;
+    animation: updatePulse 2.4s infinite ease-in-out;
+  }
+  .drop-overlay {
+    position: fixed; inset: 0; z-index: 150;
+    background: rgba(0,0,0,0.84); backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+    pointer-events: none;
+  }
+  .drop-overlay-card {
+    border: 2px dashed var(--accent); border-radius: 20px;
+    padding: 44px 56px; text-align: center; background: var(--surface);
+    max-width: 480px;
+  }
+  .stats-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 8px;
+  }
+  .stat-tile {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+    padding: 9px 8px; text-align: center;
+  }
+  .stat-val { font-size: 17px; font-weight: 800; color: var(--accent); }
+  .stat-lbl { font-size: 11px; color: var(--muted); margin-top: 2px; }
 
   /* ==================== ANIMATED TUTORIAL & FAQ ==================== */
   @keyframes tutSlideIn {
@@ -498,9 +528,10 @@
     </div>
     <div class="lib-controls">
       <input type="text" id="book-search" class="input" placeholder="Buch, Autor oder Serie suchen...">
+      <button id="open-update-btn" class="btn btn-update-glow hidden" title="Neues InkVault-Update auf GitHub verfügbar!">✨ Update verfügbar</button>
       <button id="open-import-btn" class="btn btn-primary">+ Importieren</button>
       <button id="open-lansync-btn" class="btn" title="2-Wege-WLAN-Sync mit Handy & Tablet">📱 WLAN-Sync</button>
-      <button id="open-backup-btn" class="btn" title="Bibliothek (Calibre / Eigenständig) & Cloud-Backup">⚙ Bibliothek &amp; Backup</button>
+      <button id="open-backup-btn" class="btn" title="Bibliothek, Statistik, Updates & Backup">⚙ Bibliothek &amp; Backup</button>
       <button id="open-faq-btn" class="btn" title="Alle Features, Shortcuts, FAQ & Tutorial">❓ Hilfe &amp; FAQ</button>
       <button id="refresh-lib-btn" class="btn" title="Bibliothek neu einlesen">↻</button>
     </div>
@@ -525,6 +556,7 @@
       <button class="pill" data-filter="favorites">★ Favoriten</button>
     </div>
     <div class="sort-wrap">
+      <button id="update-all-books-btn" class="btn" title="Alle laufenden Storys mit Quell-URL auf neue Kapitel prüfen">↻ Alle Kapitel prüfen</button>
       <select id="book-sort" class="select">
         <option value="recent">Zuletzt gelesen</option>
         <option value="progress">Fortschritt (%)</option>
@@ -721,12 +753,63 @@
         <div id="backup-status" style="font-size:12px;color:var(--accent);margin-top:8px;"></div>
       </div>
 
-      <!-- TUTORIAL & FAQ SHORTCUT -->
+      <!-- READING STATS -->
+      <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.3.0</span>
+        </div>
+        <div class="stats-grid">
+          <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
+          <div class="stat-tile"><div id="stat-finished" class="stat-val">0</div><div class="stat-lbl">Fertig</div></div>
+          <div class="stat-tile"><div id="stat-chapters" class="stat-val">0</div><div class="stat-lbl">Kapitel</div></div>
+          <div class="stat-tile"><div id="stat-hours" class="stat-val">0 h</div><div class="stat-lbl">Lesezeit ~</div></div>
+        </div>
+      </div>
+
+      <!-- TUTORIAL, FAQ & UPDATE CHECK -->
       <div class="modal-row" style="padding-top:4px;">
-        <button id="replay-tutorial-from-settings" class="btn">🎓 Basis-Tutorial wiederholen</button>
-        <button id="open-faq-from-settings" class="btn">❓ Alle Features &amp; FAQ öffnen</button>
+        <button id="check-update-manual-btn" class="btn">🔄 Nach Updates suchen</button>
+        <button id="replay-tutorial-from-settings" class="btn">🎓 Basis-Tutorial</button>
+        <button id="open-faq-from-settings" class="btn">❓ Hilfe &amp; FAQ</button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- ==================== AUTO-UPDATE MODAL ==================== -->
+<div id="update-modal" class="modal-backdrop hidden">
+  <div class="modal-card" style="max-width:560px;">
+    <div class="modal-header">
+      <span id="update-modal-title">✨ Neues InkVault-Update verfügbar</span>
+      <button class="btn" id="close-update-btn">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="update-version-row" style="font-size:13.5px;color:var(--text);"></div>
+      <div style="font-size:12.5px;color:var(--muted);">
+        Deine Bibliothek, Lesestände, Favoriten, Lesezeichen und Einstellungen bleiben beim Update <strong>zu 100 % erhalten</strong>.
+      </div>
+      <div id="update-notes-box" class="import-log" style="max-height:200px;white-space:pre-wrap;"></div>
+      <div id="update-progress-wrap" class="hidden" style="display:flex;flex-direction:column;gap:6px;">
+        <div style="height:8px;background:var(--bg);border-radius:99px;overflow:hidden;border:1px solid var(--border);">
+          <div id="update-progress-bar" style="height:100%;width:0%;background:var(--accent);transition:width .25s;"></div>
+        </div>
+        <div id="update-progress-text" style="font-size:12px;color:var(--accent);"></div>
+      </div>
+      <div class="modal-row" style="justify-content:flex-end;">
+        <a id="update-github-link" href="#" target="_blank" class="btn" style="text-decoration:none;">Auf GitHub ansehen</a>
+        <button id="update-install-btn" class="btn btn-primary">⬇ Jetzt automatisch updaten</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== DRAG & DROP OVERLAY ==================== -->
+<div id="drop-overlay" class="drop-overlay hidden">
+  <div class="drop-overlay-card">
+    <div style="font-size:44px;margin-bottom:10px;">📂</div>
+    <div style="font-size:19px;font-weight:700;margin-bottom:6px;">E-Book zum Importieren ablegen</div>
+    <div style="font-size:13px;color:var(--muted);">EPUB, FB2, TXT, HTML, MD, PDF (+ MOBI/AZW3)</div>
   </div>
 </div>
 
@@ -2290,12 +2373,222 @@
     } catch {}
   });
 
+  // ==================== AUTO-UPDATER (GITHUB RELEASES) ====================
+  const openUpdateBtn = document.getElementById("open-update-btn");
+  const updateModal = document.getElementById("update-modal");
+  const updateInstallBtn = document.getElementById("update-install-btn");
+  const updateProgressWrap = document.getElementById("update-progress-wrap");
+  const updateProgressBar = document.getElementById("update-progress-bar");
+  const updateProgressText = document.getElementById("update-progress-text");
+  let latestUpdateInfo = null;
+
+  async function checkForAppUpdate(showToastIfLatest = false) {
+    try {
+      const res = await fetch("/api/update/check");
+      const info = await res.json();
+      if (info.currentVersion) {
+        const vb = document.getElementById("app-version-badge");
+        if (vb) vb.textContent = "v" + info.currentVersion;
+      }
+      if (info.ok && info.updateAvailable) {
+        latestUpdateInfo = info;
+        openUpdateBtn.textContent = `✨ Update v${info.latestVersion}`;
+        openUpdateBtn.classList.remove("hidden");
+        if (showToastIfLatest) openUpdateModal();
+      } else if (showToastIfLatest) {
+        showToast(info.ok ? `InkVault v${info.currentVersion} ist bereits aktuell!` : "Update-Prüfung fehlgeschlagen (offline?).");
+      }
+    } catch {
+      if (showToastIfLatest) showToast("Update-Prüfung fehlgeschlagen (offline?).");
+    }
+  }
+
+  function openUpdateModal() {
+    if (!latestUpdateInfo) return;
+    document.getElementById("update-modal-title").textContent = `✨ Update v${latestUpdateInfo.latestVersion} verfügbar`;
+    document.getElementById("update-version-row").innerHTML =
+      `Installiert: <strong>v${escapeHtml(latestUpdateInfo.currentVersion)}</strong> → Neu: <strong style="color:var(--accent);">v${escapeHtml(latestUpdateInfo.latestVersion)}</strong>`;
+    document.getElementById("update-notes-box").textContent = latestUpdateInfo.notes || "Neue Version auf GitHub verfügbar.";
+    document.getElementById("update-github-link").href = latestUpdateInfo.releaseUrl || "https://github.com/TobiZone/InkVault/releases/latest";
+    if (latestUpdateInfo.canAutoInstall) {
+      updateInstallBtn.textContent = "⬇ Jetzt automatisch updaten";
+      updateInstallBtn.classList.remove("hidden");
+    } else if (latestUpdateInfo.assetUrl) {
+      updateInstallBtn.textContent = `⬇ ${latestUpdateInfo.assetName || "Update laden"}`;
+      updateInstallBtn.classList.remove("hidden");
+    } else {
+      updateInstallBtn.classList.add("hidden");
+    }
+    updateProgressWrap.classList.add("hidden");
+    updateModal.classList.remove("hidden");
+  }
+
+  openUpdateBtn.addEventListener("click", openUpdateModal);
+  document.getElementById("close-update-btn").addEventListener("click", () => updateModal.classList.add("hidden"));
+  document.getElementById("check-update-manual-btn").addEventListener("click", () => checkForAppUpdate(true));
+
+  updateInstallBtn.addEventListener("click", async () => {
+    if (!latestUpdateInfo) return;
+    if (!latestUpdateInfo.canAutoInstall) {
+      window.open(latestUpdateInfo.assetUrl || latestUpdateInfo.releaseUrl, "_blank");
+      return;
+    }
+    updateInstallBtn.disabled = true;
+    updateProgressWrap.classList.remove("hidden");
+    updateProgressBar.style.width = "5%";
+    updateProgressText.textContent = "Starte Download…";
+    try {
+      const res = await fetch("/api/update/install", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ assetUrl: latestUpdateInfo.assetUrl })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Update konnte nicht gestartet werden");
+      const poll = setInterval(async () => {
+        try {
+          const pr = await fetch("/api/update/progress");
+          const st = await pr.json();
+          updateProgressBar.style.width = (st.percent || 0) + "%";
+          updateProgressText.textContent = st.message || "";
+          if (st.status === "error") {
+            clearInterval(poll);
+            updateInstallBtn.disabled = false;
+            showToast("Update-Fehler: " + st.error);
+          }
+        } catch {
+          clearInterval(poll);
+          updateProgressBar.style.width = "100%";
+          updateProgressText.textContent = "Installiere Update & starte InkVault neu…";
+        }
+      }, 400);
+    } catch (e) {
+      updateInstallBtn.disabled = false;
+      showToast("Update-Fehler: " + e.message);
+    }
+  });
+
+  // ==================== DRAG & DROP E-BOOK IMPORT ====================
+  const dropOverlay = document.getElementById("drop-overlay");
+  let dragDepth = 0;
+  window.addEventListener("dragenter", (e) => {
+    if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) {
+      dragDepth++;
+      dropOverlay.classList.remove("hidden");
+    }
+  });
+  window.addEventListener("dragover", (e) => {
+    if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes("Files")) {
+      e.preventDefault();
+    }
+  });
+  window.addEventListener("dragleave", () => {
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) dropOverlay.classList.add("hidden");
+  });
+  window.addEventListener("drop", async (e) => {
+    dragDepth = 0;
+    dropOverlay.classList.add("hidden");
+    const files = Array.from(e.dataTransfer?.files || []);
+    if (!files.length) return;
+    e.preventDefault();
+    let ok = 0;
+    for (const f of files) {
+      showToast(`Importiere „${f.name}“…`);
+      try {
+        const buf = await f.arrayBuffer();
+        const r = await fetch("/api/import/upload-file", {
+          method: "POST",
+          headers: { "X-Filename": encodeURIComponent(f.name) },
+          body: buf
+        });
+        const d = await r.json();
+        if (r.ok && d.ok) ok++;
+        else showToast(`Fehler bei ${f.name}: ${d.error || "Format nicht unterstützt"}`);
+      } catch (err) {
+        showToast(`Fehler bei ${f.name}: ${err.message}`);
+      }
+    }
+    if (ok > 0) {
+      showToast(`${ok} Buch/Bücher per Drag & Drop importiert!`);
+      await loadLibrary();
+    }
+  });
+
+  // ==================== UPDATE ALL STORIES WITH SOURCE URL ====================
+  const updateAllBtn = document.getElementById("update-all-books-btn");
+  if (updateAllBtn) {
+    updateAllBtn.addEventListener("click", async () => {
+      updateAllBtn.disabled = true;
+      updateAllBtn.textContent = "↻ Prüfe alle…";
+      try {
+        const r = await fetch("/api/books/update-all", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+        const d = await r.json();
+        if (!r.ok) {
+          showToast(d.error || "Keine laufenden Storys mit Quell-URL vorhanden.");
+          updateAllBtn.disabled = false;
+          updateAllBtn.textContent = "↻ Alle Kapitel prüfen";
+          return;
+        }
+        showToast(`Prüfe ${d.count} Story(s) im Hintergrund auf neue Kapitel…`);
+        const poll = setInterval(async () => {
+          try {
+            const sr = await fetch(`/api/import/status/${d.jobId}`);
+            const job = await sr.json();
+            updateAllBtn.textContent = `↻ ${job.completed || 0}/${job.total || d.count}…`;
+            if (job.status !== "running") {
+              clearInterval(poll);
+              updateAllBtn.disabled = false;
+              updateAllBtn.textContent = "↻ Alle Kapitel prüfen";
+              const okCnt = (job.updatedBookIds || []).length;
+              const errCnt = (job.errors || []).length;
+              showToast(`Fertig: ${okCnt} Story(s) aktualisiert${errCnt ? ` (${errCnt} übersprungen/Fehler)` : ""}!`);
+              await loadLibrary();
+            }
+          } catch {
+            clearInterval(poll);
+            updateAllBtn.disabled = false;
+            updateAllBtn.textContent = "↻ Alle Kapitel prüfen";
+          }
+        }, 1200);
+      } catch (e) {
+        updateAllBtn.disabled = false;
+        updateAllBtn.textContent = "↻ Alle Kapitel prüfen";
+        showToast("Fehler: " + e.message);
+      }
+    });
+  }
+
+  // ==================== READING STATS ====================
+  function updateReadingStats() {
+    const books = state.books || [];
+    let finished = 0;
+    let totalCh = 0;
+    for (const b of books) {
+      const p = b.progress || {};
+      const chIdx = Number(p.chapterIndex || 0);
+      const tot = Number(p.totalChapters || 0);
+      if (tot > 0 && chIdx >= tot - 1) finished++;
+      if (tot > 0 && (chIdx > 0 || (p.scrollRatio || 0) > 0.05)) totalCh += chIdx + 1;
+    }
+    const estHours = Math.round((totalCh * 6) / 60); // ~6 min per webnovel chapter
+    const elB = document.getElementById("stat-books");
+    if (elB) {
+      elB.textContent = String(books.length);
+      document.getElementById("stat-finished").textContent = String(finished);
+      document.getElementById("stat-chapters").textContent = String(totalCh);
+      document.getElementById("stat-hours").textContent = estHours + " h";
+    }
+  }
+  document.getElementById("open-backup-btn").addEventListener("click", updateReadingStats);
+
   // Poll gently for Opera GX extension pushes ONLY when window is focused
   window.addEventListener("focus", checkExtensionPending);
 
   applySettings();
   loadLibrary();
   checkExtensionPending();
+  setTimeout(() => checkForAppUpdate(false), 1800);
 })();
 </script>
 </body>

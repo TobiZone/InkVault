@@ -249,6 +249,7 @@
       </div>
     </div>
     <div class="top-actions">
+      <button id="mob-update-btn" class="btn btn-sm hidden" style="background:linear-gradient(135deg,#7c6cff,#0ea5e9);border:none;color:#fff;">✨ Update</button>
       <button id="open-import-btn" class="btn btn-primary btn-sm">+ E-Book</button>
       <button id="open-sync-btn" class="btn btn-sm">⇄ WLAN-Sync</button>
     </div>
@@ -413,6 +414,19 @@
     </div>
     <div class="modal-body">
       <div class="info-box">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+          <strong>📊 Deine Mobile-Lesestatistik</strong>
+          <span style="font-size:11px;font-family:monospace;">v1.3.0</span>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">
+          <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-books" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Bücher</div></div>
+          <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-fin" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Fertig</div></div>
+          <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-ch" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Kapitel</div></div>
+          <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-hrs" style="font-weight:800;color:var(--accent);font-size:15px;">0 h</div><div style="font-size:10px;">Zeit ~</div></div>
+        </div>
+        <button id="mob-check-update-btn" class="btn btn-sm" style="width:100%;margin-top:10px;">🔄 Nach App-Update auf GitHub suchen</button>
+      </div>
+      <div class="info-box">
         <strong>1. Als echte App installieren (iPhone &amp; Android):</strong><br>
         • <strong>iPhone / iPad (Safari):</strong> Unten auf <em>Teilen</em> tippen → <em>„Zum Home-Bildschirm“</em>.<br>
         • <strong>Android (Chrome):</strong> Menü (⋮) → <em>„App installieren“</em> oder <em>„Zum Startbildschirm hinzufügen“</em>.<br>
@@ -431,6 +445,24 @@
       <div class="info-box">
         <strong>4. Gesten im Reader:</strong><br>
         Tippe mitten in den Text, um die obere und untere Leiste aus- oder einzublenden.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== MOBILE UPDATE MODAL ==================== -->
+<div id="mob-update-modal" class="modal-backdrop hidden">
+  <div class="modal-card">
+    <div class="modal-header">
+      <span id="mob-upd-title">✨ Neues InkVault-Update</span>
+      <button class="btn btn-sm" data-close="mob-update-modal">✕</button>
+    </div>
+    <div class="modal-body">
+      <div id="mob-upd-ver" style="font-size:13.5px;"></div>
+      <div id="mob-upd-notes" class="info-box" style="white-space:pre-wrap;max-height:220px;overflow-y:auto;font-family:monospace;font-size:12px;"></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <a id="mob-upd-apk-link" href="#" target="_blank" class="btn btn-primary" style="flex:1;text-decoration:none;">⬇ Neue Android-APK laden</a>
+        <button id="mob-upd-reload-btn" class="btn" style="flex:1;">↻ Web-App neu laden</button>
       </div>
     </div>
   </div>
@@ -1505,7 +1537,78 @@
     document.getElementById("sync-modal").classList.remove("hidden");
     if (syncHostInput.value && syncPinInput.value && location.protocol === "http:") connectToPc();
   };
-  const openInfo = () => document.getElementById("info-modal").classList.remove("hidden");
+  // ==================== MOBILE AUTO-UPDATE CHECK & STATS ====================
+  const MOBILE_VERSION = "1.3.0";
+  let mobLatestRel = null;
+  function parseVer(v) {
+    return (String(v || "").match(/\d+/g) || ["0"]).slice(0, 4).map(Number);
+  }
+  function isNewerVer(a, b) {
+    const va = parseVer(a), vb = parseVer(b);
+    for (let i = 0; i < Math.max(va.length, vb.length); i++) {
+      const diff = (va[i] || 0) - (vb[i] || 0);
+      if (diff !== 0) return diff > 0;
+    }
+    return false;
+  }
+  async function checkMobUpdate(manual = false) {
+    try {
+      const r = await fetch("https://api.github.com/repos/TobiZone/InkVault/releases/latest", { headers: { Accept: "application/vnd.github+json" } });
+      if (!r.ok) throw new Error("offline");
+      const rel = await r.json();
+      const latest = String(rel.tag_name || "").replace(/^v/i, "").trim();
+      if (latest && isNewerVer(latest, MOBILE_VERSION)) {
+        mobLatestRel = rel;
+        const btn = document.getElementById("mob-update-btn");
+        btn.textContent = `✨ v${latest}`;
+        btn.classList.remove("hidden");
+        if (manual) openMobUpdateModal();
+      } else if (manual) {
+        showToast(`InkVault Mobile v${MOBILE_VERSION} ist bereits aktuell!`);
+      }
+    } catch {
+      if (manual) showToast("Update-Check fehlgeschlagen (offline?).");
+    }
+  }
+  function openMobUpdateModal() {
+    if (!mobLatestRel) return;
+    const latest = String(mobLatestRel.tag_name || "").replace(/^v/i, "").trim();
+    document.getElementById("mob-upd-title").textContent = `✨ Update v${latest} verfügbar`;
+    document.getElementById("mob-upd-ver").innerHTML = `Installiert: <strong>v${MOBILE_VERSION}</strong> → Neu: <strong style="color:var(--accent);">v${escapeHtml(latest)}</strong>`;
+    document.getElementById("mob-upd-notes").textContent = mobLatestRel.body || "Neue Version auf GitHub verfügbar.";
+    const apk = (mobLatestRel.assets || []).find(a => /inkvault-android\.apk/i.test(a.name || ""));
+    document.getElementById("mob-upd-apk-link").href = (apk && apk.browser_download_url) || mobLatestRel.html_url || "https://github.com/TobiZone/InkVault/releases/latest";
+    document.getElementById("mob-update-modal").classList.remove("hidden");
+  }
+  document.getElementById("mob-update-btn").addEventListener("click", openMobUpdateModal);
+  document.getElementById("mob-check-update-btn").addEventListener("click", () => checkMobUpdate(true));
+  document.getElementById("mob-upd-reload-btn").addEventListener("click", async () => {
+    try {
+      if ("caches" in window) {
+        const ks = await caches.keys();
+        await Promise.all(ks.map(k => caches.delete(k)));
+      }
+    } catch {}
+    location.reload();
+  });
+
+  function updateMobStats() {
+    let fin = 0, ch = 0;
+    allBooks.forEach(b => {
+      const p = APP_STATE.progress[b.id];
+      const tot = (b.chapters || []).length;
+      if (p && tot > 0) {
+        if ((p.chapterIndex || 0) >= tot - 1) fin++;
+        if ((p.chapterIndex || 0) > 0 || (p.scrollRatio || 0) > 0.05) ch += (p.chapterIndex || 0) + 1;
+      }
+    });
+    document.getElementById("mob-stat-books").textContent = String(allBooks.length);
+    document.getElementById("mob-stat-fin").textContent = String(fin);
+    document.getElementById("mob-stat-ch").textContent = String(ch);
+    document.getElementById("mob-stat-hrs").textContent = Math.round((ch * 6) / 60) + " h";
+  }
+
+  const openInfo = () => { updateMobStats(); document.getElementById("info-modal").classList.remove("hidden"); };
 
   document.getElementById("open-import-btn").addEventListener("click", openImport);
   document.getElementById("nav-import-btn").addEventListener("click", openImport);
@@ -1527,6 +1630,7 @@
   applySettings();
   initSyncParams();
   loadLibrary();
+  setTimeout(() => checkMobUpdate(false), 2000);
   // Auto-open sync modal if launched straight from PC QR code (?pin=XXXX)
   if (new URLSearchParams(location.search).get("pin")) {
     setTimeout(openSync, 350);
