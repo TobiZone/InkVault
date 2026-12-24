@@ -68,6 +68,15 @@ class DesktopBridge:
 
 
 def main():
+    # In PyInstaller --noconsole builds, sys.stdout/stderr/stdin are None,
+    # which can break libraries calling .isatty() or .write() (e.g. FanFicFare).
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+    if sys.stdin is None:
+        sys.stdin = open(os.devnull, "r", encoding="utf-8")
+
     set_windows_app_id()
     port = reader.DEFAULT_PORT
     for arg in sys.argv[1:]:

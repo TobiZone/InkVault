@@ -679,17 +679,27 @@ def download_reddit_series_to_epub(
 def _run_fanficfare_inprocess(args: list[str], cwd: Path) -> None:
     """Run FanFicFare CLI cleanly without spawning a visible terminal (works both frozen & unfrozen)."""
     if getattr(sys, "frozen", False):
-        # Running inside PyInstaller EXE: invoke fanficfare.cli.main directly in-process
+        # Running inside PyInstaller --noconsole EXE: sys.stdout/stderr/stdin are None,
+        # which causes FanFicFare to crash with "'NoneType' object has no attribute 'isatty'".
+        import io
         from fanficfare import cli as fff_cli
 
         old_cwd = os.getcwd()
+        old_out, old_err, old_in = sys.stdout, sys.stderr, sys.stdin
+        buf_out, buf_err, buf_in = io.StringIO(), io.StringIO(), io.StringIO("")
         try:
             os.chdir(str(cwd))
+            sys.stdout = buf_out
+            sys.stderr = buf_err
+            sys.stdin = buf_in
             fff_cli.main(args)
         except SystemExit as se:
             if se.code not in (0, None):
-                raise RuntimeError(f"FanFicFare beendet mit Code {se.code}")
+                out_txt = (buf_err.getvalue() + "\n" + buf_out.getvalue()).strip()
+                detail = f": {out_txt[-350:]}" if out_txt else ""
+                raise RuntimeError(f"FanFicFare beendet mit Code {se.code}{detail}")
         finally:
+            sys.stdout, sys.stderr, sys.stdin = old_out, old_err, old_in
             os.chdir(old_cwd)
     else:
         cmd = [sys.executable, "-m", "fanficfare.cli", *args]

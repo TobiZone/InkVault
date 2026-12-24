@@ -317,6 +317,87 @@ existingUpdateBtn.addEventListener("click", async () => {
   }
 });
 
+const XENFORO_HOSTS = new Set([
+  "forums.spacebattles.com",
+  "forums.sufficientvelocity.com",
+  "forum.questionablequesting.com"
+]);
+
+function normalizeXenforoUrl(u) {
+  try {
+    const p = new URL(u);
+    if (!XENFORO_HOSTS.has(p.hostname.toLowerCase())) return null;
+    const m = p.pathname.match(/\/threads\/([^/]+\.\d+)/i);
+    if (!m) return null;
+    return `${p.protocol}//${p.hostname}/threads/${m[1]}/`;
+  } catch {
+    return null;
+  }
+}
+
+function extractXenforoTid(u) {
+  const m = String(u || "").match(/\/threads\/[^/]+\.(\d+)/i);
+  return m ? m[1] : null;
+}
+
+function extractXenforoSequelLinks(baseUrl, htmlStr) {
+  const links = [];
+  try {
+    const doc = new DOMParser().parseFromString(htmlStr, "text/html");
+    const firstBody = doc.querySelector("article.message .message-body .bbWrapper");
+    if (!firstBody) return links;
+    const baseHost = new URL(baseUrl).hostname.toLowerCase();
+    const baseTid = extractXenforoTid(baseUrl);
+    const seen = new Set(baseTid ? [baseTid] : []);
+    firstBody.querySelectorAll("a[href]").forEach(a => {
+      try {
+        const abs = new URL(a.getAttribute("href"), baseUrl).href;
+        const norm = normalizeXenforoUrl(abs);
+        if (!norm || new URL(norm).hostname.toLowerCase() !== baseHost) return;
+        const tid = extractXenforoTid(norm);
+        if (tid && !seen.has(tid)) {
+          seen.add(tid);
+          links.push(norm);
+        }
+      } catch {}
+    });
+  } catch {}
+  return links;
+}
+
+async function captureUrlInBackgroundTab(url) {
+  let tmpTab = null;
+  try {
+    tmpTab = await chrome.tabs.create({ url, active: false });
+    await new Promise(resolve => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        chrome.tabs.onUpdated.removeListener(onUpd);
+        clearTimeout(timer);
+        resolve();
+      };
+      const onUpd = (tabId, info) => {
+        if (tabId === tmpTab.id && info.status === "complete") finish();
+      };
+      const timer = setTimeout(finish, 9500);
+      chrome.tabs.onUpdated.addListener(onUpd);
+    });
+    const res = await chrome.scripting.executeScript({
+      target: { tabId: tmpTab.id },
+      func: () => document.documentElement.outerHTML
+    });
+    return res?.[0]?.result || "";
+  } catch {
+    return "";
+  } finally {
+    if (tmpTab && tmpTab.id) {
+      try { await chrome.tabs.remove(tmpTab.id); } catch {}
+    }
+  }
+}
+
 sendUrlsBtn.addEventListener("click", async () => {
   const selected = getSelectedTabs();
   if (!selected.length) return setStatus("Bitte mindestens einen Tab auswählen.", "err");
@@ -334,6 +415,50 @@ sendUrlsBtn.addEventListener("click", async () => {
         if (res?.[0]?.result) tabHtmlByUrl[tab.url] = res[0].result;
       } catch {}
     }
+
+    // For XenForo (SpaceBattles / SV / QQ) with sequel discovery enabled:
+    // Load linked sequel threads cleanly via brief background tabs in the user's own browser
+    if (optDiscover.checked) {
+      const seenTids = new Set();
+      const queue = [];
+      for (const tab of selected) {
+        const norm = normalizeXenforoUrl(tab.url);
+        const tid = extractXenforoTid(norm);
+        if (norm && tid && tabHtmlByUrl[tab.url]) {
+          seenTids.add(tid);
+          for (const link of extractXenforoSequelLinks(norm, tabHtmlByUrl[tab.url])) {
+            const ltid = extractXenforoTid(link);
+            if (ltid && !seenTids.has(ltid)) {
+              seenTids.add(ltid);
+              queue.push({ url: link, depth: 1 });
+            }
+          }
+        }
+      }
+      const MAX_BG_SEQUELS = 6;
+      let scannedBg = 0;
+      while (queue.length && scannedBg < MAX_BG_SEQUELS) {
+        const { url, depth } = queue.shift();
+        scannedBg++;
+        setStatus(`🔍 Lese Sequel ${scannedBg} im Hintergrund-Tab…`);
+        setProgress(Math.round((scannedBg / Math.min(MAX_BG_SEQUELS, scannedBg + queue.length)) * 85));
+        const seqHtml = await captureUrlInBackgroundTab(url);
+        if (seqHtml) {
+          tabHtmlByUrl[url] = seqHtml;
+          if (depth < 2) {
+            for (const nextLink of extractXenforoSequelLinks(url, seqHtml)) {
+              const ntid = extractXenforoTid(nextLink);
+              if (ntid && !seenTids.has(ntid)) {
+                seenTids.add(ntid);
+                queue.push({ url: nextLink, depth: depth + 1 });
+              }
+            }
+          }
+        }
+      }
+      setProgress(null);
+    }
+
     const data = await postToInkVault("/api/import/queue-from-extension", {
       urls: selected.map(t => t.url),
       cookiesByDomain,

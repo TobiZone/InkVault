@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.4.2)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.4.3)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -104,7 +104,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine passive Manifest-V3-Extension (*InkVault — Send Tabs*, v1.4.2). Sie läuft nur, wenn man tatsächlich aufs Icon klickt (kein Background-Worker).
+Im Installationsordner liegt unter `extension/` eine passive Manifest-V3-Extension (*InkVault — Send Tabs*, v1.4.3). Sie läuft nur, wenn man tatsächlich aufs Icon klickt (kein Background-Worker).
 
 Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – mit Live-Verbindungsstatus, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `QQ`, `RR`, `FFN`, `Reddit` u. a.), Quick-Select (*„Nur Story-Tabs“*), Duplikat-Erkennung inkl. 1-Klick-*„↻ Neue Kapitel“*-Button, Live-Fortschritt beim Sofort-Import oder direktem HTML-Capture.
 
@@ -166,6 +166,10 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v1.4.3** (2026-12-24)
+- **FanFicFare Windows-`--noconsole`-Fix (`isatty`-Crash behoben):** Behebt den `'NoneType' object has no attribute 'isatty'`-Fehler beim Story-Download über FanFicFare in der installierten Windows-App und zeigt echte FanFicFare-Meldungen sauber im Import-Log an
+- **Extension Hintergrund-Tab-Sequel-Scanner:** Beim Senden von SpaceBattles-, SV- oder QQ-Tabs mit aktivierter Sequel-Suche lädt die Extension verlinkte Sequels (Band #2, #3 …) kurz im Hintergrund-Tab deines eigenen Browsers, liest Titel & weitere Sequels ohne `403` aus und schließt den Tab danach automatisch
 
 **v1.4.2** (2026-12-24)
 - **Eigenes Rechtsklick-Kontextmenü auf Buchkarten (Desktop & Mobile/Web):** Öffnen, Favorit, Bearbeiten & Sammlungen, Kapitel-Update (`↻`), Quell-URL kopieren und Löschen direkt per Rechtsklick im AMOLED-Dropdown
