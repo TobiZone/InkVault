@@ -5,10 +5,10 @@
 <h1 align="center">InkVault</h1>
 
 <p align="center">
-  Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, iOS und Android.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows &amp; macOS (v1.1.0)</strong></a>
+  Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.2.0)</strong></a>
   &nbsp;·&nbsp;
-  <a href="https://tobizone.github.io/InkVault/"><strong>InkVault Mobile (iOS / Android Web-App)</strong></a>
+  <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
 
 ---
@@ -62,16 +62,20 @@ Die App registriert sich ganz normal unter *Windows → Apps & Features* und lä
 2. **Wichtiger Hinweis beim ersten Start (Gatekeeper):** Da die App nicht über einen kostenpflichtigen Apple-Developer-Account notarisiert ist, zeigt macOS beim allerersten Öffnen die Meldung *„InkVault kann nicht geöffnet werden, da der Entwickler nicht verifiziert werden kann“*.  
    → Einfach **Rechtsklick auf `InkVault.app` → Öffnen** wählen und einmal bestätigen (oder unter *Systemeinstellungen → Datenschutz & Sicherheit → Dennoch öffnen*). Danach startet sie immer normal per Doppelklick.
 
-### iOS (iPhone / iPad) & Android – InkVault Mobile
-InkVault Mobile läuft als eigenständige Offline-Web-App (PWA) direkt im Browser und speichert alle Bücher, Cover und Lesestände lokal auf dem Gerät (`IndexedDB`).
+### Android (eigene App als `.apk`)
+1. `InkVault-Android.apk` aus den [Releases](https://github.com/TobiZone/InkVault/releases/latest) direkt am Handy herunterladen und antippen.
+2. Falls Android beim ersten Mal fragt, **„Installation aus dieser Quelle zulassen“** (für deinen Browser bzw. Dateimanager) aktivieren und auf **Installieren** tippen.
+3. Fertig – InkVault landet als normale App auf deinem Startbildschirm, speichert alle Bücher offline auf dem Gerät und kann direkt per **2-Wege-WLAN-Sync** mit deinem PC/Mac synchronisieren.
 
-1. Entweder eigenständig öffnen unter **[tobizone.github.io/InkVault](https://tobizone.github.io/InkVault/)** – oder für den direkten WLAN-Sync einfach den QR-Code aus InkVault Desktop scannen.
-2. Als richtige Vollbild-App speichern:
-   - **iPhone / iPad (Safari):** Unten auf *Teilen* → **„Zum Home-Bildschirm“**.
-   - **Android (Chrome):** Menü (`⋮`) → **„App installieren“** / **„Zum Startbildschirm hinzufügen“**.
-3. Über **„+ E-Book“** eigene Dateien (`EPUB`, `FB2`, `TXT`, `HTML`, `MD`, `PDF`) direkt vom Gerät laden und komplett offline lesen.
+> **Hinweis zum Web-Scrubbing auf Mobile:** Direktes Auslesen von Webnovel-Seiten (SpaceBattles, AO3, FF.net usw.) ist in der Mobile-Version aktuell noch nicht eingebaut – lade dir dafür entweder fertige EPUB/FB2/TXT/HTML/MD/PDF-Dateien direkt aufs Handy oder scrubbe sie am PC/Mac und hol sie per **2-Wege-WLAN-Sync** rüber.
 
-> **Hinweis zum Web-Scrubbing auf Handy & Tablet:** Direktes Auslesen fremder Webseiten (SpaceBattles, AO3, FF.net usw.) wird von iOS- und Android-Browsern aus Sicherheitsgründen (CORS) blockiert. Lade dir dafür entweder das fertige EPUB direkt herunter (z. B. über den Download-Button auf AO3) oder scrubbe die Story am PC/Mac und hol sie dir per **2-Wege-WLAN-Sync** aufs Handy.
+### iOS (iPhone / iPad) – Offline-Web-App
+1. **[tobizone.github.io/InkVault](https://tobizone.github.io/InkVault/)** in **Safari** öffnen (oder für direkten WLAN-Sync einfach den QR-Code in InkVault Desktop scannen).
+2. Unten auf *Teilen* → **„Zum Home-Bildschirm“** tippen.
+3. Danach startet InkVault im Vollbild mit eigenem Icon und funktioniert komplett offline (`IndexedDB`).
+
+> **Warum gibt es keine eigene iOS-App im App Store?**  
+> InkVault ist ein kostenloses Hobby-Projekt für alle – und ich möchte dafür möglichst keine laufenden Kosten haben. Apple verlangt für den App Store **\$99 pro Jahr** (Developer Program) und erlaubt auf iPhones keine freie App-Installation von GitHub (ohne nerviges 7-Tage-Sideloading). Über *Safari → Zum Home-Bildschirm* bekommst du auf iPhone und iPad trotzdem das komplette AMOLED-Reader-Feeling – kostenlos und ohne Ablaufdatum.
 
 ---
 
@@ -124,7 +128,8 @@ Voraussetzungen: Windows 10/11 oder macOS, Python 3.13+, `pip install pywebview 
 - `mobile/` & `docs/` – Eigenständige InkVault Mobile PWA (identischer Stand; `docs/` wird über GitHub Pages ausgeliefert).
 - `extension/` – Manifest-V3-Browser-Extension.
 - `installer/` – Windows-Setup (`setup_app.py`, `setup_ui.html`).
-- `.github/workflows/build-macos.yml` – Automatischer macOS-App-Build bei neuen Release-Tags.
+- `.github/workflows/build-macos.yml` – Automatischer macOS-App-Build (`InkVault-macOS.zip`) bei neuen Release-Tags.
+- `.github/workflows/build-android.yml` & `android-app/` – Automatischer Android-APK-Build (`InkVault-Android.apk` via Capacitor) bei neuen Release-Tags.
 
 ### Lokale Daten
 Einstellungen, Lesestände, Favoriten und Lesezeichen liegen unter Windows in `%APPDATA%\InkVault\state.json` (macOS: `~/Library/Application Support/InkVault/state.json`), damit sie bei Updates erhalten bleiben.
@@ -151,6 +156,10 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v1.2.0** (2026-12-24)
+- **Echte Android-App (`InkVault-Android.apk`):** Installierbare Android-App direkt in den Releases (automatisch gebaut über GitHub Actions + Capacitor), inkl. direktem 2-Wege-WLAN-Sync ohne Browser-Umweg
+- **Doku & Hinweise:** Schritt-für-Schritt-Installationsanleitung für Android-`.apk` und transparente Erklärung zur kostenlosen iOS-Web-App
 
 **v1.1.0** (2026-12-24)
 - **Multi-Format-Support:** Neben EPUB jetzt auch FB2, TXT, HTML, Markdown (`.md`) und PDF (+ automatische MOBI/AZW3-Konvertierung auf Desktop mit Calibre) sowie lokaler Datei-Import

@@ -1,0 +1,13 @@
+{
+  "name": "inkvault-android",
+  "version": "1.2.0",
+  "private": true,
+  "description": "InkVault Android App wrapper (Capacitor)",
+  "dependencies": {
+    "@capacitor/core": "^6.2.0",
+    "@capacitor/android": "^6.2.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.2.0"
+  }
+}
