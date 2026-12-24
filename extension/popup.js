@@ -14,7 +14,6 @@ const optDiscover = document.getElementById("opt-discover");
 const optInstant = document.getElementById("opt-instant");
 const optCombine = document.getElementById("opt-combine");
 const sendUrlsBtn = document.getElementById("send-urls-btn");
-const sendHtmlBtn = document.getElementById("send-html-btn");
 
 let loadedTabs = [];
 let selectedTabIds = new Set();
@@ -364,11 +363,10 @@ sendUrlsBtn.addEventListener("click", async () => {
   const selected = getSelectedTabs();
   if (!selected.length) return setStatus("Bitte mindestens einen Tab auswählen.", "err");
   sendUrlsBtn.disabled = true;
-  setStatus("Sammle Session & Tab-Infos für InkVault…");
+  setStatus("Analysiere ausgewählte Tabs & Browser-Session…");
+  setProgress(8);
   try {
-    let cookiesByDomain = await collectCookiesForTabs(selected);
     const initialCaptures = {};
-    const tabHtmlByUrl = {};
     for (const tab of selected) {
       try {
         const res = await chrome.scripting.executeScript({
@@ -377,40 +375,38 @@ sendUrlsBtn.addEventListener("click", async () => {
         });
         if (res?.[0]?.result?.html) {
           initialCaptures[tab.url] = res[0].result;
-          tabHtmlByUrl[tab.url] = res[0].result.html;
         }
       } catch {}
     }
 
-    // Use the exact same shared background-tab sequel scanner in background.js
-    if (optDiscover.checked) {
-      const scanRes = await chrome.runtime.sendMessage({
-        type: "SCAN_XENFORO_POPUP",
-        seedUrls: selected.map(t => t.url),
-        initialCaptures
-      });
-      if (scanRes && scanRes.ok) {
-        Object.assign(tabHtmlByUrl, scanRes.tabHtmlByUrl || {});
-        cookiesByDomain = { ...cookiesByDomain, ...(scanRes.cookiesByDomain || {}) };
-      }
-      setProgress(null);
-    }
-
-    const data = await postToInkVault("/api/import/queue-from-extension", {
-      urls: selected.map(t => t.url),
-      cookiesByDomain,
-      tabHtmlByUrl,
+    const smartRes = await chrome.runtime.sendMessage({
+      type: "SMART_SEND_TABS",
+      tabs: selected.map(t => ({ id: t.id, url: t.url, title: t.title })),
+      initialCaptures,
       discoverRelated: optDiscover.checked,
       instantImport: optInstant.checked,
       combineAsSingleBook: optCombine.checked
     });
+
+    if (!smartRes || !smartRes.ok) {
+      throw new Error(smartRes?.error || "Konnte Tabs nicht verarbeiten.");
+    }
+
+    setProgress(95);
+    const data = await postToInkVault("/api/import/queue-from-extension", smartRes.payload);
+    setProgress(null);
+
     if (data.instant && data.jobId) {
       setStatus("⚡ Sofort-Import läuft in InkVault…");
       pollJobLive(data.jobId, "Fertig in InkVault importiert!");
+    } else if (smartRes.mode === "browser_fallback") {
+      const chCnt = (smartRes.payload?.browserBooks || []).reduce((s, b) => s + (b.chapters?.length || 0), 0);
+      setStatus(`✅ ${chCnt} Kapitel per Browser-Fallback an InkVault gesendet!${smartRes.note ? " " + smartRes.note : ""}`, "ok");
     } else {
       setStatus("✅ An InkVault gesendet! Wechsel kurz ins InkVault-Fenster.", "ok");
     }
   } catch (e) {
+    setProgress(null);
     const msg = String(e?.message || e);
     if (msg.includes("Receiving end does not exist") || msg.includes("Could not establish connection")) {
       setStatus("Bitte die InkVault-Extension einmal unter opera://extensions oder chrome://extensions neu laden (↻).", "err");
@@ -419,50 +415,6 @@ sendUrlsBtn.addEventListener("click", async () => {
     }
   } finally {
     sendUrlsBtn.disabled = false;
-  }
-});
-
-sendHtmlBtn.addEventListener("click", async () => {
-  const selected = getSelectedTabs();
-  if (!selected.length) return setStatus("Bitte mindestens einen Tab auswählen.", "err");
-  sendHtmlBtn.disabled = true;
-  setStatus("Lese geladenes HTML aus den Tabs…");
-  try {
-    const capturedItems = [];
-    for (const tab of selected) {
-      const results = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: () => ({ title: document.title, html: document.documentElement.outerHTML })
-      });
-      if (results?.[0]?.result) {
-        capturedItems.push({
-          url: tab.url,
-          title: results[0].result.title || tab.title,
-          html: results[0].result.html
-        });
-      }
-    }
-    const data = await postToInkVault("/api/import/queue-from-extension", {
-      capturedItems,
-      discoverRelated: false,
-      instantImport: optInstant.checked,
-      combineAsSingleBook: optCombine.checked || capturedItems.length > 1
-    });
-    if (data.instant && data.jobId) {
-      setStatus("⚡ HTML-Sofort-Import läuft…");
-      pollJobLive(data.jobId, "HTML-Buch erfolgreich importiert!");
-    } else {
-      setStatus("✅ HTML an InkVault übertragen! Wechsel ins InkVault-Fenster.", "ok");
-    }
-  } catch (e) {
-    const msg = String(e?.message || e);
-    if (msg.includes("Receiving end does not exist") || msg.includes("Could not establish connection")) {
-      setStatus("Bitte die InkVault-Extension einmal unter opera://extensions oder chrome://extensions neu laden (↻).", "err");
-    } else {
-      setStatus(msg, "err");
-    }
-  } finally {
-    sendHtmlBtn.disabled = false;
   }
 });
 

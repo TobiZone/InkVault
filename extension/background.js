@@ -6,6 +6,19 @@ const XENFORO_HOSTS = new Set([
   "forum.questionablequesting.com"
 ]);
 
+const NATIVE_INKVAULT_HOSTS = new Set([
+  "forums.spacebattles.com",
+  "forums.sufficientvelocity.com",
+  "forum.questionablequesting.com",
+  "archiveofourown.org",
+  "www.royalroad.com",
+  "royalroad.com",
+  "www.scribblehub.com",
+  "scribblehub.com",
+  "www.fimfiction.net",
+  "www.alternatehistory.com"
+]);
+
 function normalizeXenforoUrl(u) {
   try {
     const p = new URL(u);
@@ -40,7 +53,7 @@ async function collectCookiesForUrls(urls) {
   return cookiesByDomain;
 }
 
-// Executed inside a live browser tab — extracts HTML, linked thread URLs & last-page URL without DOMParser
+// Executed inside a live XenForo tab — extracts HTML, linked thread URLs & last-page URL
 function inspectXenforoTabInPage() {
   const html = document.documentElement.outerHTML;
   const links = [];
@@ -142,26 +155,16 @@ function filterSameHostXenforoLinks(baseUrl, rawLinks, seenTids, onlyNewerTid = 
   return out;
 }
 
-/**
- * Shared XenForo Sequel Scanner used by BOTH:
- * 1) Extension Popup ("Links an InkVault senden")
- * 2) InkVault Desktop App ("Nach neuen Sequels suchen" via /ext-bridge)
- */
 async function scanXenforoSequels(seedUrls, initialCaptures = {}, onProgress = null) {
   const tabHtmlByUrl = {};
   const seenTids = new Set();
   const queue = [];
 
-  // Copy any already-captured HTML from open tabs
   for (const [u, cap] of Object.entries(initialCaptures || {})) {
-    if (typeof cap === "string") {
-      tabHtmlByUrl[u] = cap;
-    } else if (cap && cap.html) {
-      tabHtmlByUrl[u] = cap.html;
-    }
+    if (typeof cap === "string") tabHtmlByUrl[u] = cap;
+    else if (cap && cap.html) tabHtmlByUrl[u] = cap.html;
   }
 
-  // Enqueue seed URLs (either already captured from open tab or needing capture)
   for (const rawUrl of seedUrls || []) {
     const norm = normalizeXenforoUrl(rawUrl);
     const tid = extractXenforoTid(norm);
@@ -178,7 +181,6 @@ async function scanXenforoSequels(seedUrls, initialCaptures = {}, onProgress = n
             queue.push({ url: l, depth: 1 });
           }
         }
-        // If no sequel link in first post of seed tab, also check its last page!
         if (!nextLinks.length && cap.lastPageUrl) {
           queue.push({ url: norm, depth: 1, checkLastPageOnly: cap.lastPageUrl });
         }
@@ -186,7 +188,6 @@ async function scanXenforoSequels(seedUrls, initialCaptures = {}, onProgress = n
         queue.push({ url: norm, depth: 0 });
       }
     } else if (rawUrl && !tabHtmlByUrl[rawUrl]) {
-      // Non-XenForo URL: still capture HTML in background tab
       queue.push({ url: rawUrl, depth: 0, nonXenforo: true });
     }
   }
@@ -247,26 +248,343 @@ async function scanXenforoSequels(seedUrls, initialCaptures = {}, onProgress = n
   return { tabHtmlByUrl, cookiesByDomain };
 }
 
-// ==================== PATH 1: MESSAGE FROM EXTENSION POPUP ====================
+// ==================== WEBTOEPUB-STYLE BROWSER CHAPTER FETCHER (FALLBACK) ====================
+// Executed inside the user's open tab: extracts metadata + full chapter URL plan from live DOM
+function extractBrowserBookPlanInPage() {
+  const host = location.hostname.toLowerCase();
+  const href = location.href;
+
+  // 1. FanFiction.net
+  if (host.includes("fanfiction.net")) {
+    const titleEl = document.querySelector("#profile_top b.xcontrast_txt, #content b");
+    const authorEl = document.querySelector("#profile_top a.xcontrast_txt[href*='/u/']");
+    const title = (titleEl?.textContent || document.title || "").replace(/\s*\|.*$/, "").trim();
+    const author = (authorEl?.textContent || "FanFiction.net").trim();
+    const m = location.pathname.match(/\/s\/(\d+)/);
+    const storyId = m ? m[1] : "";
+    const curChMatch = location.pathname.match(/\/s\/\d+\/(\d+)/);
+    const curChNum = curChMatch ? Number(curChMatch[1]) : 1;
+    const storyEl = document.querySelector("#storytext, .storytext");
+    const curHtml = storyEl ? storyEl.innerHTML : "";
+    const sel = document.querySelector("#chap_select");
+    const chapters = [];
+    if (sel && storyId) {
+      Array.from(sel.options).forEach(opt => {
+        const num = Number(opt.value);
+        if (!num) return;
+        const chUrl = `${location.origin}/s/${storyId}/${num}/`;
+        chapters.push({
+          num,
+          title: (opt.textContent || `Kapitel ${num}`).trim(),
+          url: chUrl,
+          html: num === curChNum ? curHtml : ""
+        });
+      });
+    } else if (curHtml) {
+      chapters.push({ num: 1, title: title || "Kapitel 1", url: href, html: curHtml });
+    }
+    return { site: "ffn", url: href, title, author, chapters };
+  }
+
+  // 2. Reddit (Wiki index or single post)
+  if (host.includes("reddit.com")) {
+    const isWiki = location.pathname.includes("/wiki/");
+    const chapters = [];
+    if (isWiki) {
+      const seen = new Set();
+      const root = document.querySelector(".wiki-page-content, main, #siteTable") || document.body;
+      root.querySelectorAll("a[href*='/comments/']").forEach(a => {
+        try {
+          const abs = new URL(a.getAttribute("href"), location.origin).href.split("?")[0].replace(/\/+$/, "");
+          if (!abs.includes("reddit.com/r/")) return;
+          if (seen.has(abs)) return;
+          seen.add(abs);
+          chapters.push({
+            num: chapters.length + 1,
+            title: (a.textContent || `Kapitel ${chapters.length + 1}`).trim(),
+            url: abs,
+            html: ""
+          });
+        } catch {}
+      });
+    }
+    if (!chapters.length) {
+      const postTitle = (document.querySelector("h1[slot='title'], h1, a.title")?.textContent || document.title || "").trim();
+      const postAuthor = (document.querySelector("a[href*='/user/'], .author")?.textContent || "Reddit").replace(/^u\//, "").trim();
+      const bodyEl = document.querySelector("shreddit-post [slot='text-body'], [data-click-id='text'], .usertext-body .md, .expando .md");
+      if (bodyEl) {
+        chapters.push({ num: 1, title: postTitle || "Post", url: href, html: bodyEl.innerHTML });
+      }
+      return { site: "reddit", url: href, title: postTitle, author: postAuthor, chapters };
+    }
+    const wikiTitle = (document.querySelector("h1")?.textContent || document.title || "Reddit Serie").replace(/\s*:\s*\w+$/, "").trim();
+    return { site: "reddit", url: href, title: wikiTitle, author: "Reddit", chapters };
+  }
+
+  // 3. Webnovel.com (TOC / catalog page or open chapter)
+  if (host.includes("webnovel.com")) {
+    const title = (document.querySelector("h1, .g_h1, .book-name, .cha-tit h1")?.textContent || document.title || "").replace(/\s*-\s*WebNovel.*$/i, "").trim();
+    const author = (document.querySelector("a[href*='/profile/'], .c_s a")?.textContent || "Webnovel").trim();
+    const chapters = [];
+    const seen = new Set();
+    document.querySelectorAll(".volume-item a[href*='/book/'], .j_catalog_list a[href*='/book/'], .chapter-list a[href*='/book/']").forEach(a => {
+      // Skip locked / paid VIP chapters cleanly
+      if (a.querySelector(".icon-lock, ._lock, .lock, svg[class*='lock']") || a.classList.contains("_lock")) return;
+      try {
+        const abs = new URL(a.getAttribute("href"), location.origin).href.split("?")[0];
+        if (seen.has(abs)) return;
+        seen.add(abs);
+        chapters.push({
+          num: chapters.length + 1,
+          title: (a.textContent || `Kapitel ${chapters.length + 1}`).replace(/\s+/g, " ").trim(),
+          url: abs,
+          html: ""
+        });
+      } catch {}
+    });
+    if (!chapters.length) {
+      const chBody = document.querySelector(".cha-words, .chapter_content, .cha-content");
+      if (chBody) {
+        chapters.push({ num: 1, title: title || "Kapitel 1", url: href, html: chBody.innerHTML });
+      }
+    }
+    return { site: "webnovel", url: href, title, author, chapters };
+  }
+
+  // 4. Universal fallback for any other website
+  const title = (document.querySelector("h1")?.textContent || document.title || href).trim();
+  const cands = Array.from(document.querySelectorAll("article, main, .chapter-content, .entry-content, .post-content, #chapter-content, .storytext"));
+  const best = cands.length
+    ? cands.reduce((a, b) => ((b.innerText || "").length > (a.innerText || "").length ? b : a))
+    : document.body;
+  return {
+    site: "generic",
+    url: href,
+    title,
+    author: host.replace(/^www\./, ""),
+    chapters: [{ num: 1, title, url: href, html: best ? best.innerHTML : "" }]
+  };
+}
+
+// Executed inside the user's open tab: fetches ONE chapter same-origin using the user's own browser session
+async function fetchSingleChapterInPage(chapterUrl, site) {
+  try {
+    if (site === "reddit") {
+      const jsonUrl = chapterUrl.replace(/\/+$/, "") + ".json";
+      const r = await fetch(jsonUrl, { credentials: "include" });
+      if (!r.ok) return { ok: false, status: r.status };
+      const data = await r.json();
+      const post = data?.[0]?.data?.children?.[0]?.data;
+      if (!post) return { ok: false, status: 404 };
+      const tmp = document.createElement("textarea");
+      tmp.innerHTML = post.selftext_html || "";
+      const decoded = tmp.value || (post.selftext ? `<p>${post.selftext.replace(/\n\n+/g, "</p><p>")}</p>` : "");
+      return { ok: !!decoded, html: decoded, title: post.title || "", author: post.author || "" };
+    }
+
+    const r = await fetch(chapterUrl, { credentials: "include" });
+    if (!r.ok) return { ok: false, status: r.status };
+    const text = await r.text();
+    const doc = new DOMParser().parseFromString(text, "text/html");
+
+    if (site === "ffn") {
+      const el = doc.querySelector("#storytext, .storytext");
+      if (!el) return { ok: false, status: 403, blocked: true };
+      return { ok: true, html: el.innerHTML };
+    }
+
+    if (site === "webnovel") {
+      const el = doc.querySelector(".cha-words, .chapter_content, .cha-content");
+      if (!el) return { ok: false, status: 403, locked: true };
+      return { ok: true, html: el.innerHTML };
+    }
+
+    const el = doc.querySelector("article, main, .chapter-content, .entry-content, .post-content") || doc.body;
+    return { ok: !!el, html: el ? el.innerHTML : "" };
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e) };
+  }
+}
+
+async function fetchBrowserBookFromTab(tab, onProgress = null) {
+  const planRes = await chrome.scripting.executeScript({
+    target: { tabId: tab.id },
+    func: extractBrowserBookPlanInPage
+  });
+  const plan = planRes?.[0]?.result;
+  if (!plan || !Array.isArray(plan.chapters) || !plan.chapters.length) {
+    return null;
+  }
+
+  const chaptersOut = [];
+  let author = plan.author || "";
+  const total = plan.chapters.length;
+  const delayMs = plan.site === "ffn" ? 750 : (plan.site === "reddit" ? 500 : 650);
+  let stoppedReason = "";
+
+  for (let i = 0; i < total; i++) {
+    const ch = plan.chapters[i];
+    const pct = Math.min(94, Math.max(8, Math.round(((i + 1) / total) * 92)));
+    if (onProgress) {
+      await onProgress(pct, `📖 Lade Kapitel ${i + 1}/${total}: ${(ch.title || "").slice(0, 34)}…`);
+    }
+    if (ch.html) {
+      chaptersOut.push({ title: ch.title || `Kapitel ${i + 1}`, html: ch.html });
+      continue;
+    }
+    const res = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: fetchSingleChapterInPage,
+      args: [ch.url, plan.site]
+    });
+    const d = res?.[0]?.result;
+    if (d && d.ok && d.html) {
+      if (!author && d.author) author = d.author;
+      chaptersOut.push({ title: d.title || ch.title || `Kapitel ${i + 1}`, html: d.html });
+    } else if (d && (d.status === 403 || d.status === 429 || d.blocked)) {
+      stoppedReason = `Seite hat bei Kapitel ${i + 1}/${total} gestoppt (${d.status || "Schutz/Prüfung"}). ${chaptersOut.length} Kapitel übernommen.`;
+      break;
+    } else if (d && d.locked) {
+      // Skip paywalled/locked chapter cleanly on Webnovel
+      continue;
+    }
+    if (i < total - 1) {
+      await new Promise(r => setTimeout(r, delayMs));
+    }
+  }
+
+  if (!chaptersOut.length) return null;
+  return {
+    url: plan.url,
+    title: plan.title || tab.title || plan.url,
+    author: author || plan.author || "",
+    chapters: chaptersOut,
+    note: stoppedReason
+  };
+}
+
+// ==================== PATH 1: SMART POPUP REQUEST ====================
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (!msg || msg.type !== "SCAN_XENFORO_POPUP") return false;
-  (async () => {
-    try {
-      const res = await scanXenforoSequels(
-        msg.seedUrls || [],
-        msg.initialCaptures || {},
-        async (pct, message) => {
+  if (!msg) return false;
+
+  if (msg.type === "SMART_SEND_TABS") {
+    (async () => {
+      try {
+        const tabs = msg.tabs || [];
+        const discover = !!msg.discoverRelated;
+        const instant = !!msg.instantImport;
+        const combine = !!msg.combineAsSingleBook;
+        const initialCaptures = msg.initialCaptures || {};
+
+        const notify = async (pct, message) => {
           try {
             chrome.runtime.sendMessage({ type: "SCAN_PROGRESS", pct, message }).catch(() => {});
           } catch {}
+        };
+
+        const nativeTabs = [];
+        const browserFallbackTabs = [];
+        for (const t of tabs) {
+          let host = "";
+          try { host = new URL(t.url).hostname.toLowerCase(); } catch {}
+          if (NATIVE_INKVAULT_HOSTS.has(host)) nativeTabs.push(t);
+          else browserFallbackTabs.push(t);
         }
-      );
-      sendResponse({ ok: true, ...res });
-    } catch (e) {
-      sendResponse({ ok: false, error: String(e?.message || e) });
-    }
-  })();
-  return true; // keep channel open for async response
+
+        // Case A: Native InkVault sites (SpaceBattles, SV, QQ, AO3, RoyalRoad, ScribbleHub...)
+        if (nativeTabs.length && !browserFallbackTabs.length) {
+          let tabHtmlByUrl = {};
+          for (const [u, cap] of Object.entries(initialCaptures)) {
+            if (cap?.html) tabHtmlByUrl[u] = cap.html;
+          }
+          let cookiesByDomain = await collectCookiesForUrls(nativeTabs.map(t => t.url));
+
+          if (discover) {
+            const xfSeeds = nativeTabs.filter(t => {
+              try { return XENFORO_HOSTS.has(new URL(t.url).hostname.toLowerCase()); } catch { return false; }
+            });
+            if (xfSeeds.length) {
+              const scanRes = await scanXenforoSequels(xfSeeds.map(t => t.url), initialCaptures, notify);
+              Object.assign(tabHtmlByUrl, scanRes.tabHtmlByUrl || {});
+              cookiesByDomain = { ...cookiesByDomain, ...(scanRes.cookiesByDomain || {}) };
+            }
+          }
+
+          sendResponse({
+            ok: true,
+            mode: "native",
+            payload: {
+              urls: nativeTabs.map(t => t.url),
+              cookiesByDomain,
+              tabHtmlByUrl,
+              discoverRelated: discover,
+              instantImport: instant,
+              combineAsSingleBook: combine
+            }
+          });
+          return;
+        }
+
+        // Case B: Browser-Chapter-Fetcher Fallback (FanFiction.net, Reddit, Webnovel, or any other site)
+        const browserBooks = [];
+        const notes = [];
+        for (let idx = 0; idx < tabs.length; idx++) {
+          const t = tabs[idx];
+          await notify(10, `📖 Analysiere Tab ${idx + 1}/${tabs.length} im Browser…`);
+          const book = await fetchBrowserBookFromTab(t, notify);
+          if (book) {
+            browserBooks.push(book);
+            if (book.note) notes.push(book.note);
+          }
+        }
+
+        if (!browserBooks.length) {
+          sendResponse({ ok: false, error: "Konnte auf diesem Tab keinen Story-Text finden. Bitte Kapitel oder Inhaltsverzeichnis öffnen." });
+          return;
+        }
+
+        const cookiesByDomain = await collectCookiesForUrls(tabs.map(t => t.url));
+        sendResponse({
+          ok: true,
+          mode: "browser_fallback",
+          note: notes.join(" "),
+          payload: {
+            urls: browserBooks.map(b => b.url),
+            browserBooks,
+            cookiesByDomain,
+            discoverRelated: false,
+            instantImport: instant,
+            combineAsSingleBook: combine
+          }
+        });
+      } catch (e) {
+        sendResponse({ ok: false, error: String(e?.message || e) });
+      }
+    })();
+    return true;
+  }
+
+  if (msg.type === "SCAN_XENFORO_POPUP") {
+    (async () => {
+      try {
+        const res = await scanXenforoSequels(
+          msg.seedUrls || [],
+          msg.initialCaptures || {},
+          async (pct, message) => {
+            try {
+              chrome.runtime.sendMessage({ type: "SCAN_PROGRESS", pct, message }).catch(() => {});
+            } catch {}
+          }
+        );
+        sendResponse({ ok: true, ...res });
+      } catch (e) {
+        sendResponse({ ok: false, error: String(e?.message || e) });
+      }
+    })();
+    return true;
+  }
+
+  return false;
 });
 
 // ==================== PATH 2: TRIGGER FROM INKVAUILT DESKTOP (/ext-bridge) ====================
@@ -320,7 +638,6 @@ async function handleDesktopBridgeTab(tabId, url) {
     await postProgress(100, `Fehler: ${e?.message || e}`, "error");
   } finally {
     activeBridgeScans.delete(scanId);
-    // Close the temporary bridge tab cleanly so the user's browser stays tidy
     setTimeout(() => {
       try { chrome.tabs.remove(tabId).catch(() => {}); } catch {}
     }, 600);

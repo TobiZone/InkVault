@@ -48,7 +48,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "1.6.2"
+APP_VERSION = "1.7.0"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
@@ -2369,11 +2369,21 @@ class ReaderHandler(BaseHTTPRequestHandler):
                 instant = bool(body.get("instantImport", False))
                 urls = body.get("urls") or []
                 captured = body.get("capturedItems") or []
+                browser_books = body.get("browserBooks") or []
                 cookies = body.get("cookiesByDomain") or {}
 
-                if instant and (urls or captured):
+                if instant and (urls or captured or browser_books):
                     items = []
-                    if captured:
+                    if browser_books:
+                        for idx, b in enumerate(browser_books, start=1):
+                            items.append({
+                                "url": b.get("url", ""),
+                                "title": b.get("title", ""),
+                                "author": b.get("author", ""),
+                                "chapters": b.get("chapters") or [],
+                                "seriesIndex": idx,
+                            })
+                    elif captured:
                         for idx, c in enumerate(captured, start=1):
                             items.append({"url": c.get("url", ""), "title": c.get("title", ""), "capturedHtml": c.get("html", ""), "seriesIndex": idx})
                     else:
@@ -2404,6 +2414,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     PENDING_IMPORT = {
                         "urls": urls,
                         "capturedItems": captured,
+                        "browserBooks": browser_books,
                         "cookiesByDomain": cookies,
                         "tabHtmlByUrl": body.get("tabHtmlByUrl") or {},
                         "discoverRelated": bool(body.get("discoverRelated", True)),

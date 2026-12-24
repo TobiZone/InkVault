@@ -978,7 +978,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.6.2</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.7.0</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -2652,7 +2652,24 @@
       importDiscoverEl.checked = p.discoverRelated !== false;
       importCombineEl.checked = !!p.combineAsSingleBook;
       openImportModal();
-      if (p.capturedItems?.length) {
+      if (p.browserBooks?.length) {
+        scannedItems = p.browserBooks.map((b, idx) => ({
+          url: b.url,
+          title: b.title || b.url,
+          author: b.author || "",
+          date: "",
+          platform: `Browser-Fallback (${(b.chapters || []).length} Kap.)`,
+          chapters: b.chapters || [],
+          seriesIndex: idx + 1,
+          selected: true
+        }));
+        importUrlsEl.value = scannedItems.map(i => i.url).join("\n");
+        importSeriesNameEl.value = scannedItems.length > 1 ? (scannedItems[0].title || "") : "";
+        const totalChs = scannedItems.reduce((acc, x) => acc + (x.chapters?.length || 0), 0);
+        importScanNote.textContent = `✨ ${scannedItems.length} Buch/Bücher mit ${totalChs} Kapitel(n) direkt über den Browser geladen!`;
+        importScanSection.classList.remove("hidden");
+        renderScannedItems();
+      } else if (p.capturedItems?.length) {
         scannedItems = p.capturedItems.map((it, idx) => ({
           url: it.url, title: it.title || it.url, author: "", date: "",
           platform: "Browser-Tab", capturedHtml: it.html, seriesIndex: idx + 1, selected: true

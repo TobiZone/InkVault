@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.6.2)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.7.0)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -48,7 +48,7 @@ Ich wollte einen Reader, der bei langen Webnovels (1.000+ Kapitel) nicht laggt, 
 - **Schnellstart & Hilfe:** Beim ersten Start gibt es eine kurze Basis-Tour (abschaltbar über „Nicht mehr anzeigen“), und unter *Hilfe & FAQ* sind alle Funktionen und Shortcuts erklärt.
 
 **Story-Import & Updates (Desktop)**
-- **Web-Importer:** Links von SpaceBattles, Sufficient Velocity, AO3, Questionable Questing, FanFiction.net, r/HFY u. a. lassen sich direkt als EPUB laden. AO3-Serien und verlinkte Forum-Sequels werden automatisch erkannt und chronologisch sortiert.
+- **Web-Importer & All-in-One Browser-Extension:** Links von SpaceBattles, Sufficient Velocity, AO3 (inkl. Login-geschützter Storys & ganzer Reihen), Questionable Questing (inkl. Login-Threads), RoyalRoad, ScribbleHub u. a. werden direkt als EPUB geladen. Über den zentralen Button der Browser-Extension greift bei Seiten wie FanFiction.net, Reddit (`r/HFY`), Webnovel oder beliebigen anderen Webseiten automatisch ein eingebauter Browser-Kapitel-Fallback über deine aktive Browser-Session.
 - **Lokaler Datei-Import & Drag & Drop:** Über *+ Importieren → Dateien wählen…* oder einfach per **Drag & Drop** ins App-Fenster lassen sich lokale E-Books aller unterstützten Formate direkt hinzufügen.
 - **In-Place Kapitel- & Sequel-Updates (Popup):** Über den `↻`-Button an einem Buch – oder per **„↻ Alle Kapitel prüfen“** im eigenen Update-Popup mit Live-Fortschrittsbalken – werden neue Kapitel direkt in die bestehenden EPUBs geschrieben. Über **„✨ Nach neuen Sequels suchen“** stößt die Desktop-App direkt die InkVault Browser-Extension im Hintergrund an, findet neue Folgebände (auch hinter Cloudflare-geschützten Foren wie SpaceBattles) und importiert ausgewählte Sequels per 1-Klick direkt in die passende Serie.
 

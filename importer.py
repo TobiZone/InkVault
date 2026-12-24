@@ -598,6 +598,35 @@ def extract_clean_article_html(raw_html: str, base_url: str) -> tuple[str, str]:
         if parts:
             return clean_xenforo_title(title) or base_url, "\n<hr/>\n".join(parts)
 
+    # Dedicated clean extractors for Reddit, FanFiction.net, Webnovel
+    if "reddit.com" in host:
+        rb = soup.select_one("shreddit-post [slot='text-body'], [data-click-id='text'], .usertext-body .md, .expando .md")
+        if rb:
+            for el in rb.find_all(True):
+                if "style" in el.attrs:
+                    del el.attrs["style"]
+            rt = soup.select_one("h1[slot='title'], h1, a.title")
+            clean_t = rt.get_text(" ", strip=True) if rt else title
+            return clean_t or base_url, str(rb)
+
+    if "fanfiction.net" in host:
+        fb = soup.select_one("#storytext, .storytext")
+        if fb:
+            for el in fb.find_all(True):
+                if "style" in el.attrs:
+                    del el.attrs["style"]
+            ft = soup.select_one("#profile_top b.xcontrast_txt")
+            clean_t = ft.get_text(" ", strip=True) if ft else title
+            return clean_t or base_url, str(fb)
+
+    if "webnovel.com" in host:
+        wb = soup.select_one(".cha-words, .chapter_content, .cha-content")
+        if wb:
+            for el in wb.find_all(True):
+                if "style" in el.attrs:
+                    del el.attrs["style"]
+            return title or base_url, str(wb)
+
     candidates = soup.select("article, main, .chapter-content, .entry-content, .post-content, .storytext, #chapter-content")
     if candidates:
         best = max(candidates, key=lambda el: len(el.get_text(" ", strip=True)))
@@ -701,8 +730,9 @@ def _run_fanficfare_inprocess(
     cwd: Path,
     on_log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, int, str], None] | None = None,
+    cookies_by_domain: dict[str, str] | None = None,
 ) -> None:
-    """Run FanFicFare CLI in-process with live chapter/page progress hooks (works frozen & unfrozen)."""
+    """Run FanFicFare CLI in-process with live chapter/page progress hooks & optional browser cookies."""
     import io
     from fanficfare import cli as fff_cli
     from fanficfare.adapters.base_adapter import BaseSiteAdapter
@@ -716,9 +746,44 @@ def _run_fanficfare_inprocess(
         orig_get_ch = BaseSiteAdapter.getChapterTextNum
         orig_get_req = BaseSiteAdapter.get_request
 
-        state = {"chapters_started": False, "last_req_log": 0.0, "req_count": 0}
+        state = {"chapters_started": False, "last_req_log": 0.0, "req_count": 0, "cookies_applied": False}
+
+        def _inject_browser_cookies(adapter_self, url_str: str):
+            if not cookies_by_domain or state["cookies_applied"]:
+                return
+            try:
+                host = (urllib.parse.urlparse(str(url_str)).hostname or "").lower()
+                fetcher = adapter_self.get_fetcher() if hasattr(adapter_self, "get_fetcher") else None
+                cj = getattr(fetcher, "cookiejar", None)
+                if not cj:
+                    return
+                from http.cookiejar import Cookie
+                for domain_key, cookie_header in cookies_by_domain.items():
+                    dk = domain_key.lstrip(".").lower()
+                    if host == dk or host.endswith("." + dk):
+                        for part in str(cookie_header).split(";"):
+                            if "=" not in part:
+                                continue
+                            k, v = part.strip().split("=", 1)
+                            if not k:
+                                continue
+                            c = Cookie(
+                                version=0, name=k.strip(), value=v.strip(),
+                                port=None, port_specified=False,
+                                domain=domain_key, domain_specified=True,
+                                domain_initial_dot=domain_key.startswith("."),
+                                path="/", path_specified=True,
+                                secure=False, expires=None, discard=True,
+                                comment=None, comment_url=None, rest={}, rfc2109=False,
+                            )
+                            cj.set_cookie(c)
+                        state["cookies_applied"] = True
+                        break
+            except Exception:
+                pass
 
         def hooked_extract(self, get_cover=True):
+            _inject_browser_cookies(self, getattr(self, "url", ""))
             if on_log:
                 on_log("  ↳ Lade Story-Metadaten & Kapitelverzeichnis…")
             if on_progress:
@@ -755,6 +820,7 @@ def _run_fanficfare_inprocess(
             return orig_get_ch(self, url, index)
 
         def hooked_get_req(self, url, referer=None, usecache=True):
+            _inject_browser_cookies(self, url)
             state["req_count"] += 1
             now = time.time()
             if not state["chapters_started"] and (now - state["last_req_log"] >= 0.8):
@@ -799,13 +865,63 @@ def _run_fanficfare_inprocess(
                 pass
 
 
+def download_ao3_official_epub(
+    url: str,
+    out_dir: Path,
+    cookies_by_domain: dict[str, str] | None = None,
+    on_log: Callable[[str], None] | None = None,
+    on_progress: Callable[[int, int, str], None] | None = None,
+) -> Path | None:
+    """Download official EPUB directly from AO3 (supports logged-in / archive-locked works)."""
+    try:
+        sess = make_session(cookies_by_domain, url)
+        if on_log:
+            on_log("  ↳ Prüfe offiziellen AO3-EPUB-Download (inkl. Login-Session)…")
+        if on_progress:
+            on_progress(1, 3, "AO3-Seite laden…")
+        r = sess.get(url, timeout=25, allow_redirects=True)
+        if not r.ok:
+            return None
+        soup = BeautifulSoup(r.text, "lxml")
+        dl_link = soup.select_one("li.download a[href$='.epub'], a[href*='/downloads/'][href*='.epub']")
+        if not dl_link or not dl_link.get("href"):
+            return None
+        epub_url = urllib.parse.urljoin("https://archiveofourown.org", dl_link["href"])
+        if on_log:
+            on_log("  ↳ Lade offizielle AO3-EPUB-Datei…")
+        if on_progress:
+            on_progress(2, 3, "Lade AO3-EPUB…")
+        er = sess.get(epub_url, timeout=45, allow_redirects=True)
+        if not er.ok or len(er.content) < 1000:
+            return None
+        out_epub = out_dir / "ao3_story.epub"
+        out_epub.write_bytes(er.content)
+        if on_progress:
+            on_progress(3, 3, "AO3-EPUB fertig")
+        return out_epub
+    except Exception:
+        return None
+
+
 def download_with_fanficfare(
     url: str,
     out_dir: Path,
     on_log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, int, str], None] | None = None,
+    cookies_by_domain: dict[str, str] | None = None,
 ) -> Path:
-    _run_fanficfare_inprocess(["-f", "epub", "--non-interactive", url], out_dir, on_log=on_log, on_progress=on_progress)
+    host = (urllib.parse.urlparse(url).hostname or "").lower()
+    if host == "archiveofourown.org" and "/works/" in url:
+        ao3_epub = download_ao3_official_epub(url, out_dir, cookies_by_domain=cookies_by_domain, on_log=on_log, on_progress=on_progress)
+        if ao3_epub and ao3_epub.exists():
+            return ao3_epub
+    _run_fanficfare_inprocess(
+        ["-f", "epub", "--non-interactive", url],
+        out_dir,
+        on_log=on_log,
+        on_progress=on_progress,
+        cookies_by_domain=cookies_by_domain,
+    )
     epubs = sorted(out_dir.glob("*.epub"), key=lambda p: p.stat().st_mtime, reverse=True)
     if not epubs:
         raise RuntimeError("FanFicFare hat keine EPUB-Datei erzeugt.")
@@ -1153,7 +1269,17 @@ def start_import_job(
                         host = (urllib.parse.urlparse(u).hostname or "").lower()
                         existing_id = find_existing_book_in_calibre(lib_path, title, u, source_urls_map)
 
-                        if item.get("capturedHtml"):
+                        if item.get("chapters"):
+                            chs = [(str(c.get("title") or f"Kapitel {i+1}"), str(c.get("html") or "")) for i, c in enumerate(item["chapters"])]
+                            log(f"[{idx}/{len(items)}] Packe {len(chs)} Browser-Kapitel als EPUB: {title or u}")
+                            set_sub(len(chs), len(chs), f"{len(chs)} Kapitel")
+                            epub_file = build_epub_from_chapters(
+                                item_dir / "browser_book.epub",
+                                clean_xenforo_title(title) or title or host,
+                                author or host,
+                                chs,
+                            )
+                        elif item.get("capturedHtml"):
                             log(f"[{idx}/{len(items)}] Erstelle EPUB aus Browser-Tab: {title or u}")
                             t, chs = extract_chapters_from_html(item["capturedHtml"], u)
                             epub_file = build_epub_from_chapters(
@@ -1176,7 +1302,9 @@ def start_import_job(
                         elif host in FFF_SUPPORTED_HOSTS:
                             log(f"[{idx}/{len(items)}] Lade per FanFicFare: {title or u}")
                             set_sub(0, 0, "Verbinde…")
-                            epub_file = download_with_fanficfare(u, item_dir, on_log=log, on_progress=set_sub)
+                            epub_file = download_with_fanficfare(
+                                u, item_dir, on_log=log, on_progress=set_sub, cookies_by_domain=cookies_by_domain
+                            )
                         else:
                             log(f"[{idx}/{len(items)}] Lade per Universal-Extractor: {title or u}")
                             sess = make_session(cookies_by_domain, u)
