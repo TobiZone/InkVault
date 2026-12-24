@@ -21,6 +21,7 @@ else:
 UI_FILE = RES_DIR / "setup_ui.html"
 PAYLOAD_ZIP = RES_DIR / "inkvault_payload.zip"
 ICON_PNG = RES_DIR / "icon256.png"
+ICON_ICO = RES_DIR / "inkvault.ico"
 
 
 def get_default_browser_progid() -> str:
@@ -283,7 +284,7 @@ def main():
         background_color="#07070a",
     )
     holder["window"] = win
-    icon_path = str(ICON_PNG) if ICON_PNG.exists() else None
+    icon_path = str(ICON_ICO) if ICON_ICO.exists() else None
     webview.start(icon=icon_path, gui="edgechromium")
     os._exit(0)
 

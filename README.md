@@ -15,6 +15,8 @@
 
 Ich wollte einen Reader, der bei langen Webnovels (1.000+ Kapitel) nicht laggt, echtes AMOLED-Schwarz kann, mehrere E-Book-Formate frisst, meine bestehende Calibre-Bibliothek direkt mitnutzt (oder komplett ohne Calibre läuft), sich per WLAN in beide Richtungen mit dem Handy synchronisieren lässt und beim Schließen wirklich komplett aus ist – ohne Hintergrundprozesse, Tray-Icons oder offene Terminalfenster.
 
+> **100 % privat & lokal:** InkVault braucht keinen Account und keine Cloud. Alle Bücher, Lesestände, Lesezeichen, Markierungen und Sammlungen bleiben ausschließlich lokal auf deinem Gerät (auch in der Web-App über `IndexedDB` – niemand anderes sieht deine Bibliothek).
+
 ## Unterstützte Formate
 
 | Format | Windows / macOS | InkVault Mobile (iOS / Android) | Hinweis |
@@ -41,7 +43,7 @@ Ich wollte einen Reader, der bei langen Webnovels (1.000+ Kapitel) nicht laggt, 
 - **Weiterlesen-Banner, Filter & eigene Sammlungen:** Zuletzt gelesenes Buch immer ganz oben; dazu Status-Filter (Alle, Am Lesen, Ungelesen, Fertig, Favoriten), eigene **Sammlungen / Regale** (z. B. Leseliste, Pausiert, Re-Read), Serien-Badges (`#1`, `#2`, `#3`) und Sortierung nach Fortschritt, Hinzugefügt, Serie oder Titel (auf-/absteigend).
 - **Bücher bearbeiten & löschen:** Über `✎` direkt Titel, Autor, Serie, Band-Nummer, Quell-URL, Cover und Sammlungen ändern oder Bücher sauber aus der Bibliothek entfernen (Desktop & Mobile).
 - **Calibre oder Eigenständig:** Funktioniert direkt auf einer bestehenden Calibre-Bibliothek (Calibre muss dafür nicht laufen) oder komplett ohne Calibre in `Dokumente\InkVault-Bibliothek`. In der App lässt sich jederzeit per Klick zwischen beiden wechseln – beim Trennen werden alle Bücher, Cover und Lesestände kopiert, beim Zusammenführen alles sauber nach Calibre importiert.
-- **JSON-Backup & Lesestatistik:** Ein-Klick-Export/Import (`inkvault-backup.json`) für Lesefortschritt, Favoriten, Lesezeichen, Quell-URLs und Einstellungen – 100 % kompatibel zwischen Desktop und InkVault Mobile. Dazu eine kompakte Lesestatistik (gelesene Bücher, Kapitel & geschätzte Lesezeit).
+- **JSON-Backup & Lesestatistik:** Ein-Klick-Export/Import (`inkvault-backup.json`) für Lesefortschritt, Favoriten, Lesezeichen, Markierungen, Sammlungen, Quell-URLs und Einstellungen – 100 % kompatibel zwischen Desktop und InkVault Mobile. Dazu eine kompakte Lesestatistik (gelesene Bücher, Kapitel & geschätzte Lesezeit).
 - **Integrierter Auto-Updater:** Prüft beim Start unauffällig auf neue GitHub-Releases und blendet bei einem Update einen auffälligen Button im Hauptmenü ein. Auf Windows aktualisiert InkVault per **1-Klick vollautomatisch in-place** (ohne Neuinstallation; Bibliothek & Lesestände bleiben erhalten). Auf macOS, Android & iOS gibt es direkt das Changelog mit Download- bzw. Reload-Button.
 - **Schnellstart & Hilfe:** Beim ersten Start gibt es eine kurze Basis-Tour (abschaltbar über „Nicht mehr anzeigen“), und unter *Hilfe & FAQ* sind alle Funktionen und Shortcuts erklärt.
 
@@ -56,8 +58,9 @@ Ich wollte einen Reader, der bei langen Webnovels (1.000+ Kapitel) nicht laggt, 
 
 ### Windows
 1. `InkVault-Setup.exe` aus den [Releases](https://github.com/TobiZone/InkVault/releases/latest) herunterladen und starten (Python muss **nicht** installiert sein).
-2. Zielordner, Bibliotheks-Modus (Calibre oder Eigenständig) und Verknüpfungen auswählen.
-3. Optional am Ende den Browser für die Extension auswählen (erkennt den Windows-Standardbrowser sowie Opera GX, Opera, Chrome, Edge, Brave und Vivaldi).
+2. **Hinweis beim ersten Start (Windows SmartScreen):** Da InkVault als kostenloses Hobby-Projekt kein kostenpflichtiges Code-Signing-Zertifikat hat, zeigt Windows beim allerersten Start der frisch heruntergeladenen `.exe` einmalig *„Der Computer wurde durch Windows geschützt“* → einfach **Weitere Informationen → Trotzdem ausführen** klicken. Bei späteren 1-Klick-Updates direkt aus der App erscheint diese Meldung nicht mehr.
+3. Zielordner, Bibliotheks-Modus (Calibre oder Eigenständig) und Verknüpfungen auswählen.
+4. Optional am Ende den Browser für die Extension auswählen (erkennt den Windows-Standardbrowser sowie Opera GX, Opera, Chrome, Edge, Brave und Vivaldi).
 
 Die App registriert sich ganz normal unter *Windows → Apps & Features* und lässt sich dort jederzeit sauber deinstallieren.
 
@@ -91,7 +94,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 2. In InkVault Desktop oben auf **„📱 WLAN-Sync“** klicken und **„▶ Sync starten“** drücken. Es erscheinen ein **QR-Code** und eine **4-stellige Einmal-PIN**.
 3. Den QR-Code mit der Handy-Kamera scannen – InkVault Mobile öffnet sich und verbindet sich automatisch mit dem PC.
 4. Richtung auswählen:
-   - **`⇄ Beide Richtungen (Smart Merge)`** – pro Buch gewinnt der neuere Lesestand, Lesezeichen und Favoriten werden zusammengeführt.
+   - **`⇄ Beide Richtungen (Smart Merge)`** – pro Buch gewinnt der neuere Lesestand; Lesezeichen, Markierungen, Sammlungen und Favoriten werden sauber zusammengeführt.
    - **`PC → Handy`** – übernimmt den Stand vom PC aufs Handy.
    - **`Handy → PC`** – übernimmt den Stand vom Handy auf den PC.
 5. **Bücher übertragen:** Fehlende Bücher werden direkt als Listen (*„Nur auf dem PC“* / *„Nur auf dem Handy“*) angezeigt und lassen sich per 1-Klick in beide Richtungen kopieren (inkl. Datei & Cover).
@@ -101,7 +104,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine passive Manifest-V3-Extension (*InkVault — Send Tabs*, v1.4.0). Sie läuft nur, wenn man tatsächlich aufs Icon klickt (kein Background-Worker).
+Im Installationsordner liegt unter `extension/` eine passive Manifest-V3-Extension (*InkVault — Send Tabs*, v1.4.1). Sie läuft nur, wenn man tatsächlich aufs Icon klickt (kein Background-Worker).
 
 Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – mit Live-Verbindungsstatus, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `QQ`, `RR`, `FFN`, `Reddit` u. a.), Quick-Select (*„Nur Story-Tabs“*), Duplikat-Erkennung inkl. 1-Klick-*„↻ Neue Kapitel“*-Button, Live-Fortschritt beim Sofort-Import oder direktem HTML-Capture.
 
@@ -136,6 +139,7 @@ Voraussetzungen: Windows 10/11 oder macOS, Python 3.13+, `pip install pywebview 
 - `installer/` – Windows-Setup (`setup_app.py`, `setup_ui.html`).
 - `.github/workflows/build-macos.yml` – Automatischer macOS-App-Build (`InkVault-macOS.zip`) bei neuen Release-Tags.
 - `.github/workflows/build-android.yml` & `android-app/` – Automatischer Android-APK-Build (`InkVault-Android.apk` via Capacitor) bei neuen Release-Tags.
+- `.github/workflows/retry-builds.yml` – Automatischer Neustart (bis zu 4 Versuche), falls ein macOS- oder Android-Build wegen Runner-Warteschlangen abbricht.
 
 ### Lokale Daten
 Einstellungen, Lesestände, Favoriten und Lesezeichen liegen unter Windows in `%APPDATA%\InkVault\state.json` (macOS: `~/Library/Application Support/InkVault/state.json`), damit sie bei Updates erhalten bleiben.
@@ -155,7 +159,7 @@ Compress-Archive -Path "dist\InkVault\*" -DestinationPath "installer\inkvault_pa
 cd installer
 python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-Setup `
   --icon "..\assets\inkvault.ico" --version-file "setup_version.txt" `
-  --add-data "setup_ui.html;." --add-data "icon256.png;." --add-data "inkvault_payload.zip;." `
+  --add-data "setup_ui.html;." --add-data "icon256.png;." --add-data "..\assets\inkvault.ico;." --add-data "inkvault_payload.zip;." `
   --collect-all webview --distpath ".." setup_app.py
 ```
 
@@ -197,3 +201,9 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 - Infinite Scroll, Smooth Band-Wechsel, Volltextsuche (`Strg+K`), Zen-Vollbild (`F`), Lesezeichen (`B`)
 - Story- & Reihen-Importer, In-Place Kapitel-Updates, Calibre/Standalone-Modus inkl. Merge & Trennen, JSON-Backup
 - Passive Browser-Extension & Basis-Tutorial + FAQ
+
+---
+
+## Lizenz
+
+Veröffentlicht unter der [InkVault Non-Commercial License](LICENSE) – kostenlos nutzen, kopieren, anpassen und mit Namensnennung (`TobiZone`) teilen ist ausdrücklich erlaubt; kommerzieller Verkauf oder Monetarisierung nur mit Erlaubnis.

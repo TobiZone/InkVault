@@ -113,7 +113,11 @@ def main():
 
     window.events.closed += on_closed
 
-    icon_path = str(reader.ICON_PNG) if reader.ICON_PNG.exists() else None
+    icon_ico = reader.RESOURCE_DIR / "assets" / "inkvault.ico"
+    if sys.platform == "win32":
+        icon_path = str(icon_ico) if icon_ico.exists() else None
+    else:
+        icon_path = str(reader.ICON_PNG) if reader.ICON_PNG.exists() else None
     try:
         if sys.platform == "win32":
             webview.start(icon=icon_path, gui="edgechromium")

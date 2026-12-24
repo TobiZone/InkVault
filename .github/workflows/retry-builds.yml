@@ -1,0 +1,35 @@
+name: Auto-Retry Failed Release Builds
+
+on:
+  workflow_run:
+    workflows:
+      - "Build InkVault macOS"
+      - "Build InkVault Android APK"
+    types:
+      - completed
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  retry-if-needed:
+    if: >
+      (github.event.workflow_run.conclusion == 'failure' ||
+       github.event.workflow_run.conclusion == 'cancelled' ||
+       github.event.workflow_run.conclusion == 'timed_out') &&
+      github.event.workflow_run.run_attempt < 4
+    runs-on: ubuntu-latest
+    steps:
+      - name: Wait briefly before retrying
+        run: sleep 45
+
+      - name: Rerun failed workflow attempt
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          WF_NAME: ${{ github.event.workflow_run.name }}
+        run: |
+          echo "Auto-retrying '$WF_NAME' (run $RUN_ID, previous attempt $ATTEMPT)..."
+          gh run rerun "$RUN_ID" --repo "${{ github.repository }}" --failed
