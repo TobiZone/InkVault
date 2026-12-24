@@ -16,8 +16,10 @@ import zipfile
 from collections import OrderedDict
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any
 
 import importer
+import sync_server
 
 # Support both normal Python execution and PyInstaller frozen bundle
 if getattr(sys, "frozen", False):
@@ -25,16 +27,34 @@ if getattr(sys, "frozen", False):
 else:
     RESOURCE_DIR = Path(__file__).resolve().parent
 
-APPDATA_DIR = Path(os.environ.get("APPDATA", str(Path.home()))) / "InkVault"
+
+def _get_appdata_dir() -> Path:
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA", str(Path.home())))
+        return base / "InkVault"
+    if sys.platform == "darwin":
+        return Path.home() / "Library" / "Application Support" / "InkVault"
+    return Path.home() / ".config" / "InkVault"
+
+
+APPDATA_DIR = _get_appdata_dir()
 APPDATA_DIR.mkdir(parents=True, exist_ok=True)
 STATE_FILE = APPDATA_DIR / "state.json"
 LEGACY_STATE_FILE = Path.home() / ".gemini" / "antigravity" / "scratch" / "calibre-webnovel-reader" / "reader_state.json"
 
 UI_FILE = RESOURCE_DIR / "ui.html"
 ICON_PNG = RESOURCE_DIR / "assets" / "icon256.png"
+MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
+
+SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
+FORMAT_PRIORITY = {fmt: idx for idx, fmt in enumerate(SUPPORTED_FORMATS)}
+
+
+def stop_lan_sync():
+    sync_server.LAN_SYNC.stop()
 
 PENDING_IMPORT_LOCK = threading.Lock()
 PENDING_IMPORT: dict | None = None
@@ -167,6 +187,7 @@ def list_books_standalone(lib_path: Path) -> list[dict]:
                 "authors": b.get("authors") or "Unbekannt",
                 "series": b.get("series") or "",
                 "series_index": b.get("series_index"),
+                "format": (b.get("format") or epub_path.suffix.lstrip(".") or "EPUB").upper(),
                 "has_cover": cover_exists,
                 "file_size": epub_path.stat().st_size,
                 "timestamp": b.get("timestamp") or "",
@@ -186,8 +207,9 @@ def list_books() -> list[dict]:
     conn = open_calibre_db(lib_path)
     try:
         cur = conn.cursor()
+        fmt_placeholders = ",".join("?" for _ in SUPPORTED_FORMATS)
         rows = cur.execute(
-            """
+            f"""
             SELECT
                 b.id,
                 b.title,
@@ -197,13 +219,28 @@ def list_books() -> list[dict]:
                 b.timestamp,
                 b.series_index,
                 d.name AS file_stem,
+                UPPER(d.format) AS fmt,
                 d.uncompressed_size AS file_size
             FROM books b
             JOIN data d ON b.id = d.book
-            WHERE UPPER(d.format) = 'EPUB'
+            WHERE UPPER(d.format) IN ({fmt_placeholders})
             ORDER BY b.id DESC
-            """
+            """,
+            SUPPORTED_FORMATS,
         ).fetchall()
+
+        # Pick best supported format per book_id (EPUB > FB2 > HTML > MD > TXT > PDF)
+        best_rows: dict[int, sqlite3.Row] = {}
+        for r in rows:
+            bid = r["id"]
+            if bid not in best_rows:
+                best_rows[bid] = r
+            else:
+                cur_prio = FORMAT_PRIORITY.get(best_rows[bid]["fmt"], 99)
+                new_prio = FORMAT_PRIORITY.get(r["fmt"], 99)
+                if new_prio < cur_prio:
+                    best_rows[bid] = r
+        rows = list(best_rows.values())
 
         author_map: dict[int, list[str]] = {}
         try:
@@ -244,12 +281,14 @@ def list_books() -> list[dict]:
         for r in rows:
             book_id = r["id"]
             book_dir = lib_path / Path(r["path"])
-            epub_path = book_dir / f"{r['file_stem']}.epub"
-            if not epub_path.exists():
-                epubs = list(book_dir.glob("*.epub")) if book_dir.exists() else []
-                if not epubs:
+            fmt = (r["fmt"] or "EPUB").upper()
+            ext = fmt.lower()
+            book_path = book_dir / f"{r['file_stem']}.{ext}"
+            if not book_path.exists():
+                candidates = list(book_dir.glob(f"*.{ext}")) if book_dir.exists() else []
+                if not candidates:
                     continue
-                epub_path = epubs[0]
+                book_path = candidates[0]
 
             cover_exists = bool(r["has_cover"]) and (book_dir / "cover.jpg").exists()
             authors = ", ".join(author_map.get(book_id, [])) or r["author_sort"] or "Unbekannt"
@@ -265,8 +304,9 @@ def list_books() -> list[dict]:
                     "authors": authors,
                     "series": series_name,
                     "series_index": series_idx,
+                    "format": fmt,
                     "has_cover": cover_exists,
-                    "file_size": epub_path.stat().st_size if epub_path.exists() else (r["file_size"] or 0),
+                    "file_size": book_path.stat().st_size if book_path.exists() else (r["file_size"] or 0),
                     "timestamp": r["timestamp"] or "",
                     "progress": prog,
                     "favorite": bid_str in favorites_set,
@@ -329,26 +369,29 @@ def resolve_book_paths(book_id: int) -> tuple[Path, Path]:
 
     conn = open_calibre_db(lib_path)
     try:
-        row = conn.execute(
-            """
-            SELECT b.path, d.name AS file_stem
+        fmt_placeholders = ",".join("?" for _ in SUPPORTED_FORMATS)
+        rows = conn.execute(
+            f"""
+            SELECT b.path, d.name AS file_stem, UPPER(d.format) AS fmt
             FROM books b
             JOIN data d ON b.id = d.book
-            WHERE b.id = ? AND UPPER(d.format) = 'EPUB'
-            LIMIT 1
+            WHERE b.id = ? AND UPPER(d.format) IN ({fmt_placeholders})
             """,
-            (book_id,),
-        ).fetchone()
-        if not row:
+            (book_id, *SUPPORTED_FORMATS),
+        ).fetchall()
+        if not rows:
             raise FileNotFoundError(f"Buch ID {book_id} nicht gefunden")
+        rows.sort(key=lambda r: FORMAT_PRIORITY.get(r["fmt"], 99))
+        row = rows[0]
         book_dir = lib_path / Path(row["path"])
-        epub_path = book_dir / f"{row['file_stem']}.epub"
-        if not epub_path.exists():
-            epubs = list(book_dir.glob("*.epub")) if book_dir.exists() else []
-            if not epubs:
-                raise FileNotFoundError(f"EPUB-Datei für Buch {book_id} fehlt")
-            epub_path = epubs[0]
-        return book_dir, epub_path
+        ext = (row["fmt"] or "EPUB").lower()
+        book_path = book_dir / f"{row['file_stem']}.{ext}"
+        if not book_path.exists():
+            candidates = list(book_dir.glob(f"*.{ext}")) if book_dir.exists() else []
+            if not candidates:
+                raise FileNotFoundError(f"E-Book-Datei für Buch {book_id} fehlt")
+            book_path = candidates[0]
+        return book_dir, book_path
     finally:
         conn.close()
 
@@ -673,25 +716,302 @@ class EpubBook:
         return data, ctype or "application/octet-stream"
 
 
+class GenericBook:
+    """Universal reader backend for FB2, TXT, HTML, MD, and PDF with the same API as EpubBook."""
+
+    def __init__(self, book_id: int, file_path: Path):
+        self.book_id = book_id
+        self.epub_path = file_path
+        self.mtime = file_path.stat().st_mtime
+        self.title = file_path.stem
+        self.chapters: list[dict] = []
+        self.toc: list[dict] = []
+        self._assets: dict[str, tuple[bytes, str]] = {}
+        self._parse_file()
+
+    def close(self):
+        pass
+
+    def _add_chapter(self, title: str, body_html: str):
+        idx = len(self.chapters)
+        clean_title = (title or f"Abschnitt {idx + 1}").strip()
+        self.chapters.append({"index": idx, "title": clean_title, "html": body_html})
+        self.toc.append({"title": clean_title, "chapterIndex": idx, "depth": 0})
+
+    def _parse_file(self):
+        ext = self.epub_path.suffix.lower()
+        if ext == ".fb2":
+            self._parse_fb2()
+        elif ext in (".html", ".htm"):
+            self._parse_html()
+        elif ext == ".md":
+            self._parse_md()
+        elif ext == ".pdf":
+            self._parse_pdf()
+        else:
+            self._parse_txt()
+        if not self.chapters:
+            self._add_chapter(self.title, "<p><em>Kein lesbarer Textinhalt gefunden.</em></p>")
+
+    def _parse_fb2(self):
+        import base64
+
+        root = ET.fromstring(self.epub_path.read_bytes())
+        for elem in root.iter():
+            tag = strip_ns(elem.tag)
+            if tag == "book-title" and elem.text and elem.text.strip():
+                self.title = elem.text.strip()
+            elif tag == "binary" and elem.text:
+                bid = elem.attrib.get("id", "")
+                ctype = elem.attrib.get("content-type", "image/jpeg")
+                if bid:
+                    try:
+                        self._assets[bid] = (base64.b64decode(elem.text.strip()), ctype)
+                    except Exception:
+                        pass
+
+        def render_fb2_node(node) -> str:
+            tag = strip_ns(node.tag)
+            if tag == "p":
+                return f"<p>{html.escape(''.join(node.itertext()))}</p>"
+            if tag == "empty-line":
+                return "<br/>"
+            if tag == "subtitle":
+                return f"<h3>{html.escape(''.join(node.itertext()))}</h3>"
+            if tag == "poem" or tag == "cite" or tag == "epigraph":
+                inner = "".join(render_fb2_node(c) for c in node)
+                return f"<blockquote>{inner}</blockquote>"
+            if tag == "image":
+                for k, v in node.attrib.items():
+                    if k.endswith("href") and v:
+                        ref = v.lstrip("#")
+                        if ref in self._assets:
+                            return f'<p><img src="/api/book/{self.book_id}/asset/{urllib.parse.quote(ref)}" /></p>'
+                return ""
+            return "".join(render_fb2_node(c) for c in node)
+
+        for body in root:
+            if strip_ns(body.tag) != "body":
+                continue
+            sections = [c for c in body if strip_ns(c.tag) == "section"]
+            if not sections:
+                self._add_chapter(self.title, render_fb2_node(body))
+                continue
+            for idx, sec in enumerate(sections):
+                sec_title = f"Kapitel {idx + 1}"
+                parts = []
+                for child in sec:
+                    ct = strip_ns(child.tag)
+                    if ct == "title":
+                        t = " ".join("".join(child.itertext()).split())
+                        if t:
+                            sec_title = t
+                            parts.append(f"<h2>{html.escape(t)}</h2>")
+                    else:
+                        parts.append(render_fb2_node(child))
+                self._add_chapter(sec_title, "\n".join(parts))
+
+    def _parse_txt(self):
+        text = self.epub_path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+        chap_re = re.compile(
+            r"^(?:chapter|kapitel|part|teil|prologue|prolog|epilogue|epilog|interlude)\b[^\n]{0,80}$",
+            re.IGNORECASE | re.MULTILINE,
+        )
+        matches = list(chap_re.finditer(text))
+        if len(matches) >= 2:
+            if matches[0].start() > 120:
+                intro = text[: matches[0].start()].strip()
+                if intro:
+                    self._add_chapter("Vorwort", self._plain_to_html(intro))
+            for i, m in enumerate(matches):
+                end = matches[i + 1].start() if i + 1 < len(matches) else len(text)
+                heading = m.group(0).strip()
+                body = text[m.end() : end].strip()
+                self._add_chapter(heading, f"<h2>{html.escape(heading)}</h2>\n" + self._plain_to_html(body))
+            return
+
+        # Chunk long plain text into ~3500-word readable sections for smooth infinite scroll
+        paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+        chunk: list[str] = []
+        words = 0
+        part_num = 1
+        for p in paras:
+            chunk.append(f"<p>{html.escape(p).replace(chr(10), '<br/>')}</p>")
+            words += len(p.split())
+            if words >= 3500:
+                self._add_chapter(f"Teil {part_num}", "\n".join(chunk))
+                chunk = []
+                words = 0
+                part_num += 1
+        if chunk:
+            lbl = self.title if part_num == 1 else f"Teil {part_num}"
+            self._add_chapter(lbl, "\n".join(chunk))
+
+    def _plain_to_html(self, txt: str) -> str:
+        paras = [p.strip() for p in re.split(r"\n\s*\n", txt) if p.strip()]
+        return "\n".join(f"<p>{html.escape(p).replace(chr(10), '<br/>')}</p>" for p in paras)
+
+    def _parse_md(self):
+        raw = self.epub_path.read_text(encoding="utf-8", errors="replace").replace("\r\n", "\n")
+        sections: list[tuple[str, list[str]]] = []
+        curr_title = self.title
+        curr_lines: list[str] = []
+        for ln in raw.splitlines():
+            if ln.startswith("# ") or ln.startswith("## "):
+                if curr_lines:
+                    sections.append((curr_title, curr_lines))
+                    curr_lines = []
+                curr_title = ln.lstrip("# ").strip() or curr_title
+                if self.title == self.epub_path.stem and ln.startswith("# "):
+                    self.title = curr_title
+                curr_lines.append(ln)
+            else:
+                curr_lines.append(ln)
+        if curr_lines:
+            sections.append((curr_title, curr_lines))
+
+        def md_inline(s: str) -> str:
+            esc = html.escape(s)
+            esc = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", esc)
+            esc = re.sub(r"\*(.+?)\*", r"<em>\1</em>", esc)
+            esc = re.sub(r"`(.+?)`", r"<code>\1</code>", esc)
+            return esc
+
+        for title, lines in sections:
+            out = []
+            for ln in lines:
+                s = ln.strip()
+                if not s:
+                    continue
+                if s.startswith("### "):
+                    out.append(f"<h3>{md_inline(s[4:])}</h3>")
+                elif s.startswith("## "):
+                    out.append(f"<h2>{md_inline(s[3:])}</h2>")
+                elif s.startswith("# "):
+                    out.append(f"<h1>{md_inline(s[2:])}</h1>")
+                elif s in ("---", "***", "___"):
+                    out.append("<hr/>")
+                elif s.startswith("> "):
+                    out.append(f"<blockquote><p>{md_inline(s[2:])}</p></blockquote>")
+                else:
+                    out.append(f"<p>{md_inline(s)}</p>")
+            self._add_chapter(title, "\n".join(out))
+
+    def _parse_html(self):
+        from bs4 import BeautifulSoup
+
+        raw = self.epub_path.read_text(encoding="utf-8", errors="replace")
+        soup = BeautifulSoup(raw, "lxml")
+        if soup.title and soup.title.get_text(strip=True):
+            self.title = soup.title.get_text(strip=True)
+        for tag in soup.select("script, style, nav, iframe"):
+            tag.decompose()
+        body = soup.body or soup
+        headings = body.find_all(["h1", "h2"])
+        if len(headings) >= 2:
+            html_str = str(body)
+            parts = re.split(r"(?=<h[12]\b)", html_str, flags=re.IGNORECASE)
+            idx = 1
+            for p in parts:
+                clean = p.strip()
+                if len(re.sub(r"<[^>]+>", "", clean).strip()) < 20:
+                    continue
+                hm = re.search(r"<h[12][^>]*>(.*?)</h[12]>", clean, flags=re.I | re.S)
+                t = html.unescape(re.sub(r"<[^>]+>", "", hm.group(1)).strip()) if hm else f"Abschnitt {idx}"
+                self._add_chapter(t or f"Abschnitt {idx}", clean)
+                idx += 1
+        else:
+            self._add_chapter(self.title, str(body))
+
+    def _parse_pdf(self):
+        from pypdf import PdfReader
+
+        pr = PdfReader(str(self.epub_path))
+        if pr.metadata and pr.metadata.title and str(pr.metadata.title).strip():
+            self.title = str(pr.metadata.title).strip()
+        total_pages = len(pr.pages)
+        group_size = 5
+        for start in range(0, total_pages, group_size):
+            end = min(total_pages, start + group_size)
+            parts = []
+            for p_idx in range(start, end):
+                txt = (pr.pages[p_idx].extract_text() or "").strip()
+                if txt:
+                    parts.append(f"<p style='opacity:.45;font-size:.8em'>— Seite {p_idx + 1} —</p>")
+                    parts.append(self._plain_to_html(txt))
+            if parts:
+                lbl = f"Seiten {start + 1}–{end}" if end - start > 1 else f"Seite {start + 1}"
+                self._add_chapter(lbl, "\n".join(parts))
+
+    def get_chapter_html(self, index: int) -> dict:
+        if index < 0 or index >= len(self.chapters):
+            raise IndexError("Kapitel-Index außerhalb des Bereichs")
+        ch = self.chapters[index]
+        return {
+            "index": index,
+            "title": ch["title"],
+            "html": ch["html"],
+            "totalChapters": len(self.chapters),
+        }
+
+    def search_text(self, query: str) -> dict:
+        q = (query or "").strip()
+        if len(q) < 2:
+            return {"query": q, "totalMatches": 0, "chapters": []}
+        pattern = re.compile(re.escape(q), re.IGNORECASE)
+        results = []
+        total = 0
+        for ch in self.chapters:
+            plain = html.unescape(re.sub(r"<[^>]+>", " ", ch["html"]))
+            plain = re.sub(r"\s+", " ", plain).strip()
+            matches = list(pattern.finditer(plain))
+            if not matches:
+                continue
+            cnt = len(matches)
+            total += cnt
+            snippets = []
+            for m in matches[:3]:
+                s = max(0, m.start() - 48)
+                e = min(len(plain), m.end() + 58)
+                snippets.append(("…" if s > 0 else "") + plain[s:e].strip() + ("…" if e < len(plain) else ""))
+            results.append(
+                {
+                    "chapterIndex": ch["index"],
+                    "chapterTitle": ch["title"],
+                    "count": cnt,
+                    "snippets": snippets,
+                }
+            )
+        return {"query": q, "totalMatches": total, "chapters": results}
+
+    def get_asset(self, asset_path: str) -> tuple[bytes, str]:
+        if asset_path in self._assets:
+            return self._assets[asset_path]
+        raise KeyError(f"Asset nicht gefunden: {asset_path}")
+
+
 class EpubCache:
     def __init__(self, max_open: int = 3):
         self.max_open = max_open
         self.lock = threading.Lock()
-        self.cache: OrderedDict[int, EpubBook] = OrderedDict()
+        self.cache: OrderedDict[int, Any] = OrderedDict()
 
-    def get(self, book_id: int) -> EpubBook:
-        _, epub_path = resolve_book_paths(book_id)
-        mtime = epub_path.stat().st_mtime
+    def get(self, book_id: int):
+        _, book_path = resolve_book_paths(book_id)
+        mtime = book_path.stat().st_mtime
         with self.lock:
             existing = self.cache.get(book_id)
             if existing is not None:
-                if existing.epub_path == epub_path and existing.mtime == mtime:
+                if existing.epub_path == book_path and existing.mtime == mtime:
                     self.cache.move_to_end(book_id)
                     return existing
                 existing.close()
                 del self.cache[book_id]
 
-            book = EpubBook(book_id, epub_path)
+            if book_path.suffix.lower() == ".epub":
+                book = EpubBook(book_id, book_path)
+            else:
+                book = GenericBook(book_id, book_path)
             self.cache[book_id] = book
             while len(self.cache) > self.max_open:
                 _, oldest = self.cache.popitem(last=False)
@@ -1031,6 +1351,19 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     self._send_json(APP_STATE)
                 return
 
+            if path == "/api/sync/lan/status":
+                self._send_json(sync_server.LAN_SYNC.get_status())
+                return
+
+            if path == "/api/sync/lan/qr.svg":
+                st = sync_server.LAN_SYNC.get_status()
+                if not st.get("running") or not st.get("url"):
+                    self._send_json({"error": "WLAN-Sync ist nicht aktiv"}, status=404)
+                    return
+                svg = sync_server.generate_qr_svg(st["url"])
+                self._send_bytes(svg, "image/svg+xml", cache_control="no-store")
+                return
+
             if path == "/api/backup/export":
                 backup = export_smart_backup()
                 payload = json.dumps(backup, ensure_ascii=False, indent=2).encode("utf-8")
@@ -1237,6 +1570,37 @@ class ReaderHandler(BaseHTTPRequestHandler):
             if path == "/api/backup/import":
                 res = import_smart_backup(body)
                 self._send_json(res)
+                return
+
+            if path == "/api/sync/lan/start":
+                port = int(body.get("port") or sync_server.DEFAULT_SYNC_PORT)
+                st = sync_server.LAN_SYNC.start(sys.modules[__name__], port=port)
+                self._send_json(st)
+                return
+
+            if path == "/api/sync/lan/stop":
+                st = sync_server.LAN_SYNC.stop()
+                self._send_json(st)
+                return
+
+            if path == "/api/import/local-files":
+                paths = body.get("paths") or []
+                if not paths:
+                    self._send_json({"error": "Keine Dateien ausgewählt."}, status=400)
+                    return
+                imported = []
+                errors = []
+                for p in paths:
+                    try:
+                        res = importer.import_local_file(
+                            Path(str(p)),
+                            get_library_path(),
+                            library_mode=get_library_mode(),
+                        )
+                        imported.append(res)
+                    except Exception as e:
+                        errors.append(f"{Path(str(p)).name}: {e}")
+                self._send_json({"ok": len(imported) > 0, "imported": imported, "errors": errors})
                 return
 
             m_update = re.fullmatch(r"/api/book/(\d+)/update", path)

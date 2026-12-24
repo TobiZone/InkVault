@@ -49,6 +49,23 @@ class DesktopBridge:
             return str(result[0])
         return ""
 
+    def browse_ebook_files(self):
+        win = self._holder.get("window")
+        if not win:
+            return []
+        file_types = (
+            "E-Books (*.epub;*.fb2;*.txt;*.html;*.htm;*.md;*.pdf;*.mobi;*.azw3)",
+            "Alle Dateien (*.*)",
+        )
+        result = win.create_file_dialog(
+            webview.FileDialog.OPEN,
+            allow_multiple=True,
+            file_types=file_types,
+        )
+        if result:
+            return [str(p) for p in result]
+        return []
+
 
 def main():
     set_windows_app_id()
@@ -83,6 +100,10 @@ def main():
     window_holder["window"] = window
 
     def on_closed():
+        try:
+            reader.stop_lan_sync()
+        except Exception:
+            pass
         if server:
             try:
                 server.shutdown()
@@ -94,7 +115,10 @@ def main():
 
     icon_path = str(reader.ICON_PNG) if reader.ICON_PNG.exists() else None
     try:
-        webview.start(icon=icon_path, gui="edgechromium")
+        if sys.platform == "win32":
+            webview.start(icon=icon_path, gui="edgechromium")
+        else:
+            webview.start()
     finally:
         on_closed()
         os._exit(0)

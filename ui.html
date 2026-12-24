@@ -498,7 +498,8 @@
     </div>
     <div class="lib-controls">
       <input type="text" id="book-search" class="input" placeholder="Buch, Autor oder Serie suchen...">
-      <button id="open-import-btn" class="btn btn-primary">+ Story importieren</button>
+      <button id="open-import-btn" class="btn btn-primary">+ Importieren</button>
+      <button id="open-lansync-btn" class="btn" title="2-Wege-WLAN-Sync mit Handy & Tablet">📱 WLAN-Sync</button>
       <button id="open-backup-btn" class="btn" title="Bibliothek (Calibre / Eigenständig) & Cloud-Backup">⚙ Bibliothek &amp; Backup</button>
       <button id="open-faq-btn" class="btn" title="Alle Features, Shortcuts, FAQ & Tutorial">❓ Hilfe &amp; FAQ</button>
       <button id="refresh-lib-btn" class="btn" title="Bibliothek neu einlesen">↻</button>
@@ -582,7 +583,13 @@
     </div>
     <div class="modal-body">
       <div style="font-size:13px;color:var(--muted);">
-        Füge einen oder mehrere Links ein (SpaceBattles, SV, AO3, QQ, r/HFY-Wiki, FF.net usw.) oder sende offene Tabs per Opera-GX-Extension. Duplikate werden automatisch in-place aktualisiert.
+        Füge einen oder mehrere Links ein (SpaceBattles, SV, AO3, QQ, r/HFY-Wiki, FF.net usw.) oder importiere lokale E-Book-Dateien direkt vom Rechner.
+      </div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px 12px;">
+        <div style="font-size:12px;color:var(--muted);">
+          <strong style="color:var(--text);">Lokale E-Books:</strong> EPUB, FB2, TXT, HTML, MD, PDF (+ MOBI/AZW3 mit Calibre)
+        </div>
+        <button id="import-local-files-btn" class="btn">📂 Dateien wählen…</button>
       </div>
       <textarea id="import-urls" class="modal-textarea" placeholder="https://forums.spacebattles.com/threads/the-last-angel.244209/&#10;(ein Link pro Zeile)"></textarea>
 
@@ -610,6 +617,56 @@
       </div>
 
       <div id="import-log-box" class="import-log hidden"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== WLAN-SYNC MODAL ==================== -->
+<div id="lansync-modal" class="modal-backdrop hidden">
+  <div class="modal-card" style="max-width:650px;">
+    <div class="modal-header">
+      <span>📱 WLAN-Sync (PC ↔ Handy &amp; Tablet)</span>
+      <button class="btn" id="close-lansync-btn">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="font-size:13px;color:var(--muted);line-height:1.5;">
+        Synchronisiere Lesestände, Favoriten, Lesezeichen und ganze Bücher in <strong>beide Richtungen</strong> über dein lokales WLAN – ohne Cloud und ohne Account. Standardmäßig ist der Sync-Server komplett <strong>aus</strong> und schaltet sich beim Schließen von InkVault automatisch ab.
+      </div>
+
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;">
+        <div>
+          <div style="font-weight:700;font-size:14px;">WLAN-Sync-Server</div>
+          <div id="lansync-status-text" style="font-size:12px;color:var(--muted);margin-top:2px;">Ausgeschaltet (kein offener Netzwerk-Port)</div>
+        </div>
+        <button id="lansync-toggle-btn" class="btn btn-primary">▶ Sync starten</button>
+      </div>
+
+      <div id="lansync-active-box" class="hidden" style="display:flex;flex-wrap:wrap;gap:16px;align-items:center;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:14px;">
+        <div style="background:#ffffff;padding:8px;border-radius:10px;display:flex;align-items:center;justify-content:center;min-width:156px;min-height:156px;">
+          <img id="lansync-qr-img" src="" alt="QR-Code" style="width:144px;height:144px;display:block;">
+        </div>
+        <div style="flex:1;min-width:220px;display:flex;flex-direction:column;gap:8px;">
+          <div style="font-size:12px;color:var(--muted);">4-stellige Einmal-PIN</div>
+          <div id="lansync-pin" style="font-family:Consolas,monospace;font-size:28px;font-weight:800;letter-spacing:6px;color:var(--accent);">----</div>
+          <div style="font-size:12px;color:var(--muted);">Direkt-Link im lokalen WLAN:</div>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <input id="lansync-url-input" class="input" readonly style="flex:1;font-family:Consolas,monospace;font-size:12px;">
+            <button id="lansync-copy-url-btn" class="btn">Kopieren</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:12px 14px;font-size:12.5px;line-height:1.55;color:var(--muted);">
+        <div style="font-weight:700;color:var(--text);margin-bottom:6px;">So funktioniert der 2-Wege-Sync:</div>
+        <ol style="margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px;">
+          <li>PC und Handy müssen im <strong>selben WLAN</strong> sein.</li>
+          <li>Klicke oben auf <strong>„▶ Sync starten“</strong> und scanne den QR-Code mit der Handy-Kamera (oder öffne den Link in Safari / Chrome).</li>
+          <li>Tippe am Handy einmal auf <em>Teilen → „Zum Home-Bildschirm“</em>, um InkVault Mobile wie eine echte App zu speichern (funktioniert danach auch komplett offline).</li>
+          <li>Tippe in InkVault Mobile auf <strong>„⇄ WLAN-Sync“</strong> und wähle die Richtung: <strong>Beide Richtungen (Smart Merge)</strong>, <strong>PC → Handy</strong> oder <strong>Handy → PC</strong> – inklusive Buch-Übertragung in beide Richtungen.</li>
+        </ol>
+      </div>
+
+      <div id="lansync-log-box" class="import-log hidden"></div>
     </div>
   </div>
 </div>
@@ -2108,6 +2165,129 @@
   document.getElementById("replay-tutorial-from-faq").addEventListener("click", () => {
     faqModal.classList.add("hidden");
     openTutorial(0);
+  });
+
+  // ==================== LOCAL MULTI-FORMAT FILE IMPORT ====================
+  const importLocalFilesBtn = document.getElementById("import-local-files-btn");
+  if (importLocalFilesBtn) {
+    importLocalFilesBtn.addEventListener("click", async () => {
+      if (!(window.pywebview && window.pywebview.api && window.pywebview.api.browse_ebook_files)) {
+        showToast("Lokaler Datei-Dialog ist nur in der Desktop-App verfügbar.");
+        return;
+      }
+      const paths = await window.pywebview.api.browse_ebook_files();
+      if (!paths || !paths.length) return;
+      importLocalFilesBtn.disabled = true;
+      importLocalFilesBtn.textContent = "Importiere…";
+      try {
+        const res = await fetch("/api/import/local-files", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ paths })
+        });
+        const data = await res.json();
+        const okCnt = (data.imported || []).length;
+        const errCnt = (data.errors || []).length;
+        if (okCnt > 0) {
+          showToast(`${okCnt} Buch/Bücher importiert${errCnt ? ` (${errCnt} Fehler)` : ""}!`);
+          await loadLibrary();
+        } else {
+          showToast("Import fehlgeschlagen: " + (data.errors?.[0] || data.error || "Unbekannter Fehler"));
+        }
+      } catch (e) {
+        showToast("Fehler beim Datei-Import: " + e.message);
+      } finally {
+        importLocalFilesBtn.disabled = false;
+        importLocalFilesBtn.textContent = "📂 Dateien wählen…";
+      }
+    });
+  }
+
+  // ==================== 2-WAY WLAN-SYNC MODAL ====================
+  const lanSyncModal = document.getElementById("lansync-modal");
+  const lanSyncToggleBtn = document.getElementById("lansync-toggle-btn");
+  const lanSyncStatusText = document.getElementById("lansync-status-text");
+  const lanSyncActiveBox = document.getElementById("lansync-active-box");
+  const lanSyncQrImg = document.getElementById("lansync-qr-img");
+  const lanSyncPinEl = document.getElementById("lansync-pin");
+  const lanSyncUrlInput = document.getElementById("lansync-url-input");
+  const lanSyncLogBox = document.getElementById("lansync-log-box");
+  let lanSyncPollTimer = null;
+  let lanSyncRunning = false;
+
+  function renderLanSyncState(st) {
+    lanSyncRunning = !!(st && st.running);
+    if (lanSyncRunning) {
+      lanSyncStatusText.textContent = `Aktiv im WLAN (${st.ip}:${st.port}) — bereit für Handy-Verbindung`;
+      lanSyncToggleBtn.textContent = "■ Sync stoppen";
+      lanSyncToggleBtn.classList.remove("btn-primary");
+      lanSyncActiveBox.classList.remove("hidden");
+      lanSyncPinEl.textContent = st.pin || "----";
+      lanSyncUrlInput.value = st.url || "";
+      lanSyncQrImg.src = "/api/sync/lan/qr.svg?t=" + (st.startedAt || Date.now());
+    } else {
+      lanSyncStatusText.textContent = "Ausgeschaltet (kein offener Netzwerk-Port)";
+      lanSyncToggleBtn.textContent = "▶ Sync starten";
+      lanSyncToggleBtn.classList.add("btn-primary");
+      lanSyncActiveBox.classList.add("hidden");
+    }
+    const logs = (st && st.logs) || [];
+    if (logs.length) {
+      lanSyncLogBox.classList.remove("hidden");
+      lanSyncLogBox.textContent = logs.map(l => {
+        const d = new Date((l.ts || 0) * 1000).toLocaleTimeString();
+        return `[${d}] ${l.msg}`;
+      }).join("\n");
+      lanSyncLogBox.scrollTop = lanSyncLogBox.scrollHeight;
+    } else {
+      lanSyncLogBox.classList.add("hidden");
+    }
+  }
+
+  async function refreshLanSyncStatus() {
+    try {
+      const res = await fetch("/api/sync/lan/status");
+      const st = await res.json();
+      renderLanSyncState(st);
+    } catch {}
+  }
+
+  document.getElementById("open-lansync-btn").addEventListener("click", async () => {
+    lanSyncModal.classList.remove("hidden");
+    await refreshLanSyncStatus();
+    if (lanSyncPollTimer) clearInterval(lanSyncPollTimer);
+    lanSyncPollTimer = setInterval(async () => {
+      if (lanSyncModal.classList.contains("hidden")) return;
+      await refreshLanSyncStatus();
+    }, 2500);
+  });
+
+  document.getElementById("close-lansync-btn").addEventListener("click", () => {
+    lanSyncModal.classList.add("hidden");
+    if (lanSyncPollTimer) { clearInterval(lanSyncPollTimer); lanSyncPollTimer = null; }
+    loadLibrary();
+  });
+
+  lanSyncToggleBtn.addEventListener("click", async () => {
+    lanSyncToggleBtn.disabled = true;
+    try {
+      const endpoint = lanSyncRunning ? "/api/sync/lan/stop" : "/api/sync/lan/start";
+      const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const st = await res.json();
+      renderLanSyncState(st);
+      showToast(st.running ? "WLAN-Sync gestartet! Scanne den QR-Code am Handy." : "WLAN-Sync gestoppt.");
+    } catch (e) {
+      showToast("WLAN-Sync Fehler: " + e.message);
+    } finally {
+      lanSyncToggleBtn.disabled = false;
+    }
+  });
+
+  document.getElementById("lansync-copy-url-btn").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(lanSyncUrlInput.value);
+      showToast("Link in Zwischenablage kopiert!");
+    } catch {}
   });
 
   // Poll gently for Opera GX extension pushes ONLY when window is focused

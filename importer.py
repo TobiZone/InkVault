@@ -61,12 +61,34 @@ def find_calibredb() -> str:
     candidates = [
         r"C:\Program Files\Calibre2\calibredb.exe",
         r"C:\Program Files (x86)\Calibre2\calibredb.exe",
+        "/Applications/calibre.app/Contents/MacOS/calibredb",
+        "/usr/bin/calibredb",
+        "/usr/local/bin/calibredb",
     ]
     for c in candidates:
         if os.path.exists(c):
             return c
     raise FileNotFoundError(
-        "calibredb.exe nicht gefunden. Bitte sicherstellen, dass Calibre installiert ist."
+        "calibredb nicht gefunden. Bitte sicherstellen, dass Calibre installiert ist."
+    )
+
+
+def find_ebook_convert() -> str:
+    found = shutil.which("ebook-convert")
+    if found:
+        return found
+    candidates = [
+        r"C:\Program Files\Calibre2\ebook-convert.exe",
+        r"C:\Program Files (x86)\Calibre2\ebook-convert.exe",
+        "/Applications/calibre.app/Contents/MacOS/ebook-convert",
+        "/usr/bin/ebook-convert",
+        "/usr/local/bin/ebook-convert",
+    ]
+    for c in candidates:
+        if os.path.exists(c):
+            return c
+    raise FileNotFoundError(
+        "ebook-convert (Calibre) nicht gefunden. Für MOBI/AZW3-Import wird Calibre benötigt."
     )
 
 
@@ -1058,3 +1080,191 @@ def get_job(job_id: str) -> dict[str, Any] | None:
     with JOBS_LOCK:
         job = JOBS.get(job_id)
         return dict(job) if job else None
+
+
+SUPPORTED_LOCAL_EXTS = {".epub", ".fb2", ".txt", ".html", ".htm", ".md", ".pdf", ".mobi", ".azw3"}
+
+
+def _extract_basic_meta(file_path: Path) -> tuple[str, str, bytes | None]:
+    """Extract (title, author, cover_bytes) for EPUB, FB2, HTML, PDF, TXT, MD."""
+    ext = file_path.suffix.lower()
+    title = file_path.stem
+    author = "Unbekannt"
+    cover_bytes: bytes | None = None
+
+    try:
+        if ext == ".epub":
+            t, a, c = _extract_epub_meta(file_path)
+            return t or title, a or author, c
+        if ext == ".fb2":
+            import base64
+            import xml.etree.ElementTree as ET
+
+            root = ET.fromstring(file_path.read_bytes())
+            for elem in root.iter():
+                tag = elem.tag.split("}", 1)[-1]
+                if tag == "book-title" and elem.text and elem.text.strip():
+                    title = elem.text.strip()
+                elif tag == "author":
+                    parts = [
+                        (sub.text or "").strip()
+                        for sub in elem
+                        if sub.tag.split("}", 1)[-1] in ("first-name", "middle-name", "last-name")
+                        and (sub.text or "").strip()
+                    ]
+                    if parts:
+                        author = " ".join(parts)
+                elif tag == "binary" and cover_bytes is None and elem.text:
+                    ctype = (elem.attrib.get("content-type") or "").lower()
+                    if "image" in ctype:
+                        try:
+                            cover_bytes = base64.b64decode(elem.text.strip())
+                        except Exception:
+                            pass
+        elif ext in (".html", ".htm"):
+            soup = BeautifulSoup(file_path.read_text(encoding="utf-8", errors="replace"), "lxml")
+            if soup.title and soup.title.get_text(strip=True):
+                title = soup.title.get_text(strip=True)
+            else:
+                h1 = soup.find("h1")
+                if h1 and h1.get_text(strip=True):
+                    title = h1.get_text(strip=True)
+            meta_a = soup.find("meta", attrs={"name": re.compile(r"author", re.I)})
+            if meta_a and meta_a.get("content"):
+                author = meta_a["content"].strip()
+        elif ext == ".md":
+            for line in file_path.read_text(encoding="utf-8", errors="replace").splitlines()[:30]:
+                if line.startswith("# "):
+                    title = line[2:].strip()
+                    break
+        elif ext == ".pdf":
+            from pypdf import PdfReader
+
+            pr = PdfReader(str(file_path))
+            if pr.metadata:
+                if pr.metadata.title and str(pr.metadata.title).strip():
+                    title = str(pr.metadata.title).strip()
+                if pr.metadata.author and str(pr.metadata.author).strip():
+                    author = str(pr.metadata.author).strip()
+    except Exception:
+        pass
+    return title, author, cover_bytes
+
+
+def import_local_file(
+    src_path: Path,
+    lib_path: Path,
+    library_mode: str = "calibre",
+    title_override: str = "",
+    author_override: str = "",
+) -> dict[str, Any]:
+    """Import a local ebook file (EPUB, FB2, TXT, HTML, MD, PDF, MOBI, AZW3) into Calibre or Standalone."""
+    src_path = Path(src_path)
+    if not src_path.exists():
+        raise FileNotFoundError(f"Datei nicht gefunden: {src_path}")
+    ext = src_path.suffix.lower()
+    if ext not in SUPPORTED_LOCAL_EXTS:
+        raise ValueError(f"Format {ext} wird nicht unterstützt.")
+
+    tmp_dir: Path | None = None
+    work_file = src_path
+    try:
+        # Convert Kindle MOBI/AZW3 to EPUB via Calibre ebook-convert
+        if ext in (".mobi", ".azw3"):
+            conv = find_ebook_convert()
+            tmp_dir = Path(tempfile.mkdtemp(prefix="inkvault_conv_"))
+            out_epub = tmp_dir / f"{src_path.stem}.epub"
+            res = subprocess.run(
+                [conv, str(src_path), str(out_epub)],
+                capture_output=True,
+                text=True,
+                timeout=180,
+                creationflags=NO_WINDOW,
+            )
+            if res.returncode != 0 or not out_epub.exists():
+                raise RuntimeError(f"Konvertierung fehlgeschlagen: {(res.stderr or res.stdout).strip()[:300]}")
+            work_file = out_epub
+            ext = ".epub"
+
+        # If Markdown into Calibre, wrap cleanly into EPUB so Calibre indexes & displays it reliably
+        if ext == ".md" and library_mode == "calibre":
+            tmp_dir = tmp_dir or Path(tempfile.mkdtemp(prefix="inkvault_md_"))
+            raw_md = src_path.read_text(encoding="utf-8", errors="replace")
+            md_title = title_override or src_path.stem
+            lines = raw_md.splitlines()
+            html_parts = []
+            for ln in lines:
+                s = ln.strip()
+                if s.startswith("### "):
+                    html_parts.append(f"<h3>{html.escape(s[4:])}</h3>")
+                elif s.startswith("## "):
+                    html_parts.append(f"<h2>{html.escape(s[3:])}</h2>")
+                elif s.startswith("# "):
+                    if md_title == src_path.stem:
+                        md_title = s[2:].strip()
+                    html_parts.append(f"<h1>{html.escape(s[2:])}</h1>")
+                elif s in ("---", "***", "___"):
+                    html_parts.append("<hr/>")
+                elif s:
+                    html_parts.append(f"<p>{html.escape(s)}</p>")
+            out_epub = tmp_dir / f"{src_path.stem}.epub"
+            build_epub_from_chapters(out_epub, md_title, author_override or "Unbekannt", [(md_title, "\n".join(html_parts))])
+            work_file = out_epub
+            ext = ".epub"
+
+        meta_title, meta_author, cover_bytes = _extract_basic_meta(work_file)
+        final_title = (title_override or meta_title or work_file.stem).strip()
+        final_author = (author_override or meta_author or "Unbekannt").strip()
+
+        if library_mode == "standalone":
+            lib_path.mkdir(parents=True, exist_ok=True)
+            books_dir = lib_path / "books"
+            covers_dir = lib_path / "covers"
+            books_dir.mkdir(parents=True, exist_ok=True)
+            covers_dir.mkdir(parents=True, exist_ok=True)
+            db_file = lib_path / "inkvault_library.json"
+            if db_file.exists():
+                db = json.loads(db_file.read_text(encoding="utf-8"))
+            else:
+                db = {"next_id": 1, "books": []}
+
+            new_id = int(db.get("next_id", 1))
+            db["next_id"] = new_id + 1
+            safe_stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", final_title)[:60].strip("_") or f"book_{new_id}"
+            fname = f"{new_id}_{safe_stem}{ext}"
+            dest = books_dir / fname
+            shutil.copy2(work_file, dest)
+
+            cover_name = ""
+            if cover_bytes:
+                cover_name = f"{new_id}_cover.jpg"
+                (covers_dir / cover_name).write_bytes(cover_bytes)
+
+            db["books"].append(
+                {
+                    "id": new_id,
+                    "title": final_title,
+                    "authors": final_author,
+                    "series": "",
+                    "series_index": None,
+                    "file": fname,
+                    "format": ext.lstrip(".").upper(),
+                    "cover": cover_name,
+                    "file_size": dest.stat().st_size,
+                    "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                }
+            )
+            db_file.write_text(json.dumps(db, ensure_ascii=False, indent=2), encoding="utf-8")
+            return {"ok": True, "id": new_id, "title": final_title, "format": ext.lstrip(".").upper()}
+
+        # Calibre mode
+        bid = import_epub_into_calibre(
+            work_file,
+            lib_path,
+            title_override=final_title if ext != ".epub" else title_override,
+            author_override=final_author if ext != ".epub" else author_override,
+        )
+        return {"ok": True, "id": bid, "title": final_title, "format": ext.lstrip(".").upper()}
+    finally:
+        if tmp_dir and tmp_dir.exists():
+            shutil.rmtree(tmp_dir, ignore_errors=True)
