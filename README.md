@@ -1,124 +1,88 @@
-<div align="center">
+<p align="center">
+  <img src="assets/icon256.png" alt="InkVault" width="96" />
+</p>
 
-<img src="assets/icon256.png" alt="InkVault Logo" width="120" />
+<h1 align="center">InkVault</h1>
 
-# InkVault
-
-**AMOLED Desktop Webnovel & EPUB Reader für Windows — schnell, leichtgewichtig, 0 % Hintergrundlast.**
-
-[![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/TobiZone/InkVault/releases/latest)
-[![Release v1.0.0](https://img.shields.io/badge/Release-v1.0.0-8b5cf6?style=for-the-badge)](https://github.com/TobiZone/InkVault/releases/latest)
-[![Zero Daemon](https://img.shields.io/badge/Hintergrundlast-0%25%20%28Kein%20Daemon%29-38bdf8?style=for-the-badge)](#)
-[![Browser Extension](https://img.shields.io/badge/Extension-Opera%20GX%20%7C%20Chrome%20%7C%20Edge%20%7C%20Brave-22c55e?style=for-the-badge)](#browser-extension)
-
-### [⬇️ InkVault-Setup.exe herunterladen (Latest Release)](https://github.com/TobiZone/InkVault/releases/latest)
-
-</div>
+<p align="center">
+  Ein schlichter AMOLED-Desktop-Reader für Webnovels und EPUBs unter Windows.<br />
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: InkVault-Setup.exe (v1.0.0)</strong></a>
+</p>
 
 ---
 
-## ✨ Warum InkVault?
+Ich wollte einen Windows-Reader, der bei langen Webnovels (1.000+ Kapitel) nicht laggt, echtes AMOLED-Schwarz kann, meine bestehende Calibre-Bibliothek direkt mitnutzt (oder komplett ohne Calibre läuft) und beim Schließen wirklich komplett aus ist – ohne Hintergrundprozesse, Tray-Icons oder offene Terminalfenster.
 
-**InkVault** ist ein nativer Windows-Desktop-Reader speziell für lange Webnovels, Fanfictions und EPUB-Serien. Statt schwerer Browser-Tabs oder träger E-Book-Programme öffnet sich InkVault in einem eigenen AMOLED-Fenster (**WebView2**) — **ohne sichtbares Terminal und ohne Hintergrundprozess**. Schließt du das Fenster, fährt alles sofort zu 100 % herunter.
+## Was drin ist
 
----
+**Lesen & Navigation**
+- **Infinite Scroll mit kleinem RAM-Fenster:** Kapitel laden beim Scrollen automatisch nach, im DOM bleiben aber immer nur maximal 6 Kapitel gleichzeitig.
+- **Nahtloser Band-Wechsel:** Am Ende eines Serien-Bands gibt es unten einen Button, um direkt zum nächsten Teil zu springen, ohne die App neu zu laden.
+- **Volltextsuche (`Strg+K`):** Durchsucht das komplette EPUB über alle Kapitel. Treffer werden in einer Seitenleiste pro Kapitel angezeigt, im Text markiert und lassen sich per `◀ / ▶` durchsteppen (`✕` räumt die Markierungen wieder weg).
+- **Zen-Modus & Lesezeichen:** Randloses Vollbild per `F`, Lesezeichen inkl. kurzer Notiz per `B` und 4 Themes (AMOLED, Dark, Sepia, Hell).
 
-## 🚀 Features
+**Bibliothek & Verwaltung**
+- **Weiterlesen-Banner & Filter:** Zuletzt gelesenes Buch immer ganz oben; dazu Filter (Alle, Am Lesen, Ungelesen, Fertig, Favoriten), Serien-Badges (`#1`, `#2`, `#3`) und Sortierung nach Fortschritt, Hinzugefügt, Serie oder Titel (auf-/absteigend).
+- **Calibre oder Eigenständig:** Funktioniert direkt auf einer bestehenden Calibre-Bibliothek (Calibre muss dafür nicht laufen) oder komplett ohne Calibre in `Dokumente\InkVault-Bibliothek`. In der App lässt sich jederzeit per Klick zwischen beiden wechseln – beim Trennen werden alle Bücher, Cover und Lesestände kopiert, beim Zusammenführen alles sauber nach Calibre importiert.
+- **JSON-Backup:** Ein-Klick-Export/Import (`inkvault-backup.json`) für Lesefortschritt, Favoriten, Lesezeichen, Quell-URLs und Einstellungen. Beim Import auf einem anderen PC werden die Bücher automatisch über den Titel wieder zugeordnet.
+- **Schnellstart & Hilfe:** Beim ersten Start gibt es eine kurze Basis-Tour (abschaltbar über „Nicht mehr anzeigen“), und unter *Hilfe & FAQ* sind alle Funktionen und Shortcuts erklärt.
 
-| Bereich | Was InkVault kann |
+**Story-Import & Updates**
+- **Direkt-Importer:** Links von SpaceBattles, Sufficient Velocity, AO3, Questionable Questing, FanFiction.net, r/HFY u. a. lassen sich direkt als EPUB laden. AO3-Serien und verlinkte Forum-Sequels werden automatisch erkannt und chronologisch sortiert.
+- **In-Place Kapitel-Updates:** Über den `↻`-Button an einem Buch werden neue Kapitel direkt in die bestehende EPUB geschrieben, ohne Duplikate anzulegen oder die Leseposition zu verlieren.
+
+## Installation
+
+1. `InkVault-Setup.exe` aus den [Releases](https://github.com/TobiZone/InkVault/releases/latest) herunterladen und starten.
+2. Zielordner, Bibliotheks-Modus (Calibre oder Eigenständig) und Verknüpfungen auswählen.
+3. Optional am Ende den Browser für die Extension auswählen (der Installer erkennt den Windows-Standardbrowser sowie Opera GX, Opera, Chrome, Edge, Brave und Vivaldi).
+
+Die App registriert sich ganz normal unter *Windows → Apps & Features* und lässt sich dort jederzeit sauber deinstallieren.
+
+## Browser-Extension
+
+Im Installationsordner liegt unter `extension/` eine passive Manifest-V3-Extension (*InkVault — Send Tabs*). Sie läuft nur, wenn man tatsächlich aufs Icon klickt (kein Background-Worker).
+
+Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – entweder als Links (optional als 1-Klick-Sofort-Import) oder direkt als bereits gerendertes HTML aus dem Tab, falls eine Seite direkte Requests blockt.
+
+## Shortcuts im Reader
+
+| Taste | Funktion |
 | :--- | :--- |
-| **📖 Infinite-Scroll Reader** | Nahtloses Nachladen von Kapiteln beim Scrollen mit **6-Kapitel-RAM-Fenster** (extrem niedriger RAM-Verbrauch auch bei 1.500+ Kapiteln). |
-| **➡️ Smooth „Nächster Band“** | Am Ende eines Serien-Bands erscheint automatisch ein Button, der **Band #2 nahtlos im Reader** lädt — ohne harten Reload. |
-| **🔍 Volltextsuche (`Strg+K`)** | Durchsucht **alle Kapitel** des gesamten EPUBs in Sekundenbruchteilen, zeigt Treffer pro Kapitel in einer Seitenleiste, markiert alle Treffer im Text und bietet einen **`◀ 2 / 10 ▶`-Stepper** (inkl. `✕` zum sauberen Schließen). |
-| **⛶ Zen-Vollbild & 🔖 Lesezeichen** | Echtes randloses Vollbild per Taste **`F`**, Kapitel-Lesezeichen mit optionaler Notiz (**`B`**) und 4 Themes (**AMOLED, Dark, Sepia, Hell**). |
-| **⭐ Bibliothek & Filter** | **Weiterlesen-Banner** ganz oben (1 Klick → exakt letzte Zeile), Status-Pills (*Alle / Am Lesen / Ungelesen / Fertig / ★ Favoriten*), Serien-Badges (`#1`, `#2`, `#3`) und Sortierung (*Zuletzt gelesen, Fortschritt %, Hinzugefügt am, Serie chronologisch, Titel A–Z*) mit **`↑ / ↓`-Toggle**. |
-| **⬇️ Story- & Reihen-Importer** | Importiert Links von **SpaceBattles, Sufficient Velocity, AO3, Questionable Questing, FanFiction.net, r/HFY** u. v. m. direkt als EPUB. Erkennt AO3-Serien & verlinkte Forum-Sequels automatisch und sortiert sie **chronologisch**. |
-| **↻ In-Place Kapitel-Updates** | Ein Klick auf `↻` an laufenden Storys prüft auf neue Kapitel und **aktualisiert die bestehende EPUB direkt in-place** — keine Duplikate, exakte Leseposition bleibt erhalten. |
-| **📚 Calibre ↔ Eigenständig** | Läuft direkt auf einer **Calibre-Bibliothek** (Calibre muss **nie** offen sein!) **oder komplett eigenständig ohne Calibre** (`Dokumente\InkVault-Bibliothek`). In der App jederzeit per 1 Klick **mit Calibre mergen** (inkl. sauberem Entfernen des alten Ordners) oder **von Calibre trennen** (kopiert alle Bücher, Cover & Lesestände 1:1 mit). |
-| **☁ Cloud-Feeling Backup** | 1-Klick-Export & -Import (`inkvault-backup.json`) für alle Lesestände, Favoriten, Lesezeichen, Quell-URLs & Einstellungen — mit **automatischem Titel-Matching** beim PC-Wechsel! |
-| **🎓 Basis-Tutorial & ❓ FAQ** | Animiertes 5-Schritte-Schnellstart-Tutorial beim ersten Start (mit *„Nicht mehr anzeigen“* & jederzeit wiederholbar) plus vollständiges Hilfe- & FAQ-Modal direkt in der App. |
+| `Strg + K` | Volltextsuche im gesamten Buch |
+| `F` | Vollbild an / aus |
+| `B` | Lesezeichen setzen |
+| `T` | Inhaltsverzeichnis & Lesezeichen |
+| `S` | Lese-Einstellungen |
+| `Esc` | Seitenleiste schließen / Vollbild verlassen |
 
----
+## Selbst bauen (Entwicklung)
 
-## 📥 Installation (Windows 10 / 11)
-
-1. Lade die neueste **`InkVault-Setup.exe`** aus den [GitHub Releases](https://github.com/TobiZone/InkVault/releases/latest) herunter.
-2. Starte `InkVault-Setup.exe` — der Custom-AMOLED-Installer führt dich in 3 Schritten durch:
-   * **Schritt 1:** Zielordner wählen, **Calibre-Bibliothek** oder **Eigenständige InkVault-Bibliothek** auswählen, Desktop-/Startmenü-Verknüpfungen anhaken.
-   * **Schritt 2:** Automatische Erkennung deines **Windows-Standardbrowsers** & weiterer Chromium-Browser für die optionale Browser-Extension.
-   * **Schritt 3:** Installation + echter Windows-Deinstaller unter *Windows → Apps & Features*.
-
----
-
-## 🧩 Browser-Extension
-
-Die mitgelieferte Extension **`InkVault — Send Tabs`** (im Ordner `extension/` deiner Installation) ist **100 % passiv** (Manifest V3, kein Hintergrund-Worker — läuft ausschließlich beim Klick aufs Icon).
-
-* **Kompatible Browser:** Opera GX, Opera, Google Chrome, Microsoft Edge, Brave, Vivaldi
-* **Funktionen:**
-  * Schickt 1 oder mehrere offene Story-Tabs **inklusive deiner eingeloggten Browser-Session** an InkVault
-  * **⚡ 1-Klick Sofort-Import** (direkt in deine Bibliothek ohne Vorschau)
-  * **📄 Geladenes HTML direkt aus Tabs erfassen** (funktioniert auf jeder Webseite, die du im Browser lesen kannst!)
-
----
-
-## ⌨️ Tastatur-Shortcuts im Reader
-
-| Taste | Aktion |
-| :--- | :--- |
-| `Strg + K` | Volltextsuche im gesamten Buch öffnen |
-| `F` | Zen-Vollbild ein / aus |
-| `B` | Lesezeichen an aktueller Stelle setzen |
-| `T` | Inhaltsverzeichnis & Lesezeichen öffnen |
-| `S` | Lese-Einstellungen (Theme, Schrift, Breite) öffnen |
-| `Esc` | Drawer schließen / Vollbild verlassen |
-
----
+Voraussetzungen: Windows 10/11, Python 3.13+, `pip install pywebview pyinstaller pillow fanficfare beautifulsoup4 lxml requests ebooklib`.
 
 <details>
-<summary><strong>🛠️ Technische Architektur, API &amp; Build-Anleitung (für Entwickler)</strong></summary>
+<summary>Projektstruktur, lokale API &amp; Build-Befehle anzeigen</summary>
 
-### Dateistruktur
+### Struktur
+- `app.py` – `pywebview` Desktop-Fenster (WebView2), JS-Bridge für Vollbild & Ordnerauswahl, startet/stoppt den lokalen Server.
+- `reader.py` – Lokaler HTTP-Server (`127.0.0.1:8765`), Calibre/Standalone-Bibliothek, EPUB-Parser, Volltextsuche, Backup & Merge/Detach.
+- `importer.py` – Serien-Scanner (AO3, XenForo, Reddit/HFY), FanFicFare- & HTML-EPUB-Builder, Duplikat-Schutz, In-Place-Update.
+- `ui.html` – Komplette Oberfläche.
+- `extension/` – Manifest-V3-Browser-Extension.
+- `installer/` – Custom-Setup (`setup_app.py`, `setup_ui.html`).
 
-| Datei / Ordner | Zweck |
-| :--- | :--- |
-| `app.py` | Nativer Windows-Desktop-Wrapper (`pywebview` / Edge WebView2, `SetCurrentProcessExplicitAppUserModelID`, JS-Bridge für Vollbild & Ordner-Dialog, sauberer Server-Shutdown beim Schließen) |
-| `reader.py` | Eingebetteter HTTP-Server (`127.0.0.1:8765`, CORS aktiv), Dual-Mode-Bibliothek (`calibre` / `standalone`), EPUB-Parser & Cache, Volltextsuche, Lesezeichen, Favoriten, Smart-Backup, Merge & Detach |
-| `importer.py` | Reihen-/Sequel-Scanner (AO3, XenForo Same-Author chronologisch, Reddit/r/HFY, Generic), EPUB-Engine (FanFicFare In-Process/CLI, Reddit-Wiki, Universal-HTML-Extractor), Duplikat-Schutz, In-Place Kapitel-Update (`fanficfare -u` + `calibredb add_format`), `CREATE_NO_WINDOW` |
-| `ui.html` | Komplette Frontend-UI (Bibliothek, Reader, Search-Sidebar, Import-Modal, Bibliothek- & Backup-Modal, animiertes Basis-Tutorial, Hilfe- & FAQ-Modal) |
-| `assets/inkvault.ico` & `icon256.png` | Transparentes abgerundetes Squircle-Icon (Konzept B) |
-| `extension/` | Passive Manifest-V3-Browser-Extension (`manifest.json`, `popup.html`, `popup.js`, `icon16/48/128.png`) |
-| `installer/setup_app.py` & `setup_ui.html` | Custom-AMOLED-Installer (`pywebview`), Windows-Standardbrowser-Erkennung, Calibre/Standalone-Auswahl, Shortcuts & Windows-Uninstall-Registry (`HKCU\...\Uninstall\InkVault`) |
-| `version_info.txt` & `installer/setup_version.txt` | Windows-Versionsressourcen für Task-Manager & Dateieigenschaften |
+### Lokale Daten
+Einstellungen, Lesestände, Favoriten und Lesezeichen liegen in `%APPDATA%\InkVault\state.json`, damit sie bei Updates erhalten bleiben.
 
-### Persistenter Zustand (`%APPDATA%\InkVault\state.json`)
-
-Speichert `library_mode`, `library_path`, `tutorial_dismissed`, `settings`, `progress`, `favorites`, `bookmarks` und `source_urls` außerhalb des Programmordners (überlebt Updates/Neuinstallationen).
-
-### Lokale HTTP-API (`127.0.0.1:8765`)
-
-* `GET /`, `GET /favicon.png` — UI & Icon
-* `GET /api/books` — Buchliste inkl. `series`, `series_index`, `progress`, `favorite`, `bookmarkCount`, `sourceUrl`, `library_mode`, `tutorial_dismissed`
-* `GET /api/cover/<id>` — Buchcover
-* `GET /api/book/<id>/manifest` — Kapitel, TOC, Lesezeichen, Fortschritt & `nextBook`
-* `GET /api/book/<id>/chapter/<idx>` — Bereinigtes Kapitel-HTML
-* `GET /api/book/<id>/search?q=...` — Volltextsuche über alle Kapitel
-* `POST /api/progress`, `/api/favorite`, `/api/bookmark/add`, `/api/bookmark/delete`, `/api/settings`
-* `GET /api/backup/export` & `POST /api/backup/import` — Smart-Backup mit Titel-Matching
-* `POST /api/library/detach-to-standalone` & `POST /api/library/merge-to-calibre` — Calibre ↔ Eigenständig Migration
-* `POST /api/import/scan`, `/api/import/start`, `GET /api/import/status/<jobId>`, `POST /api/book/<id>/update`
-* `POST /api/import/queue-from-extension` & `GET /api/import/pending`
-
-### Build-Befehle (PowerShell, Python 3.13)
-
+### Build (PowerShell)
 ```powershell
-# 1. InkVault.exe bauen
+# 1. App bauen
 python -m PyInstaller --noconfirm --clean --noconsole --onedir --name InkVault `
   --icon "assets\inkvault.ico" --version-file "version_info.txt" `
   --add-data "ui.html;." --add-data "assets;assets" --add-data "extension;extension" `
   --collect-all fanficfare --collect-all webview app.py
 
-# 2. Payload zippen & InkVault-Setup.exe bauen
+# 2. Installer bauen
 Copy-Item "assets\icon256.png" "installer\icon256.png" -Force
 Remove-Item "installer\inkvault_payload.zip" -ErrorAction SilentlyContinue
 Compress-Archive -Path "dist\InkVault\*" -DestinationPath "installer\inkvault_payload.zip" -CompressionLevel Optimal
@@ -131,15 +95,10 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 
 </details>
 
----
+## Changelog
 
-## 📝 Changelog
-
-### v1.0.0 (2026-12-24)
-* Erstveröffentlichung von **InkVault** + **InkVault-Setup.exe**
-* Nativer AMOLED Desktop-Reader (`pywebview` / WebView2, 0 % Hintergrundlast, Konzept-B-Icon)
-* Infinite Scroll (6-Kapitel-RAM-Fenster), Smooth „Nächster Band“-Übergang, `Strg+K` Volltextsuche mit Highlighting & `◀ X/Y ▶`-Stepper, Zen-Vollbild (`F`), Kapitel-Lesezeichen (`🔖`)
-* Story- & Reihen-Importer mit chronologischer Sortierung, Duplikat-Schutz & In-Place Kapitel-Updates (`↻`)
-* Dual-Mode Bibliothek (**Calibre ↔ Eigenständig**) inkl. 1-Klick Merge & Trennen + Smart-JSON-Backup
-* Animiertes Basis-Tutorial + vollständiges Hilfe- & FAQ-Modal
-* 100 % passive Manifest-V3-Browser-Extension (Opera GX, Opera, Chrome, Edge, Brave, Vivaldi)
+**v1.0.0** (2026-12-24)
+- Erstveröffentlichung (`InkVault` + `InkVault-Setup.exe`)
+- Infinite Scroll, Smooth Band-Wechsel, Volltextsuche (`Strg+K`), Zen-Vollbild (`F`), Lesezeichen (`B`)
+- Story- & Reihen-Importer, In-Place Kapitel-Updates, Calibre/Standalone-Modus inkl. Merge & Trennen, JSON-Backup
+- Passive Browser-Extension & Basis-Tutorial + FAQ
