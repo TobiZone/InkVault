@@ -317,106 +317,42 @@ existingUpdateBtn.addEventListener("click", async () => {
   }
 });
 
-const XENFORO_HOSTS = new Set([
-  "forums.spacebattles.com",
-  "forums.sufficientvelocity.com",
-  "forum.questionablequesting.com"
-]);
-
-function normalizeXenforoUrl(u) {
-  try {
-    const p = new URL(u);
-    if (!XENFORO_HOSTS.has(p.hostname.toLowerCase())) return null;
-    const m = p.pathname.match(/\/threads\/([^/]+\.\d+)/i);
-    if (!m) return null;
-    return `${p.protocol}//${p.hostname}/threads/${m[1]}/`;
-  } catch {
-    return null;
+chrome.runtime.onMessage.addListener((msg) => {
+  if (msg && msg.type === "SCAN_PROGRESS") {
+    if (msg.message) setStatus(msg.message);
+    if (typeof msg.pct === "number") setProgress(msg.pct);
   }
-}
+});
 
-function extractXenforoTid(u) {
-  const m = String(u || "").match(/\/threads\/[^/]+\.(\d+)/i);
-  return m ? m[1] : null;
-}
-
-function extractXenforoSequelLinks(baseUrl, htmlStr) {
+// Executed inside an already-open tab to extract HTML, linked thread URLs & last-page URL
+function inspectOpenTabInPage() {
+  const html = document.documentElement.outerHTML;
   const links = [];
-  try {
-    const doc = new DOMParser().parseFromString(htmlStr, "text/html");
-    const baseHost = new URL(baseUrl).hostname.toLowerCase();
-    const baseTid = extractXenforoTid(baseUrl);
-    const seen = new Set(baseTid ? [baseTid] : []);
-    // Scan first post body + author signature + any threadmark header links
-    const containers = [
-      doc.querySelector("article.message .message-body .bbWrapper"),
-      doc.querySelector("article.message .message-signature"),
-      doc.querySelector(".threadmarkListingHeader"),
-    ].filter(Boolean);
-    for (const c of containers) {
-      c.querySelectorAll("a[href]").forEach(a => {
-        try {
-          const abs = new URL(a.getAttribute("href"), baseUrl).href;
-          const norm = normalizeXenforoUrl(abs);
-          if (!norm || new URL(norm).hostname.toLowerCase() !== baseHost) return;
-          const tid = extractXenforoTid(norm);
-          if (tid && !seen.has(tid)) {
-            seen.add(tid);
-            links.push(norm);
-          }
-        } catch {}
-      });
-    }
-  } catch {}
-  return links;
-}
-
-function extractLastThreadmarkUrl(baseUrl, htmlStr) {
-  try {
-    const doc = new DOMParser().parseFromString(htmlStr, "text/html");
-    // SpaceBattles/XenForo "Latest threadmark" or "Threadmarks" page link
-    const el = doc.querySelector("a[href*='reader'], a[href*='threadmarks']");
-    if (!el) return "";
-    // Prefer direct "last" page if pagination exists
-    const lastPage = doc.querySelector(".pageNav-main .pageNav-page:last-child a[href]");
-    if (lastPage) return new URL(lastPage.getAttribute("href"), baseUrl).href;
-    return "";
-  } catch {
-    return "";
-  }
-}
-
-async function captureUrlInBackgroundTab(url) {
-  let tmpTab = null;
-  try {
-    tmpTab = await chrome.tabs.create({ url, active: false });
-    await new Promise(resolve => {
-      let done = false;
-      const finish = () => {
-        if (done) return;
-        done = true;
-        chrome.tabs.onUpdated.removeListener(onUpd);
-        clearTimeout(timer);
-        resolve();
-      };
-      const onUpd = (tabId, info) => {
-        if (tabId === tmpTab.id && info.status === "complete") finish();
-      };
-      const timer = setTimeout(finish, 9500);
-      chrome.tabs.onUpdated.addListener(onUpd);
+  const seen = new Set();
+  const containers = [
+    document.querySelector("article.message .message-body .bbWrapper"),
+    document.querySelector("article.message .message-signature"),
+    document.querySelector(".threadmarkListingHeader")
+  ].filter(Boolean);
+  for (const c of containers) {
+    c.querySelectorAll("a[href]").forEach(a => {
+      try {
+        const abs = new URL(a.getAttribute("href"), location.href).href;
+        if (!seen.has(abs)) {
+          seen.add(abs);
+          links.push(abs);
+        }
+      } catch {}
     });
-    const res = await chrome.scripting.executeScript({
-      target: { tabId: tmpTab.id },
-      func: () => document.documentElement.outerHTML
-    });
-    return res?.[0]?.result || "";
-  } catch {
-    return "";
-  } finally {
-    if (tmpTab && tmpTab.id) {
-      try { await chrome.tabs.remove(tmpTab.id); } catch {}
-    }
   }
+  let lastPageUrl = "";
+  const lastPage = document.querySelector(".pageNav-main .pageNav-page:last-child a[href]");
+  if (lastPage) {
+    try {
+      lastPageUrl = new URL(lastPage.getAttribute("href"), location.href).href;
+    } catch {}
+  }
+  return { html, links, lastPageUrl };
 }
 
 sendUrlsBtn.addEventListener("click", async () => {
@@ -425,81 +361,32 @@ sendUrlsBtn.addEventListener("click", async () => {
   sendUrlsBtn.disabled = true;
   setStatus("Sammle Session & Tab-Infos für InkVault…");
   try {
-    const cookiesByDomain = await collectCookiesForTabs(selected);
+    let cookiesByDomain = await collectCookiesForTabs(selected);
+    const initialCaptures = {};
     const tabHtmlByUrl = {};
     for (const tab of selected) {
       try {
         const res = await chrome.scripting.executeScript({
           target: { tabId: tab.id },
-          func: () => document.documentElement.outerHTML
+          func: inspectOpenTabInPage
         });
-        if (res?.[0]?.result) tabHtmlByUrl[tab.url] = res[0].result;
+        if (res?.[0]?.result?.html) {
+          initialCaptures[tab.url] = res[0].result;
+          tabHtmlByUrl[tab.url] = res[0].result.html;
+        }
       } catch {}
     }
 
-    // For XenForo (SpaceBattles / SV / QQ) with sequel discovery enabled:
-    // Load linked sequel threads cleanly via brief background tabs in the user's own browser
+    // Use the exact same shared background-tab sequel scanner in background.js
     if (optDiscover.checked) {
-      const seenTids = new Set();
-      const queue = [];
-      for (const tab of selected) {
-        const norm = normalizeXenforoUrl(tab.url);
-        const tid = extractXenforoTid(norm);
-        if (norm && tid && tabHtmlByUrl[tab.url]) {
-          seenTids.add(tid);
-          for (const link of extractXenforoSequelLinks(norm, tabHtmlByUrl[tab.url])) {
-            const ltid = extractXenforoTid(link);
-            if (ltid && !seenTids.has(ltid)) {
-              seenTids.add(ltid);
-              queue.push({ url: link, depth: 1 });
-            }
-          }
-        }
-      }
-      const MAX_BG_SEQUELS = 8;
-      let scannedBg = 0;
-      while (queue.length && scannedBg < MAX_BG_SEQUELS) {
-        const { url, depth } = queue.shift();
-        scannedBg++;
-        setStatus(`🔍 Lese Sequel ${scannedBg} im Hintergrund-Tab…`);
-        setProgress(Math.round((scannedBg / Math.min(MAX_BG_SEQUELS, scannedBg + queue.length)) * 85));
-        const seqHtml = await captureUrlInBackgroundTab(url);
-        if (seqHtml) {
-          tabHtmlByUrl[url] = seqHtml;
-          if (depth < 3) {
-            let foundNext = extractXenforoSequelLinks(url, seqHtml).filter(l => !seenTids.has(extractXenforoTid(l)));
-            // If no newer sequel in first post/signature, check the thread's last page (epilogue / author note)
-            if (!foundNext.length && scannedBg < MAX_BG_SEQUELS) {
-              const lastPg = extractLastThreadmarkUrl(url, seqHtml);
-              if (lastPg) {
-                setStatus(`🔍 Prüfe Ende von Sequel ${scannedBg} auf weitere Bände…`);
-                const lastHtml = await captureUrlInBackgroundTab(lastPg);
-                if (lastHtml) {
-                  // Scan all posts on last page for same-host thread links
-                  const ldoc = new DOMParser().parseFromString(lastHtml, "text/html");
-                  const baseHost = new URL(url).hostname.toLowerCase();
-                  ldoc.querySelectorAll("article.message .message-body .bbWrapper a[href]").forEach(a => {
-                    try {
-                      const abs = new URL(a.getAttribute("href"), lastPg).href;
-                      const norm = normalizeXenforoUrl(abs);
-                      const ntid = extractXenforoTid(norm);
-                      if (norm && ntid && new URL(norm).hostname.toLowerCase() === baseHost && !seenTids.has(ntid) && Number(ntid) > Number(extractXenforoTid(url) || 0)) {
-                        foundNext.push(norm);
-                      }
-                    } catch {}
-                  });
-                }
-              }
-            }
-            for (const nextLink of foundNext) {
-              const ntid = extractXenforoTid(nextLink);
-              if (ntid && !seenTids.has(ntid)) {
-                seenTids.add(ntid);
-                queue.push({ url: nextLink, depth: depth + 1 });
-              }
-            }
-          }
-        }
+      const scanRes = await chrome.runtime.sendMessage({
+        type: "SCAN_XENFORO_POPUP",
+        seedUrls: selected.map(t => t.url),
+        initialCaptures
+      });
+      if (scanRes && scanRes.ok) {
+        Object.assign(tabHtmlByUrl, scanRes.tabHtmlByUrl || {});
+        cookiesByDomain = { ...cookiesByDomain, ...(scanRes.cookiesByDomain || {}) };
       }
       setProgress(null);
     }

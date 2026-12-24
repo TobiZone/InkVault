@@ -978,7 +978,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.6.0</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.6.1</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -3305,7 +3305,9 @@
   const suScanSeqBtn = document.getElementById("su-scan-sequels-btn");
   const suImportSeqBtn = document.getElementById("su-import-sequels-btn");
   let suFoundSequels = [];
+  let suCookiesByDomain = {};
   let suPollTimer = null;
+  let suExtPollTimer = null;
 
   function openStoryUpdatesModal() {
     const withUrl = allBooks.filter(b => b.sourceUrl && b.sourceUrl.trim());
@@ -3321,6 +3323,7 @@
     suRunBtn.classList.remove("btn-success");
     suRunBtn.textContent = "↻ Ausgewählte aktualisieren";
     suFoundSequels = [];
+    suCookiesByDomain = {};
 
     if (!withUrl.length) {
       suStoriesList.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:10px 4px;">Keine Storys mit gespeicherter Quell-URL vorhanden. Du kannst bei jedem Buch über ✎ eine Quell-URL hinterlegen.</div>`;
@@ -3340,6 +3343,7 @@
 
   function closeStoryUpdatesModal() {
     if (suPollTimer) { clearInterval(suPollTimer); suPollTimer = null; }
+    if (suExtPollTimer) { clearInterval(suExtPollTimer); suExtPollTimer = null; }
     suModal.classList.add("hidden");
   }
 
@@ -3397,32 +3401,106 @@
     }, 900);
   }
 
+  function renderDiscoveredSequels(sequels, checkedCount, viaExt = false) {
+    suFoundSequels = sequels || [];
+    if (suFoundSequels.length) {
+      suSequelsSec.classList.remove("hidden");
+      suSequelsList.innerHTML = suFoundSequels.map((s, idx) => `
+        <label class="upd-row" style="cursor:pointer;">
+          <input type="checkbox" class="su-seq-cb" value="${idx}" checked>
+          <div class="upd-row-meta">
+            <div class="upd-row-title">${escapeHtml(s.title)}</div>
+            <div class="upd-row-sub">Fortsetzung zu „${escapeHtml(s.fromBookTitle)}“${s.series ? ` · Serie: ${escapeHtml(s.series)}` : ""}</div>
+          </div>
+        </label>
+      `).join("");
+      suSequelsStatus.textContent = `✨ ${suFoundSequels.length} neue Fortsetzung(en) entdeckt!`;
+    } else {
+      suSequelsSec.classList.add("hidden");
+      suSequelsStatus.textContent = viaExt
+        ? `✓ ${checkedCount || 0} Story(s) über Browser-Extension geprüft — keine neuen Sequels gefunden.`
+        : `✓ ${checkedCount || 0} Story(s) geprüft — keine neuen Sequels gefunden (Tipp: InkVault Browser-Extension v1.6.1+ neu laden).`;
+    }
+  }
+
   suScanSeqBtn?.addEventListener("click", async () => {
+    const selectedIds = Array.from(suStoriesList.querySelectorAll(".su-book-cb:checked")).map(c => Number(c.value));
     suScanSeqBtn.disabled = true;
-    suSequelsStatus.textContent = "🔍 Durchsuche deine Storys nach neuen Sequels…";
+    if (suExtPollTimer) { clearInterval(suExtPollTimer); suExtPollTimer = null; }
+    suProgWrap.classList.remove("hidden");
+    suProgBar.classList.remove("done");
+    suProgBar.style.width = "8%";
+    suProgPct.textContent = "8%";
+    suProgLabel.textContent = "Starte Sequel-Scan über Browser-Extension…";
+    suSequelsStatus.textContent = "🔗 Öffne InkVault-Extension im Browser (Tab schließt sich automatisch)…";
+
     try {
-      const r = await fetch("/api/books/check-sequels", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const r = await fetch("/api/books/check-sequels-via-extension", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bookIds: selectedIds })
+      });
       const d = await r.json();
-      suFoundSequels = d.sequels || [];
-      if (suFoundSequels.length) {
-        suSequelsSec.classList.remove("hidden");
-        suSequelsList.innerHTML = suFoundSequels.map((s, idx) => `
-          <label class="upd-row" style="cursor:pointer;">
-            <input type="checkbox" class="su-seq-cb" value="${idx}" checked>
-            <div class="upd-row-meta">
-              <div class="upd-row-title">${escapeHtml(s.title)}</div>
-              <div class="upd-row-sub">Fortsetzung zu „${escapeHtml(s.fromBookTitle)}“${s.series ? ` · Serie: ${escapeHtml(s.series)}` : ""}</div>
-            </div>
-          </label>
-        `).join("");
-        suSequelsStatus.textContent = `✨ ${suFoundSequels.length} neue Fortsetzung(en) entdeckt!`;
-      } else {
-        suSequelsSec.classList.add("hidden");
-        suSequelsStatus.textContent = `✓ ${d.checked || 0} Story(s) geprüft — keine neuen Sequels gefunden (oder Seite erfordert Browser-Extension).`;
-      }
+      if (!r.ok || !d.scanId) throw new Error(d.error || "Extension-Scan konnte nicht gestartet werden");
+
+      const scanId = d.scanId;
+      const startedAt = Date.now();
+      let extPickedUp = false;
+
+      suExtPollTimer = setInterval(async () => {
+        try {
+          const tr = await fetch(`/api/ext/task/${encodeURIComponent(scanId)}`);
+          const task = await tr.json();
+          if (task.status !== "waiting_extension") extPickedUp = true;
+
+          const pct = Math.max(8, Math.min(100, Number(task.progress || 10)));
+          suProgBar.style.width = pct + "%";
+          suProgPct.textContent = pct + "%";
+          suProgLabel.textContent = task.message || "Scanne…";
+          suSequelsStatus.textContent = task.message || "";
+
+          // If extension didn't pick up within 6.5s, fall back to direct HTTP scan
+          if (!extPickedUp && Date.now() - startedAt > 6500) {
+            clearInterval(suExtPollTimer);
+            suExtPollTimer = null;
+            suProgLabel.textContent = "Extension nicht erreicht — prüfe direkt…";
+            suSequelsStatus.textContent = "⚠ Extension (v1.6.1+) nicht aktiv — prüfe direkt über InkVault…";
+            const fr = await fetch("/api/books/check-sequels", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ bookIds: selectedIds })
+            });
+            const fd = await fr.json();
+            suProgBar.style.width = "100%";
+            suProgPct.textContent = "100%";
+            suProgBar.classList.add("done");
+            renderDiscoveredSequels(fd.sequels || [], fd.checked || 0, false);
+            suScanSeqBtn.disabled = false;
+            return;
+          }
+
+          if (task.status === "done" || task.status === "error") {
+            clearInterval(suExtPollTimer);
+            suExtPollTimer = null;
+            suScanSeqBtn.disabled = false;
+            suProgBar.style.width = "100%";
+            suProgPct.textContent = "100%";
+            if (task.status === "done") {
+              suProgBar.classList.add("done");
+              suCookiesByDomain = task.cookiesByDomain || {};
+              renderDiscoveredSequels(task.sequels || [], task.checked || 0, true);
+            } else {
+              suSequelsStatus.textContent = task.message || "Fehler beim Extension-Scan.";
+            }
+          }
+        } catch {
+          clearInterval(suExtPollTimer);
+          suExtPollTimer = null;
+          suScanSeqBtn.disabled = false;
+        }
+      }, 650);
     } catch (e) {
       suSequelsStatus.textContent = "Fehler bei Sequel-Suche: " + e.message;
-    } finally {
       suScanSeqBtn.disabled = false;
     }
   });
@@ -3432,14 +3510,19 @@
     const chosen = idxs.map(i => suFoundSequels[i]).filter(Boolean);
     if (!chosen.length) return await ivAlert("Bitte mindestens ein Sequel auswählen.");
     suImportSeqBtn.disabled = true;
+    const targetSeries = chosen[0].series || "";
+    const maxExistingIdx = targetSeries
+      ? Math.max(0, ...allBooks.filter(b => b.series === targetSeries).map(b => Number(b.series_index || 0)))
+      : 0;
     try {
       const r = await fetch("/api/import/start", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          items: chosen.map((s, i) => ({ url: s.url, title: s.title, author: s.author, seriesIndex: i + 1 })),
-          seriesName: chosen[0].series || "",
-          combineAsSingleBook: false
+          items: chosen.map((s, i) => ({ url: s.url, title: s.title, author: s.author, seriesIndex: maxExistingIdx + i + 1 })),
+          seriesName: targetSeries,
+          combineAsSingleBook: false,
+          cookiesByDomain: suCookiesByDomain
         })
       });
       const d = await r.json();

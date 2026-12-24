@@ -48,7 +48,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "1.6.0"
+APP_VERSION = "1.6.1"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
@@ -56,6 +56,69 @@ FORMAT_PRIORITY = {fmt: idx for idx, fmt in enumerate(SUPPORTED_FORMATS)}
 
 UPDATE_STATE_LOCK = threading.Lock()
 UPDATE_STATE: dict[str, Any] = {"status": "idle", "percent": 0, "message": "", "error": ""}
+
+EXT_TASKS_LOCK = threading.Lock()
+EXT_TASKS: dict[str, dict[str, Any]] = {}
+
+
+def _discover_new_sequels(
+    targets: list[dict[str, Any]],
+    tab_html_by_url: dict[str, str] | None = None,
+    cookies_by_domain: dict[str, str] | None = None,
+) -> list[dict[str, Any]]:
+    books = list_books()
+    with STATE_LOCK:
+        src_map = dict(APP_STATE.get("source_urls", {}))
+    existing_tids = set()
+    existing_urls = set()
+    existing_titles = {re.sub(r"\s+", " ", b["title"]).strip().lower() for b in books}
+    for u in src_map.values():
+        if not u:
+            continue
+        existing_urls.add(u.strip().rstrip("/").lower())
+        tid = importer.extract_xenforo_thread_id(u)
+        if tid:
+            existing_tids.add(tid)
+
+    found_sequels = []
+    seen_new = set()
+    for t in targets:
+        u = str(t.get("url") or "").strip()
+        if not u:
+            continue
+        try:
+            scan_res = importer.scan_urls(
+                [u],
+                discover_related=True,
+                cookies_by_domain=cookies_by_domain or {},
+                tab_html_by_url=tab_html_by_url or {},
+            )
+            for it in scan_res.get("items") or []:
+                iu = (it.get("url") or "").strip()
+                if not iu or it.get("error"):
+                    continue
+                norm_iu = iu.rstrip("/").lower()
+                tid = importer.extract_xenforo_thread_id(iu)
+                norm_t = re.sub(r"\s+", " ", it.get("title") or "").strip().lower()
+                if norm_iu in existing_urls or (tid and tid in existing_tids) or norm_t in existing_titles:
+                    continue
+                key = tid or norm_iu
+                if key in seen_new:
+                    continue
+                seen_new.add(key)
+                found_sequels.append(
+                    {
+                        "url": iu,
+                        "title": it.get("title") or iu,
+                        "author": it.get("author") or t.get("authors") or "",
+                        "series": t.get("series") or scan_res.get("seriesName") or "",
+                        "fromBookTitle": t.get("title") or "",
+                        "platform": it.get("platform") or "",
+                    }
+                )
+        except Exception:
+            continue
+    return found_sequels
 
 
 def _parse_ver(v: str) -> tuple[int, ...]:
@@ -1586,6 +1649,49 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     self._send_json(job)
                 return
 
+            if path == "/ext-bridge":
+                scan_id = html.escape((qs.get("scanId") or [""])[0])
+                bridge_html = f"""<!doctype html>
+<html lang="de"><head><meta charset="utf-8"><title>InkVault Extension-Brücke</title>
+<style>
+  body {{ margin:0; background:#000; color:#e6e8f0; font-family:system-ui,-apple-system,sans-serif; display:grid; place-items:center; min-height:100vh; }}
+  .card {{ background:#0d0e14; border:1px solid #232635; border-radius:16px; padding:28px 32px; max-width:440px; text-align:center; box-shadow:0 20px 60px rgba(0,0,0,.7); }}
+  h1 {{ margin:0 0 10px; font-size:18px; color:#38bdf8; }}
+  p {{ margin:0; font-size:13.5px; color:#9ba3b8; line-height:1.5; }}
+  .warn {{ color:#fbbf24; margin-top:14px; display:none; }}
+</style></head><body>
+<div class="card">
+  <h1>✨ InkVault Sequel-Scan aktiv</h1>
+  <p id="msg">Verbinde mit der InkVault Browser-Extension…<br>Dieser Tab schließt sich automatisch, sobald der Scan fertig ist.</p>
+  <p id="warn" class="warn">⚠ InkVault Browser-Extension nicht erkannt.<br>Bitte unter <code>chrome://extensions</code> die InkVault-Extension neu laden (v1.6.1+).</p>
+</div>
+<script>
+  const sid = "{scan_id}";
+  setTimeout(async () => {{
+    try {{
+      const r = await fetch("/api/ext/task/" + encodeURIComponent(sid));
+      const d = await r.json();
+      if (d && d.status === "waiting_extension") {{
+        document.getElementById("warn").style.display = "block";
+      }}
+    }} catch {{}}
+  }}, 3500);
+</script></body></html>"""
+                self._send_bytes(bridge_html.encode("utf-8"), "text/html; charset=utf-8", cache_control="no-store")
+                return
+
+            m_ext_task = re.fullmatch(r"/api/ext/task/([a-zA-Z0-9_-]+)", path)
+            if m_ext_task:
+                tid = m_ext_task.group(1)
+                with EXT_TASKS_LOCK:
+                    task = EXT_TASKS.get(tid)
+                    snap = dict(task) if task else None
+                if not snap:
+                    self._send_json({"error": "Extension-Task nicht gefunden"}, status=404)
+                else:
+                    self._send_json(snap)
+                return
+
             m_cover = re.fullmatch(r"/api/cover/(\d+)", path)
             if m_cover:
                 book_id = int(m_cover.group(1))
@@ -1734,53 +1840,97 @@ class ReaderHandler(BaseHTTPRequestHandler):
                 books = list_books()
                 with STATE_LOCK:
                     src_map = dict(APP_STATE.get("source_urls", {}))
-                existing_tids = set()
-                existing_urls = set()
-                existing_titles = {re.sub(r"\s+", " ", b["title"]).strip().lower() for b in books}
-                for u in src_map.values():
-                    if not u:
-                        continue
-                    existing_urls.add(u.strip().rstrip("/").lower())
-                    tid = importer.extract_xenforo_thread_id(u)
-                    if tid:
-                        existing_tids.add(tid)
-
-                found_sequels = []
-                seen_new = set()
-                checked = 0
+                req_ids = set(str(x) for x in (body.get("bookIds") or []))
+                targets = []
                 for b in books:
+                    if req_ids and str(b["id"]) not in req_ids:
+                        continue
                     u = src_map.get(str(b["id"]), "").strip()
-                    if not u:
+                    if u:
+                        targets.append({"id": b["id"], "title": b["title"], "authors": b.get("authors") or "", "series": b.get("series") or "", "url": u})
+                found_sequels = _discover_new_sequels(targets)
+                self._send_json({"ok": True, "checked": len(targets), "sequels": found_sequels})
+                return
+
+            if path == "/api/books/check-sequels-via-extension":
+                import webbrowser
+
+                books = list_books()
+                with STATE_LOCK:
+                    src_map = dict(APP_STATE.get("source_urls", {}))
+                req_ids = set(str(x) for x in (body.get("bookIds") or []))
+                targets = []
+                for b in books:
+                    if req_ids and str(b["id"]) not in req_ids:
                         continue
-                    checked += 1
-                    try:
-                        scan_res = importer.scan_urls([u], discover_related=True)
-                        for it in scan_res.get("items") or []:
-                            iu = (it.get("url") or "").strip()
-                            if not iu or it.get("error"):
-                                continue
-                            norm_iu = iu.rstrip("/").lower()
-                            tid = importer.extract_xenforo_thread_id(iu)
-                            norm_t = re.sub(r"\s+", " ", it.get("title") or "").strip().lower()
-                            if norm_iu in existing_urls or (tid and tid in existing_tids) or norm_t in existing_titles:
-                                continue
-                            key = tid or norm_iu
-                            if key in seen_new:
-                                continue
-                            seen_new.add(key)
-                            found_sequels.append(
-                                {
-                                    "url": iu,
-                                    "title": it.get("title") or iu,
-                                    "author": it.get("author") or b.get("authors") or "",
-                                    "series": b.get("series") or scan_res.get("seriesName") or "",
-                                    "fromBookTitle": b["title"],
-                                    "platform": it.get("platform") or "",
-                                }
-                            )
-                    except Exception:
-                        continue
-                self._send_json({"ok": True, "checked": checked, "sequels": found_sequels})
+                    u = src_map.get(str(b["id"]), "").strip()
+                    if u:
+                        targets.append({"id": b["id"], "title": b["title"], "authors": b.get("authors") or "", "series": b.get("series") or "", "url": u})
+                if not targets:
+                    self._send_json({"error": "Keine ausgewählten Storys mit Quell-URL vorhanden."}, status=400)
+                    return
+                scan_id = uuid.uuid4().hex[:12]
+                with EXT_TASKS_LOCK:
+                    EXT_TASKS[scan_id] = {
+                        "id": scan_id,
+                        "status": "waiting_extension",
+                        "progress": 5,
+                        "message": "Öffne Browser für InkVault-Extension…",
+                        "urls": [t["url"] for t in targets],
+                        "targets": targets,
+                        "checked": len(targets),
+                        "sequels": [],
+                        "cookiesByDomain": {},
+                        "createdAt": int(time.time()),
+                    }
+                if not body.get("skipBrowserOpen"):
+                    port = self.server.server_address[1]
+                    webbrowser.open(f"http://127.0.0.1:{port}/ext-bridge?scanId={scan_id}")
+                self._send_json({"ok": True, "scanId": scan_id, "checked": len(targets)})
+                return
+
+            m_ext_prog = re.fullmatch(r"/api/ext/task/([a-zA-Z0-9_-]+)/progress", path)
+            if m_ext_prog:
+                tid = m_ext_prog.group(1)
+                with EXT_TASKS_LOCK:
+                    task = EXT_TASKS.get(tid)
+                    if not task:
+                        self._send_json({"error": "Task nicht gefunden"}, status=404)
+                        return
+                    if body.get("status"):
+                        task["status"] = str(body["status"])
+                    if "progress" in body:
+                        task["progress"] = int(body["progress"])
+                    if body.get("message"):
+                        task["message"] = str(body["message"])
+                self._send_json({"ok": True})
+                return
+
+            m_ext_done = re.fullmatch(r"/api/ext/task/([a-zA-Z0-9_-]+)/complete", path)
+            if m_ext_done:
+                tid = m_ext_done.group(1)
+                with EXT_TASKS_LOCK:
+                    task = EXT_TASKS.get(tid)
+                    if not task:
+                        self._send_json({"error": "Task nicht gefunden"}, status=404)
+                        return
+                    targets = list(task.get("targets") or [])
+                tab_html = body.get("tabHtmlByUrl") or {}
+                cookies = body.get("cookiesByDomain") or {}
+                sequels = _discover_new_sequels(targets, tab_html_by_url=tab_html, cookies_by_domain=cookies)
+                with EXT_TASKS_LOCK:
+                    task = EXT_TASKS.get(tid)
+                    if task:
+                        task["sequels"] = sequels
+                        task["cookiesByDomain"] = cookies
+                        task["status"] = "done"
+                        task["progress"] = 100
+                        task["message"] = (
+                            f"✨ {len(sequels)} neue Fortsetzung(en) gefunden!"
+                            if sequels
+                            else f"✓ {len(targets)} Story(s) über Browser-Extension geprüft — keine neuen Sequels gefunden."
+                        )
+                self._send_json({"ok": True, "sequels": sequels})
                 return
 
             if path == "/api/progress":

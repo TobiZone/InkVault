@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.6.0)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.6.1)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -50,7 +50,7 @@ Ich wollte einen Reader, der bei langen Webnovels (1.000+ Kapitel) nicht laggt, 
 **Story-Import & Updates (Desktop)**
 - **Web-Importer:** Links von SpaceBattles, Sufficient Velocity, AO3, Questionable Questing, FanFiction.net, r/HFY u. a. lassen sich direkt als EPUB laden. AO3-Serien und verlinkte Forum-Sequels werden automatisch erkannt und chronologisch sortiert.
 - **Lokaler Datei-Import & Drag & Drop:** Über *+ Importieren → Dateien wählen…* oder einfach per **Drag & Drop** ins App-Fenster lassen sich lokale E-Books aller unterstützten Formate direkt hinzufügen.
-- **In-Place Kapitel-Updates (einzeln & alle):** Über den `↻`-Button an einem Buch – oder per **„↻ Alle Kapitel prüfen“** für alle laufenden Storys auf einmal – werden neue Kapitel direkt in die bestehenden EPUBs geschrieben, ohne Duplikate anzulegen oder die Leseposition zu verlieren.
+- **In-Place Kapitel- & Sequel-Updates (Popup):** Über den `↻`-Button an einem Buch – oder per **„↻ Alle Kapitel prüfen“** im eigenen Update-Popup mit Live-Fortschrittsbalken – werden neue Kapitel direkt in die bestehenden EPUBs geschrieben. Über **„✨ Nach neuen Sequels suchen“** stößt die Desktop-App direkt die InkVault Browser-Extension im Hintergrund an, findet neue Folgebände (auch hinter Cloudflare-geschützten Foren wie SpaceBattles) und importiert ausgewählte Sequels per 1-Klick direkt in die passende Serie.
 
 ---
 
