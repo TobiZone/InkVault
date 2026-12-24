@@ -1,0 +1,1364 @@
+import html
+import json
+import mimetypes
+import os
+import posixpath
+import re
+import shutil
+import sqlite3
+import sys
+import threading
+import time
+import urllib.parse
+import uuid
+import xml.etree.ElementTree as ET
+import zipfile
+from collections import OrderedDict
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import importer
+
+# Support both normal Python execution and PyInstaller frozen bundle
+if getattr(sys, "frozen", False):
+    RESOURCE_DIR = Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+else:
+    RESOURCE_DIR = Path(__file__).resolve().parent
+
+APPDATA_DIR = Path(os.environ.get("APPDATA", str(Path.home()))) / "InkVault"
+APPDATA_DIR.mkdir(parents=True, exist_ok=True)
+STATE_FILE = APPDATA_DIR / "state.json"
+LEGACY_STATE_FILE = Path.home() / ".gemini" / "antigravity" / "scratch" / "calibre-webnovel-reader" / "reader_state.json"
+
+UI_FILE = RESOURCE_DIR / "ui.html"
+ICON_PNG = RESOURCE_DIR / "assets" / "icon256.png"
+DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
+DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
+DEFAULT_PORT = 8765
+
+PENDING_IMPORT_LOCK = threading.Lock()
+PENDING_IMPORT: dict | None = None
+
+mimetypes.add_type("image/webp", ".webp")
+mimetypes.add_type("image/svg+xml", ".svg")
+mimetypes.add_type("font/woff2", ".woff2")
+
+
+def ensure_standalone_dir(folder: Path) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "books").mkdir(parents=True, exist_ok=True)
+    (folder / "covers").mkdir(parents=True, exist_ok=True)
+    db_file = folder / "inkvault_library.json"
+    if not db_file.exists():
+        db_file.write_text(json.dumps({"next_id": 1, "books": []}, ensure_ascii=False, indent=2), encoding="utf-8")
+    return folder
+
+
+def load_state() -> dict:
+    calibre_exists = (DEFAULT_LIBRARY / "metadata.db").exists()
+    default = {
+        "library_mode": "calibre" if calibre_exists else "standalone",
+        "library_path": str(DEFAULT_LIBRARY if calibre_exists else DEFAULT_STANDALONE_LIBRARY),
+        "settings": {
+            "theme": "amoled",
+            "fontFamily": "'Segoe UI', system-ui, sans-serif",
+            "fontSize": 19,
+            "maxWidth": 780,
+            "lineHeight": 1.72,
+        },
+        "progress": {},
+        "favorites": [],
+        "bookmarks": {},
+        "source_urls": {},
+        "tutorial_dismissed": False,
+    }
+    src_file = STATE_FILE if STATE_FILE.exists() else (LEGACY_STATE_FILE if LEGACY_STATE_FILE.exists() else None)
+    if src_file:
+        try:
+            data = json.loads(src_file.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                if data.get("library_mode") in ("calibre", "standalone"):
+                    default["library_mode"] = data["library_mode"]
+                if isinstance(data.get("library_path"), str) and data["library_path"].strip():
+                    default["library_path"] = data["library_path"]
+                    if (Path(default["library_path"]) / "inkvault_library.json").exists() and not (Path(default["library_path"]) / "metadata.db").exists():
+                        default["library_mode"] = "standalone"
+                if isinstance(data.get("settings"), dict):
+                    default["settings"].update(data["settings"])
+                if isinstance(data.get("progress"), dict):
+                    default["progress"] = data["progress"]
+                if isinstance(data.get("favorites"), list):
+                    default["favorites"] = [str(x) for x in data["favorites"]]
+                if isinstance(data.get("bookmarks"), dict):
+                    default["bookmarks"] = data["bookmarks"]
+                if isinstance(data.get("source_urls"), dict):
+                    default["source_urls"] = data["source_urls"]
+                if isinstance(data.get("tutorial_dismissed"), bool):
+                    default["tutorial_dismissed"] = data["tutorial_dismissed"]
+        except Exception:
+            pass
+    if default["library_mode"] == "standalone":
+        ensure_standalone_dir(Path(default["library_path"]))
+    if not STATE_FILE.exists():
+        try:
+            STATE_FILE.write_text(json.dumps(default, ensure_ascii=False, indent=2), encoding="utf-8")
+        except Exception:
+            pass
+    return default
+
+
+STATE_LOCK = threading.Lock()
+APP_STATE = load_state()
+
+
+def save_state():
+    with STATE_LOCK:
+        tmp = STATE_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps(APP_STATE, ensure_ascii=False, indent=2), encoding="utf-8")
+        tmp.replace(STATE_FILE)
+
+
+def get_library_mode() -> str:
+    with STATE_LOCK:
+        return APP_STATE.get("library_mode", "calibre")
+
+
+def get_library_path() -> Path:
+    with STATE_LOCK:
+        return Path(APP_STATE.get("library_path", str(DEFAULT_LIBRARY)))
+
+
+def open_calibre_db(lib_path: Path) -> sqlite3.Connection:
+    db_file = lib_path / "metadata.db"
+    if not db_file.exists():
+        raise FileNotFoundError(f"metadata.db nicht gefunden in: {lib_path}")
+    uri = db_file.as_uri() + "?mode=ro"
+    conn = sqlite3.connect(uri, uri=True, timeout=3.0)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def list_books_standalone(lib_path: Path) -> list[dict]:
+    ensure_standalone_dir(lib_path)
+    db_file = lib_path / "inkvault_library.json"
+    data = json.loads(db_file.read_text(encoding="utf-8"))
+    books_dir = lib_path / "books"
+    covers_dir = lib_path / "covers"
+
+    with STATE_LOCK:
+        progress_map = dict(APP_STATE.get("progress", {}))
+        favorites_set = set(str(x) for x in APP_STATE.get("favorites", []))
+        bookmarks_map = dict(APP_STATE.get("bookmarks", {}))
+        source_urls_map = dict(APP_STATE.get("source_urls", {}))
+
+    books = []
+    for b in data.get("books", []):
+        epub_path = books_dir / b.get("file", "")
+        if not epub_path.exists():
+            continue
+        bid = int(b["id"])
+        bid_str = str(bid)
+        cover_name = b.get("cover", "")
+        cover_exists = bool(cover_name) and (covers_dir / cover_name).exists()
+        books.append(
+            {
+                "id": bid,
+                "title": b.get("title") or epub_path.stem,
+                "authors": b.get("authors") or "Unbekannt",
+                "series": b.get("series") or "",
+                "series_index": b.get("series_index"),
+                "has_cover": cover_exists,
+                "file_size": epub_path.stat().st_size,
+                "timestamp": b.get("timestamp") or "",
+                "progress": progress_map.get(bid_str, {}),
+                "favorite": bid_str in favorites_set,
+                "bookmarkCount": len(bookmarks_map.get(bid_str, [])),
+                "sourceUrl": source_urls_map.get(bid_str, ""),
+            }
+        )
+    return books
+
+
+def list_books() -> list[dict]:
+    lib_path = get_library_path()
+    if get_library_mode() == "standalone":
+        return list_books_standalone(lib_path)
+    conn = open_calibre_db(lib_path)
+    try:
+        cur = conn.cursor()
+        rows = cur.execute(
+            """
+            SELECT
+                b.id,
+                b.title,
+                b.author_sort,
+                b.path,
+                b.has_cover,
+                b.timestamp,
+                b.series_index,
+                d.name AS file_stem,
+                d.uncompressed_size AS file_size
+            FROM books b
+            JOIN data d ON b.id = d.book
+            WHERE UPPER(d.format) = 'EPUB'
+            ORDER BY b.id DESC
+            """
+        ).fetchall()
+
+        author_map: dict[int, list[str]] = {}
+        try:
+            a_rows = cur.execute(
+                """
+                SELECT bal.book, a.name
+                FROM books_authors_link bal
+                JOIN authors a ON a.id = bal.author
+                ORDER BY bal.id
+                """
+            ).fetchall()
+            for r in a_rows:
+                author_map.setdefault(r["book"], []).append(r["name"])
+        except Exception:
+            pass
+
+        series_map: dict[int, str] = {}
+        try:
+            s_rows = cur.execute(
+                """
+                SELECT bsl.book, s.name
+                FROM books_series_link bsl
+                JOIN series s ON s.id = bsl.series
+                """
+            ).fetchall()
+            for r in s_rows:
+                series_map[r["book"]] = r["name"]
+        except Exception:
+            pass
+
+        with STATE_LOCK:
+            progress_map = dict(APP_STATE.get("progress", {}))
+            favorites_set = set(str(x) for x in APP_STATE.get("favorites", []))
+            bookmarks_map = dict(APP_STATE.get("bookmarks", {}))
+            source_urls_map = dict(APP_STATE.get("source_urls", {}))
+
+        books = []
+        for r in rows:
+            book_id = r["id"]
+            book_dir = lib_path / Path(r["path"])
+            epub_path = book_dir / f"{r['file_stem']}.epub"
+            if not epub_path.exists():
+                epubs = list(book_dir.glob("*.epub")) if book_dir.exists() else []
+                if not epubs:
+                    continue
+                epub_path = epubs[0]
+
+            cover_exists = bool(r["has_cover"]) and (book_dir / "cover.jpg").exists()
+            authors = ", ".join(author_map.get(book_id, [])) or r["author_sort"] or "Unbekannt"
+            bid_str = str(book_id)
+            prog = progress_map.get(bid_str, {})
+            series_name = series_map.get(book_id, "")
+            series_idx = r["series_index"] if series_name else None
+
+            books.append(
+                {
+                    "id": book_id,
+                    "title": r["title"],
+                    "authors": authors,
+                    "series": series_name,
+                    "series_index": series_idx,
+                    "has_cover": cover_exists,
+                    "file_size": epub_path.stat().st_size if epub_path.exists() else (r["file_size"] or 0),
+                    "timestamp": r["timestamp"] or "",
+                    "progress": prog,
+                    "favorite": bid_str in favorites_set,
+                    "bookmarkCount": len(bookmarks_map.get(bid_str, [])),
+                    "sourceUrl": source_urls_map.get(bid_str, ""),
+                }
+            )
+        return books
+    finally:
+        conn.close()
+
+
+def find_next_book_in_series(book_id: int) -> dict | None:
+    try:
+        books = list_books()
+    except Exception:
+        return None
+    current = next((b for b in books if b["id"] == book_id), None)
+    if not current or not current.get("series"):
+        return None
+    s_name = current["series"].strip().lower()
+    curr_idx = current.get("series_index")
+    if curr_idx is None:
+        return None
+    candidates = [
+        b
+        for b in books
+        if b["id"] != book_id
+        and (b.get("series") or "").strip().lower() == s_name
+        and b.get("series_index") is not None
+        and b["series_index"] > curr_idx
+    ]
+    if not candidates:
+        return None
+    candidates.sort(key=lambda b: b["series_index"])
+    nxt = candidates[0]
+    return {
+        "id": nxt["id"],
+        "title": nxt["title"],
+        "series": nxt["series"],
+        "series_index": nxt["series_index"],
+    }
+
+
+def resolve_book_paths(book_id: int) -> tuple[Path, Path]:
+    lib_path = get_library_path()
+    if get_library_mode() == "standalone":
+        db_file = lib_path / "inkvault_library.json"
+        if not db_file.exists():
+            raise FileNotFoundError("Eigenständige InkVault-Bibliothek nicht gefunden.")
+        db = json.loads(db_file.read_text(encoding="utf-8"))
+        entry = next((b for b in db.get("books", []) if int(b["id"]) == book_id), None)
+        if not entry:
+            raise FileNotFoundError(f"Buch ID {book_id} nicht gefunden")
+        epub_path = lib_path / "books" / entry["file"]
+        if not epub_path.exists():
+            raise FileNotFoundError(f"EPUB-Datei für Buch {book_id} fehlt")
+        cover_path = (lib_path / "covers" / entry["cover"]) if entry.get("cover") else (lib_path / "covers" / "__none__")
+        return cover_path.parent, epub_path
+
+    conn = open_calibre_db(lib_path)
+    try:
+        row = conn.execute(
+            """
+            SELECT b.path, d.name AS file_stem
+            FROM books b
+            JOIN data d ON b.id = d.book
+            WHERE b.id = ? AND UPPER(d.format) = 'EPUB'
+            LIMIT 1
+            """,
+            (book_id,),
+        ).fetchone()
+        if not row:
+            raise FileNotFoundError(f"Buch ID {book_id} nicht gefunden")
+        book_dir = lib_path / Path(row["path"])
+        epub_path = book_dir / f"{row['file_stem']}.epub"
+        if not epub_path.exists():
+            epubs = list(book_dir.glob("*.epub")) if book_dir.exists() else []
+            if not epubs:
+                raise FileNotFoundError(f"EPUB-Datei für Buch {book_id} fehlt")
+            epub_path = epubs[0]
+        return book_dir, epub_path
+    finally:
+        conn.close()
+
+
+def strip_ns(tag: str) -> str:
+    if "}" in tag:
+        return tag.split("}", 1)[1]
+    return tag
+
+
+class EpubBook:
+    def __init__(self, book_id: int, epub_path: Path):
+        self.book_id = book_id
+        self.epub_path = epub_path
+        self.mtime = epub_path.stat().st_mtime
+        self.lock = threading.Lock()
+        self.zf = zipfile.ZipFile(epub_path, "r")
+        self.namelist_set = set(self.zf.namelist())
+        self.opf_dir = ""
+        self.title = epub_path.stem
+        self.chapters: list[dict] = []
+        self.href_to_index: dict[str, int] = {}
+        self.toc: list[dict] = []
+        self._parse_structure()
+
+    def close(self):
+        with self.lock:
+            try:
+                self.zf.close()
+            except Exception:
+                pass
+
+    def _read_zip_bytes(self, zip_path: str) -> bytes:
+        normalized = posixpath.normpath(zip_path).lstrip("/")
+        if normalized in self.namelist_set:
+            return self.zf.read(normalized)
+        unquoted = urllib.parse.unquote(normalized)
+        if unquoted in self.namelist_set:
+            return self.zf.read(unquoted)
+        raise KeyError(f"Asset nicht im EPUB: {zip_path}")
+
+    def _resolve_path(self, base_dir: str, rel_href: str) -> str:
+        clean = rel_href.split("#", 1)[0]
+        clean = urllib.parse.unquote(clean)
+        joined = posixpath.join(base_dir, clean) if base_dir else clean
+        return posixpath.normpath(joined).lstrip("/")
+
+    def _parse_structure(self):
+        container_xml = self._read_zip_bytes("META-INF/container.xml")
+        c_root = ET.fromstring(container_xml)
+        opf_path = None
+        for elem in c_root.iter():
+            if strip_ns(elem.tag) == "rootfile":
+                opf_path = elem.attrib.get("full-path")
+                if opf_path:
+                    break
+        if not opf_path:
+            raise ValueError("Kein OPF rootfile im EPUB gefunden")
+
+        self.opf_dir = posixpath.dirname(opf_path)
+        opf_root = ET.fromstring(self._read_zip_bytes(opf_path))
+
+        manifest: dict[str, dict] = {}
+        nav_href = None
+        ncx_id = None
+        spine_ids: list[str] = []
+
+        for elem in opf_root:
+            tag = strip_ns(elem.tag)
+            if tag == "metadata":
+                for m in elem.iter():
+                    if strip_ns(m.tag) == "title" and m.text and m.text.strip():
+                        self.title = m.text.strip()
+                        break
+            elif tag == "manifest":
+                for item in elem:
+                    if strip_ns(item.tag) == "item":
+                        iid = item.attrib.get("id", "")
+                        href = item.attrib.get("href", "")
+                        props = item.attrib.get("properties", "")
+                        media_type = item.attrib.get("media-type", "")
+                        if iid and href:
+                            full_href = self._resolve_path(self.opf_dir, href)
+                            manifest[iid] = {
+                                "href": full_href,
+                                "media_type": media_type,
+                                "properties": props,
+                            }
+                            if "nav" in props.split():
+                                nav_href = full_href
+            elif tag == "spine":
+                ncx_id = elem.attrib.get("toc")
+                for itemref in elem:
+                    if strip_ns(itemref.tag) == "itemref":
+                        idref = itemref.attrib.get("idref")
+                        if idref and idref in manifest:
+                            spine_ids.append(idref)
+
+        for idx, iid in enumerate(spine_ids):
+            href = manifest[iid]["href"]
+            self.chapters.append(
+                {
+                    "index": idx,
+                    "href": href,
+                    "title": f"Kapitel {idx + 1}",
+                }
+            )
+            self.href_to_index[href] = idx
+
+        toc_entries: list[dict] = []
+        if nav_href:
+            try:
+                toc_entries = self._parse_nav_toc(nav_href)
+            except Exception:
+                toc_entries = []
+        if not toc_entries and ncx_id and ncx_id in manifest:
+            try:
+                toc_entries = self._parse_ncx_toc(manifest[ncx_id]["href"])
+            except Exception:
+                toc_entries = []
+
+        self.toc = toc_entries
+
+        for entry in self.toc:
+            cidx = entry.get("chapterIndex")
+            if cidx is not None and 0 <= cidx < len(self.chapters):
+                if self.chapters[cidx]["title"].startswith("Kapitel "):
+                    self.chapters[cidx]["title"] = entry["title"]
+
+    def _parse_ncx_toc(self, ncx_href: str) -> list[dict]:
+        ncx_dir = posixpath.dirname(ncx_href)
+        root = ET.fromstring(self._read_zip_bytes(ncx_href))
+        entries: list[dict] = []
+
+        def walk(node, depth: int):
+            for child in node:
+                if strip_ns(child.tag) == "navPoint":
+                    label = ""
+                    src = None
+                    for sub in child:
+                        st = strip_ns(sub.tag)
+                        if st == "navLabel":
+                            for t in sub.iter():
+                                if strip_ns(t.tag) == "text" and t.text:
+                                    label = t.text.strip()
+                                    break
+                        elif st == "content":
+                            src = sub.attrib.get("src")
+                    cidx = None
+                    if src:
+                        resolved = self._resolve_path(ncx_dir, src)
+                        cidx = self.href_to_index.get(resolved)
+                    if label:
+                        entries.append({"title": label, "chapterIndex": cidx, "depth": depth})
+                    walk(child, depth + 1)
+
+        for elem in root:
+            if strip_ns(elem.tag) == "navMap":
+                walk(elem, 0)
+                break
+        return entries
+
+    def _parse_nav_toc(self, nav_href: str) -> list[dict]:
+        nav_dir = posixpath.dirname(nav_href)
+        raw = self._read_zip_bytes(nav_href)
+        root = ET.fromstring(raw)
+        entries: list[dict] = []
+
+        nav_node = None
+        for elem in root.iter():
+            if strip_ns(elem.tag) == "nav":
+                for k, v in elem.attrib.items():
+                    if k.endswith("type") and v == "toc":
+                        nav_node = elem
+                        break
+                if nav_node is None:
+                    nav_node = elem
+            if nav_node is not None and any(k.endswith("type") and v == "toc" for k, v in nav_node.attrib.items()):
+                break
+
+        if nav_node is None:
+            return []
+
+        def walk_ol(ol_elem, depth: int):
+            for li in ol_elem:
+                if strip_ns(li.tag) != "li":
+                    continue
+                label = ""
+                href = None
+                nested_ol = None
+                for child in li:
+                    ct = strip_ns(child.tag)
+                    if ct == "a":
+                        label = "".join(child.itertext()).strip()
+                        href = child.attrib.get("href")
+                    elif ct == "span" and not label:
+                        label = "".join(child.itertext()).strip()
+                    elif ct == "ol":
+                        nested_ol = child
+                cidx = None
+                if href:
+                    resolved = self._resolve_path(nav_dir, href)
+                    cidx = self.href_to_index.get(resolved)
+                if label:
+                    entries.append({"title": label, "chapterIndex": cidx, "depth": depth})
+                if nested_ol is not None:
+                    walk_ol(nested_ol, depth + 1)
+
+        for child in nav_node:
+            if strip_ns(child.tag) == "ol":
+                walk_ol(child, 0)
+                break
+        return entries
+
+    def get_chapter_html(self, index: int) -> dict:
+        if index < 0 or index >= len(self.chapters):
+            raise IndexError("Kapitel-Index außerhalb des Bereichs")
+        ch = self.chapters[index]
+        href = ch["href"]
+        ch_dir = posixpath.dirname(href)
+
+        with self.lock:
+            raw_bytes = self._read_zip_bytes(href)
+
+        text = raw_bytes.decode("utf-8", errors="replace")
+        body_match = re.search(r"<body[^>]*>(.*)</body>", text, flags=re.IGNORECASE | re.DOTALL)
+        body_html = body_match.group(1) if body_match else text
+
+        body_html = re.sub(r"<script\b[^>]*>.*?</script>", "", body_html, flags=re.IGNORECASE | re.DOTALL)
+        body_html = re.sub(r"<style\b[^>]*>.*?</style>", "", body_html, flags=re.IGNORECASE | re.DOTALL)
+        body_html = re.sub(r'\sstyle\s*=\s*"[^"]*"', "", body_html, flags=re.IGNORECASE)
+        body_html = re.sub(r"\sstyle\s*=\s*'[^']*'", "", body_html, flags=re.IGNORECASE)
+
+        def rewrite_src(m):
+            attr = m.group(1)
+            quote = m.group(2)
+            val = m.group(3)
+            if val.startswith(("http://", "https://", "data:", "/")):
+                return m.group(0)
+            resolved = self._resolve_path(ch_dir, val)
+            url = f"/api/book/{self.book_id}/asset/{urllib.parse.quote(resolved)}"
+            return f"{attr}={quote}{url}{quote}"
+
+        body_html = re.sub(r'((?:src|xlink:href))\s*=\s*(["\'])([^"\']+)\2', rewrite_src, body_html, flags=re.IGNORECASE)
+
+        def rewrite_link(m):
+            quote = m.group(1)
+            val = m.group(2)
+            if val.startswith(("http://", "https://", "mailto:", "#")):
+                return m.group(0)
+            resolved = self._resolve_path(ch_dir, val)
+            target_idx = self.href_to_index.get(resolved)
+            if target_idx is not None:
+                return f'href="#" data-chapter-jump="{target_idx}"'
+            return m.group(0)
+
+        body_html = re.sub(r'href\s*=\s*(["\'])([^"\']+)\1', rewrite_link, body_html, flags=re.IGNORECASE)
+
+        title = ch["title"]
+        if title.startswith("Kapitel "):
+            h_match = re.search(r"<h[1-3][^>]*>(.*?)</h[1-3]>", body_html, flags=re.IGNORECASE | re.DOTALL)
+            if h_match:
+                clean_h = html.unescape(re.sub(r"<[^>]+>", "", h_match.group(1)).strip())
+                if clean_h:
+                    title = clean_h
+                    ch["title"] = title
+
+        return {
+            "index": index,
+            "title": title,
+            "html": body_html,
+            "totalChapters": len(self.chapters),
+        }
+
+    def search_text(self, query: str) -> dict:
+        q = (query or "").strip()
+        if len(q) < 2:
+            return {"query": q, "totalMatches": 0, "chapters": []}
+
+        pattern = re.compile(re.escape(q), re.IGNORECASE)
+        results = []
+        total = 0
+
+        for ch in self.chapters:
+            try:
+                with self.lock:
+                    raw_bytes = self._read_zip_bytes(ch["href"])
+                raw_text = raw_bytes.decode("utf-8", errors="replace")
+                body_match = re.search(r"<body[^>]*>(.*)</body>", raw_text, flags=re.IGNORECASE | re.DOTALL)
+                inner = body_match.group(1) if body_match else raw_text
+                plain = html.unescape(re.sub(r"<[^>]+>", " ", inner))
+                plain = re.sub(r"\s+", " ", plain).strip()
+                matches = list(pattern.finditer(plain))
+                if not matches:
+                    continue
+                cnt = len(matches)
+                total += cnt
+                snippets = []
+                for m in matches[:3]:
+                    s = max(0, m.start() - 48)
+                    e = min(len(plain), m.end() + 58)
+                    prefix = "…" if s > 0 else ""
+                    suffix = "…" if e < len(plain) else ""
+                    snippets.append(prefix + plain[s:e].strip() + suffix)
+                results.append(
+                    {
+                        "chapterIndex": ch["index"],
+                        "chapterTitle": ch["title"],
+                        "count": cnt,
+                        "snippets": snippets,
+                    }
+                )
+            except Exception:
+                continue
+
+        return {"query": q, "totalMatches": total, "chapters": results}
+
+    def get_asset(self, asset_path: str) -> tuple[bytes, str]:
+        with self.lock:
+            data = self._read_zip_bytes(asset_path)
+        ctype, _ = mimetypes.guess_type(asset_path)
+        return data, ctype or "application/octet-stream"
+
+
+class EpubCache:
+    def __init__(self, max_open: int = 3):
+        self.max_open = max_open
+        self.lock = threading.Lock()
+        self.cache: OrderedDict[int, EpubBook] = OrderedDict()
+
+    def get(self, book_id: int) -> EpubBook:
+        _, epub_path = resolve_book_paths(book_id)
+        mtime = epub_path.stat().st_mtime
+        with self.lock:
+            existing = self.cache.get(book_id)
+            if existing is not None:
+                if existing.epub_path == epub_path and existing.mtime == mtime:
+                    self.cache.move_to_end(book_id)
+                    return existing
+                existing.close()
+                del self.cache[book_id]
+
+            book = EpubBook(book_id, epub_path)
+            self.cache[book_id] = book
+            while len(self.cache) > self.max_open:
+                _, oldest = self.cache.popitem(last=False)
+                oldest.close()
+            return book
+
+    def invalidate(self, book_id: int):
+        with self.lock:
+            existing = self.cache.pop(book_id, None)
+            if existing:
+                existing.close()
+
+
+EPUB_CACHE = EpubCache(max_open=3)
+
+
+def resolve_cover_file(book_id: int) -> Path | None:
+    lib_path = get_library_path()
+    if get_library_mode() == "standalone":
+        db_file = lib_path / "inkvault_library.json"
+        if not db_file.exists():
+            return None
+        db = json.loads(db_file.read_text(encoding="utf-8"))
+        entry = next((b for b in db.get("books", []) if int(b["id"]) == book_id), None)
+        if entry and entry.get("cover"):
+            c = lib_path / "covers" / entry["cover"]
+            if c.exists():
+                return c
+        return None
+    book_dir, _ = resolve_book_paths(book_id)
+    c = book_dir / "cover.jpg"
+    return c if c.exists() else None
+
+
+def _remap_state_ids(id_map: dict[str, str]):
+    with STATE_LOCK:
+        new_prog = {}
+        for old_id, p in APP_STATE.get("progress", {}).items():
+            new_prog[id_map.get(str(old_id), str(old_id))] = p
+        APP_STATE["progress"] = new_prog
+
+        APP_STATE["favorites"] = sorted({id_map.get(str(x), str(x)) for x in APP_STATE.get("favorites", [])})
+
+        new_bm = {}
+        for old_id, bms in APP_STATE.get("bookmarks", {}).items():
+            new_bm[id_map.get(str(old_id), str(old_id))] = bms
+        APP_STATE["bookmarks"] = new_bm
+
+        new_src = {}
+        for old_id, u in APP_STATE.get("source_urls", {}).items():
+            new_src[id_map.get(str(old_id), str(old_id))] = u
+        APP_STATE["source_urls"] = new_src
+
+
+def detach_from_calibre(target_standalone_dir: Path) -> dict:
+    """Copy all books, covers, metadata & reading state from Calibre into a standalone InkVault folder."""
+    if get_library_mode() != "calibre":
+        raise RuntimeError("InkVault läuft bereits im eigenständigen Modus.")
+
+    calibre_books = list_books()
+    ensure_standalone_dir(target_standalone_dir)
+    books_dir = target_standalone_dir / "books"
+    covers_dir = target_standalone_dir / "covers"
+    db_file = target_standalone_dir / "inkvault_library.json"
+
+    new_db = {"next_id": 1, "books": []}
+    id_map: dict[str, str] = {}
+    copied = 0
+
+    for b in calibre_books:
+        old_id = b["id"]
+        book_dir, epub_path = resolve_book_paths(old_id)
+        new_id = new_db["next_id"]
+        new_db["next_id"] += 1
+
+        safe_stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", b["title"])[:60].strip("_") or f"book_{new_id}"
+        fname = f"{new_id}_{safe_stem}.epub"
+        dest_epub = books_dir / fname
+        shutil.copy2(epub_path, dest_epub)
+
+        cover_name = ""
+        src_cover = book_dir / "cover.jpg"
+        if src_cover.exists():
+            cover_name = f"{new_id}_cover.jpg"
+            shutil.copy2(src_cover, covers_dir / cover_name)
+
+        new_db["books"].append(
+            {
+                "id": new_id,
+                "title": b["title"],
+                "authors": b["authors"],
+                "series": b.get("series") or "",
+                "series_index": b.get("series_index"),
+                "file": fname,
+                "cover": cover_name,
+                "file_size": dest_epub.stat().st_size,
+                "timestamp": b.get("timestamp") or "",
+            }
+        )
+        id_map[str(old_id)] = str(new_id)
+        copied += 1
+
+    db_file.write_text(json.dumps(new_db, ensure_ascii=False, indent=2), encoding="utf-8")
+    _remap_state_ids(id_map)
+
+    with STATE_LOCK:
+        APP_STATE["library_mode"] = "standalone"
+        APP_STATE["library_path"] = str(target_standalone_dir)
+    save_state()
+
+    with EPUB_CACHE.lock:
+        for bk in EPUB_CACHE.cache.values():
+            bk.close()
+        EPUB_CACHE.cache.clear()
+
+    return {"ok": True, "copiedCount": copied, "libraryPath": str(target_standalone_dir)}
+
+
+def merge_into_calibre(calibre_dir: Path, delete_standalone: bool = True) -> dict:
+    """Import all standalone books into Calibre, transfer reading state, and remove the standalone folder."""
+    if get_library_mode() != "standalone":
+        raise RuntimeError("InkVault nutzt bereits eine Calibre-Bibliothek.")
+    if not (calibre_dir / "metadata.db").exists():
+        raise FileNotFoundError(f"Keine Calibre-Datenbank (metadata.db) in {calibre_dir} gefunden.")
+
+    # Verify calibredb exists before touching anything
+    importer.find_calibredb()
+
+    old_standalone_dir = get_library_path()
+    standalone_books = list_books_standalone(old_standalone_dir)
+    id_map: dict[str, str] = {}
+    imported = 0
+    errors = []
+
+    with STATE_LOCK:
+        src_map = dict(APP_STATE.get("source_urls", {}))
+
+    for b in standalone_books:
+        old_id = b["id"]
+        _, epub_path = resolve_book_paths(old_id)
+        try:
+            existing_id = importer.find_existing_book_in_calibre(
+                calibre_dir, b["title"], src_map.get(str(old_id), ""), src_map
+            )
+            new_id = importer.import_epub_into_calibre(
+                epub_path,
+                calibre_dir,
+                series_name=b.get("series") or "",
+                series_index=b.get("series_index"),
+                title_override=b["title"],
+                author_override=b["authors"],
+                replace_book_id=existing_id,
+            )
+            if new_id is not None:
+                id_map[str(old_id)] = str(new_id)
+                imported += 1
+        except Exception as e:
+            errors.append(f"{b['title']}: {e}")
+
+    if errors:
+        raise RuntimeError("Zusammenführung abgebrochen (alter Ordner wurde NICHT gelöscht):\n" + "\n".join(errors))
+
+    _remap_state_ids(id_map)
+    with STATE_LOCK:
+        APP_STATE["library_mode"] = "calibre"
+        APP_STATE["library_path"] = str(calibre_dir)
+    save_state()
+
+    with EPUB_CACHE.lock:
+        for bk in EPUB_CACHE.cache.values():
+            bk.close()
+        EPUB_CACHE.cache.clear()
+
+    deleted = False
+    if delete_standalone and old_standalone_dir.exists() and old_standalone_dir.resolve() != calibre_dir.resolve():
+        shutil.rmtree(old_standalone_dir, ignore_errors=True)
+        deleted = True
+
+    return {
+        "ok": True,
+        "importedCount": imported,
+        "deletedStandalone": deleted,
+        "libraryPath": str(calibre_dir),
+    }
+
+
+def export_smart_backup() -> dict:
+    """Export all state + title metadata so restoring on another PC works even if Calibre book IDs differ."""
+    title_by_id: dict[str, dict] = {}
+    try:
+        for b in list_books():
+            title_by_id[str(b["id"])] = {"title": b["title"], "authors": b["authors"]}
+    except Exception:
+        pass
+
+    with STATE_LOCK:
+        return {
+            "app": "InkVault",
+            "version": 1,
+            "exportedAt": int(time.time()),
+            "settings": dict(APP_STATE.get("settings", {})),
+            "progress": dict(APP_STATE.get("progress", {})),
+            "favorites": list(APP_STATE.get("favorites", [])),
+            "bookmarks": dict(APP_STATE.get("bookmarks", {})),
+            "source_urls": dict(APP_STATE.get("source_urls", {})),
+            "bookCatalog": title_by_id,
+        }
+
+
+def import_smart_backup(payload: dict) -> dict:
+    if not isinstance(payload, dict):
+        raise ValueError("Ungültige Backup-Datei.")
+
+    # Map normalized book title -> local book_id for cross-PC matching
+    local_books = list_books()
+    local_by_id = {str(b["id"]): str(b["id"]) for b in local_books}
+    local_by_title = {
+        re.sub(r"\s+", " ", b["title"]).strip().lower(): str(b["id"])
+        for b in local_books
+    }
+    catalog = payload.get("bookCatalog") or {}
+
+    def map_id(old_id: str) -> str:
+        old_id = str(old_id)
+        if old_id in catalog:
+            norm_t = re.sub(r"\s+", " ", catalog[old_id].get("title", "")).strip().lower()
+            if norm_t in local_by_title:
+                return local_by_title[norm_t]
+        return local_by_id.get(old_id, old_id)
+
+    matched = 0
+    with STATE_LOCK:
+        if isinstance(payload.get("settings"), dict):
+            APP_STATE.setdefault("settings", {}).update(payload["settings"])
+
+        if isinstance(payload.get("progress"), dict):
+            for old_id, prog in payload["progress"].items():
+                new_id = map_id(old_id)
+                APP_STATE.setdefault("progress", {})[new_id] = prog
+                matched += 1
+
+        if isinstance(payload.get("favorites"), list):
+            favs = set(str(x) for x in APP_STATE.get("favorites", []))
+            for old_id in payload["favorites"]:
+                favs.add(map_id(old_id))
+            APP_STATE["favorites"] = sorted(favs)
+
+        if isinstance(payload.get("bookmarks"), dict):
+            for old_id, bms in payload["bookmarks"].items():
+                new_id = map_id(old_id)
+                APP_STATE.setdefault("bookmarks", {})[new_id] = bms
+
+        if isinstance(payload.get("source_urls"), dict):
+            for old_id, url in payload["source_urls"].items():
+                new_id = map_id(old_id)
+                APP_STATE.setdefault("source_urls", {})[new_id] = url
+
+    save_state()
+    return {"ok": True, "restoredProgressCount": matched}
+
+
+class ReaderHandler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
+    def _send_cors_headers(self):
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+
+    def do_OPTIONS(self):
+        self.send_response(204)
+        self._send_cors_headers()
+        self.end_headers()
+
+    def _send_json(self, obj, status=200):
+        payload = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self._send_cors_headers()
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def _send_bytes(self, data: bytes, content_type: str, status=200, cache_control="public, max-age=3600"):
+        self.send_response(status)
+        self._send_cors_headers()
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", cache_control)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_GET(self):
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+        qs = urllib.parse.parse_qs(parsed.query)
+
+        try:
+            if path == "/" or path == "/index.html":
+                self._send_bytes(UI_FILE.read_bytes(), "text/html; charset=utf-8", cache_control="no-store")
+                return
+
+            if path == "/favicon.png" and ICON_PNG.exists():
+                self._send_bytes(ICON_PNG.read_bytes(), "image/png")
+                return
+
+            if path == "/api/books":
+                books = list_books()
+                with STATE_LOCK:
+                    lib_path = APP_STATE.get("library_path", str(DEFAULT_LIBRARY))
+                    lib_mode = APP_STATE.get("library_mode", "calibre")
+                    settings = APP_STATE.get("settings", {})
+                    tut_dismissed = bool(APP_STATE.get("tutorial_dismissed", False))
+                try:
+                    importer.find_calibredb()
+                    calibre_cli_ok = True
+                except Exception:
+                    calibre_cli_ok = False
+                self._send_json(
+                    {
+                        "library_path": lib_path,
+                        "library_mode": lib_mode,
+                        "default_calibre_path": str(DEFAULT_LIBRARY),
+                        "default_standalone_path": str(DEFAULT_STANDALONE_LIBRARY),
+                        "calibre_available": calibre_cli_ok,
+                        "tutorial_dismissed": tut_dismissed,
+                        "settings": settings,
+                        "books": books,
+                    }
+                )
+                return
+
+            if path == "/api/state":
+                with STATE_LOCK:
+                    self._send_json(APP_STATE)
+                return
+
+            if path == "/api/backup/export":
+                backup = export_smart_backup()
+                payload = json.dumps(backup, ensure_ascii=False, indent=2).encode("utf-8")
+                self.send_response(200)
+                self._send_cors_headers()
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Disposition", 'attachment; filename="inkvault-backup.json"')
+                self.send_header("Content-Length", str(len(payload)))
+                self.end_headers()
+                self.wfile.write(payload)
+                return
+
+            if path == "/api/import/pending":
+                global PENDING_IMPORT
+                with PENDING_IMPORT_LOCK:
+                    data = PENDING_IMPORT
+                    PENDING_IMPORT = None
+                self._send_json({"pending": data})
+                return
+
+            m_job = re.fullmatch(r"/api/import/status/([a-zA-Z0-9_-]+)", path)
+            if m_job:
+                job = importer.get_job(m_job.group(1))
+                if not job:
+                    self._send_json({"error": "Import-Job nicht gefunden"}, status=404)
+                else:
+                    if job.get("status") in ("done", "partial"):
+                        for uid in job.get("updatedBookIds", []):
+                            EPUB_CACHE.invalidate(uid)
+                    self._send_json(job)
+                return
+
+            m_cover = re.fullmatch(r"/api/cover/(\d+)", path)
+            if m_cover:
+                book_id = int(m_cover.group(1))
+                cover_file = resolve_cover_file(book_id)
+                if cover_file and cover_file.exists():
+                    self._send_bytes(cover_file.read_bytes(), "image/jpeg")
+                else:
+                    self._send_json({"error": "Kein Cover vorhanden"}, status=404)
+                return
+
+            m_manifest = re.fullmatch(r"/api/book/(\d+)/manifest", path)
+            if m_manifest:
+                book_id = int(m_manifest.group(1))
+                book = EPUB_CACHE.get(book_id)
+                bid_str = str(book_id)
+                with STATE_LOCK:
+                    prog = APP_STATE.get("progress", {}).get(bid_str, {})
+                    bms = list(APP_STATE.get("bookmarks", {}).get(bid_str, []))
+                    src_url = APP_STATE.get("source_urls", {}).get(bid_str, "")
+                    is_fav = bid_str in set(str(x) for x in APP_STATE.get("favorites", []))
+                next_book = find_next_book_in_series(book_id)
+                self._send_json(
+                    {
+                        "id": book_id,
+                        "title": book.title,
+                        "totalChapters": len(book.chapters),
+                        "chapters": [{"index": c["index"], "title": c["title"]} for c in book.chapters],
+                        "toc": book.toc,
+                        "progress": prog,
+                        "bookmarks": bms,
+                        "sourceUrl": src_url,
+                        "favorite": is_fav,
+                        "nextBook": next_book,
+                    }
+                )
+                return
+
+            m_search = re.fullmatch(r"/api/book/(\d+)/search", path)
+            if m_search:
+                book_id = int(m_search.group(1))
+                q = (qs.get("q") or [""])[0]
+                book = EPUB_CACHE.get(book_id)
+                self._send_json(book.search_text(q))
+                return
+
+            m_chapter = re.fullmatch(r"/api/book/(\d+)/chapter/(\d+)", path)
+            if m_chapter:
+                book_id = int(m_chapter.group(1))
+                ch_idx = int(m_chapter.group(2))
+                book = EPUB_CACHE.get(book_id)
+                data = book.get_chapter_html(ch_idx)
+                self._send_json(data)
+                return
+
+            m_asset = re.fullmatch(r"/api/book/(\d+)/asset/(.+)", path)
+            if m_asset:
+                book_id = int(m_asset.group(1))
+                asset_rel = urllib.parse.unquote(m_asset.group(2))
+                book = EPUB_CACHE.get(book_id)
+                data, ctype = book.get_asset(asset_rel)
+                self._send_bytes(data, ctype)
+                return
+
+            self._send_json({"error": "Not found"}, status=404)
+        except FileNotFoundError as e:
+            self._send_json({"error": str(e)}, status=404)
+        except Exception as e:
+            self._send_json({"error": str(e)}, status=500)
+
+    def do_POST(self):
+        parsed = urllib.parse.urlparse(self.path)
+        path = parsed.path
+
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            raw = self.rfile.read(length) if length > 0 else b"{}"
+            body = json.loads(raw.decode("utf-8"))
+
+            if path == "/api/progress":
+                book_id = str(body["bookId"])
+                with STATE_LOCK:
+                    APP_STATE.setdefault("progress", {})[book_id] = {
+                        "chapterIndex": int(body.get("chapterIndex", 0)),
+                        "totalChapters": int(body.get("totalChapters", 1)),
+                        "scrollRatio": float(body.get("scrollRatio", 0.0)),
+                        "chapterTitle": str(body.get("chapterTitle", "")),
+                        "updatedAt": int(time.time()),
+                    }
+                save_state()
+                self._send_json({"ok": True})
+                return
+
+            if path == "/api/favorite":
+                book_id = str(body["bookId"])
+                fav = bool(body.get("favorite", True))
+                with STATE_LOCK:
+                    favs = set(str(x) for x in APP_STATE.get("favorites", []))
+                    if fav:
+                        favs.add(book_id)
+                    else:
+                        favs.discard(book_id)
+                    APP_STATE["favorites"] = sorted(favs)
+                save_state()
+                self._send_json({"ok": True, "favorite": fav})
+                return
+
+            if path == "/api/bookmark/add":
+                book_id = str(body["bookId"])
+                bm = {
+                    "id": str(uuid.uuid4())[:8],
+                    "chapterIndex": int(body.get("chapterIndex", 0)),
+                    "chapterTitle": str(body.get("chapterTitle", "")),
+                    "scrollRatio": float(body.get("scrollRatio", 0.0)),
+                    "note": str(body.get("note", "")).strip(),
+                    "createdAt": int(time.time()),
+                }
+                with STATE_LOCK:
+                    bms = APP_STATE.setdefault("bookmarks", {}).setdefault(book_id, [])
+                    bms.append(bm)
+                save_state()
+                self._send_json({"ok": True, "bookmark": bm, "bookmarks": bms})
+                return
+
+            if path == "/api/bookmark/delete":
+                book_id = str(body["bookId"])
+                bm_id = str(body.get("bookmarkId", ""))
+                with STATE_LOCK:
+                    bms = APP_STATE.setdefault("bookmarks", {}).get(book_id, [])
+                    bms = [b for b in bms if b.get("id") != bm_id]
+                    APP_STATE["bookmarks"][book_id] = bms
+                save_state()
+                self._send_json({"ok": True, "bookmarks": bms})
+                return
+
+            if path == "/api/settings":
+                with STATE_LOCK:
+                    if isinstance(body.get("settings"), dict):
+                        APP_STATE.setdefault("settings", {}).update(body["settings"])
+                    if "tutorial_dismissed" in body:
+                        APP_STATE["tutorial_dismissed"] = bool(body["tutorial_dismissed"])
+                    if isinstance(body.get("library_path"), str) and body["library_path"].strip():
+                        new_path = Path(body["library_path"].strip())
+                        if (new_path / "metadata.db").exists():
+                            APP_STATE["library_mode"] = "calibre"
+                            APP_STATE["library_path"] = str(new_path)
+                        elif (new_path / "inkvault_library.json").exists():
+                            APP_STATE["library_mode"] = "standalone"
+                            APP_STATE["library_path"] = str(new_path)
+                        else:
+                            self._send_json(
+                                {"error": f"Weder Calibre (metadata.db) noch InkVault-Bibliothek in {new_path} gefunden."},
+                                status=400,
+                            )
+                            return
+                save_state()
+                self._send_json({"ok": True, "state": APP_STATE})
+                return
+
+            if path == "/api/library/detach-to-standalone":
+                target = Path(str(body.get("targetPath") or DEFAULT_STANDALONE_LIBRARY).strip())
+                res = detach_from_calibre(target)
+                self._send_json(res)
+                return
+
+            if path == "/api/library/merge-to-calibre":
+                calibre_dir = Path(str(body.get("calibrePath") or DEFAULT_LIBRARY).strip())
+                delete_old = bool(body.get("deleteStandalone", True))
+                res = merge_into_calibre(calibre_dir, delete_standalone=delete_old)
+                self._send_json(res)
+                return
+
+            if path == "/api/backup/import":
+                res = import_smart_backup(body)
+                self._send_json(res)
+                return
+
+            m_update = re.fullmatch(r"/api/book/(\d+)/update", path)
+            if m_update:
+                book_id = int(m_update.group(1))
+                _, epub_path = resolve_book_paths(book_id)
+                bid_str = str(book_id)
+                custom_url = str(body.get("sourceUrl") or "").strip()
+                with STATE_LOCK:
+                    if custom_url:
+                        APP_STATE.setdefault("source_urls", {})[bid_str] = custom_url
+                    src_url = APP_STATE.get("source_urls", {}).get(bid_str, "")
+                if custom_url:
+                    save_state()
+                book_title = str(body.get("title") or epub_path.stem)
+                job_id = importer.start_update_book_job(
+                    book_id=book_id,
+                    epub_path=epub_path,
+                    lib_path=get_library_path(),
+                    source_url=src_url,
+                    book_title=book_title,
+                    library_mode=get_library_mode(),
+                )
+                self._send_json({"ok": True, "jobId": job_id})
+                return
+
+            if path == "/api/import/scan":
+                urls = body.get("urls") or []
+                discover_related = bool(body.get("discoverRelated", True))
+                cookies = body.get("cookiesByDomain") or {}
+                result = importer.scan_urls(
+                    urls,
+                    discover_related=discover_related,
+                    cookies_by_domain=cookies,
+                )
+                self._send_json(result)
+                return
+
+            if path == "/api/import/start":
+                items = body.get("items") or []
+                if not items:
+                    self._send_json({"error": "Keine Einträge zum Importieren ausgewählt."}, status=400)
+                    return
+                series_name = str(body.get("seriesName") or "").strip()
+                combine = bool(body.get("combineAsSingleBook", False))
+                single_title = str(body.get("singleBookTitle") or "").strip()
+                cookies = body.get("cookiesByDomain") or {}
+                with STATE_LOCK:
+                    src_map = dict(APP_STATE.get("source_urls", {}))
+
+                def on_imported(bid: int, url: str):
+                    if bid and url:
+                        with STATE_LOCK:
+                            APP_STATE.setdefault("source_urls", {})[str(bid)] = url
+                        save_state()
+
+                job_id = importer.start_import_job(
+                    items=items,
+                    lib_path=get_library_path(),
+                    series_name=series_name,
+                    combine_as_single_book=combine,
+                    single_book_title=single_title,
+                    cookies_by_domain=cookies,
+                    source_urls_map=src_map,
+                    on_book_imported=on_imported,
+                    library_mode=get_library_mode(),
+                )
+                self._send_json({"ok": True, "jobId": job_id})
+                return
+
+            if path == "/api/import/queue-from-extension":
+                global PENDING_IMPORT
+                instant = bool(body.get("instantImport", False))
+                urls = body.get("urls") or []
+                captured = body.get("capturedItems") or []
+                cookies = body.get("cookiesByDomain") or {}
+
+                if instant and (urls or captured):
+                    items = []
+                    if captured:
+                        for idx, c in enumerate(captured, start=1):
+                            items.append({"url": c.get("url", ""), "title": c.get("title", ""), "capturedHtml": c.get("html", ""), "seriesIndex": idx})
+                    else:
+                        for idx, u in enumerate(urls, start=1):
+                            items.append({"url": u, "title": "", "seriesIndex": idx})
+                    with STATE_LOCK:
+                        src_map = dict(APP_STATE.get("source_urls", {}))
+
+                    def on_imported(bid: int, url: str):
+                        if bid and url:
+                            with STATE_LOCK:
+                                APP_STATE.setdefault("source_urls", {})[str(bid)] = url
+                            save_state()
+
+                    job_id = importer.start_import_job(
+                        items=items,
+                        lib_path=get_library_path(),
+                        combine_as_single_book=bool(body.get("combineAsSingleBook", False)),
+                        cookies_by_domain=cookies,
+                        source_urls_map=src_map,
+                        on_book_imported=on_imported,
+                        library_mode=get_library_mode(),
+                    )
+                    self._send_json({"ok": True, "instant": True, "jobId": job_id})
+                    return
+
+                with PENDING_IMPORT_LOCK:
+                    PENDING_IMPORT = {
+                        "urls": urls,
+                        "capturedItems": captured,
+                        "cookiesByDomain": cookies,
+                        "discoverRelated": bool(body.get("discoverRelated", True)),
+                        "combineAsSingleBook": bool(body.get("combineAsSingleBook", False)),
+                        "receivedAt": int(time.time()),
+                    }
+                self._send_json({"ok": True, "instant": False})
+                return
+
+            self._send_json({"error": "Not found"}, status=404)
+        except Exception as e:
+            self._send_json({"error": str(e)}, status=500)
+
+
+def create_server(port: int = DEFAULT_PORT) -> ThreadingHTTPServer:
+    return ThreadingHTTPServer(("127.0.0.1", port), ReaderHandler)

@@ -1,0 +1,104 @@
+import ctypes
+import os
+import sys
+import threading
+import time
+from pathlib import Path
+
+import webview
+
+import reader
+
+APP_NAME = "InkVault"
+APP_ID = "InkVault.DesktopReader.1"
+
+
+def set_windows_app_id():
+    if os.name == "nt":
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(APP_ID)
+        except Exception:
+            pass
+
+
+class DesktopBridge:
+    def __init__(self, window_holder: dict):
+        self._holder = window_holder
+        self._is_fullscreen = False
+
+    def toggle_fullscreen(self):
+        win = self._holder.get("window")
+        if win:
+            win.toggle_fullscreen()
+            self._is_fullscreen = not self._is_fullscreen
+        return self._is_fullscreen
+
+    def exit_fullscreen(self):
+        win = self._holder.get("window")
+        if win and self._is_fullscreen:
+            win.toggle_fullscreen()
+            self._is_fullscreen = False
+        return False
+
+    def browse_library_folder(self):
+        win = self._holder.get("window")
+        if not win:
+            return ""
+        result = win.create_file_dialog(webview.FileDialog.FOLDER)
+        if result and len(result) > 0:
+            return str(result[0])
+        return ""
+
+
+def main():
+    set_windows_app_id()
+    port = reader.DEFAULT_PORT
+    for arg in sys.argv[1:]:
+        if arg.startswith("--port="):
+            port = int(arg.split("=", 1)[1])
+
+    # Start embedded local HTTP server in daemon thread (dies cleanly when window closes)
+    server = None
+    try:
+        server = reader.create_server(port)
+        srv_thread = threading.Thread(target=server.serve_forever, daemon=True)
+        srv_thread.start()
+    except OSError:
+        # Port already in use (another InkVault instance running)
+        pass
+
+    window_holder: dict = {}
+    bridge = DesktopBridge(window_holder)
+
+    url = f"http://127.0.0.1:{port}/"
+    window = webview.create_window(
+        title=APP_NAME,
+        url=url,
+        js_api=bridge,
+        width=1280,
+        height=860,
+        min_size=(760, 560),
+        background_color="#000000",
+    )
+    window_holder["window"] = window
+
+    def on_closed():
+        if server:
+            try:
+                server.shutdown()
+                server.server_close()
+            except Exception:
+                pass
+
+    window.events.closed += on_closed
+
+    icon_path = str(reader.ICON_PNG) if reader.ICON_PNG.exists() else None
+    try:
+        webview.start(icon=icon_path, gui="edgechromium")
+    finally:
+        on_closed()
+        os._exit(0)
+
+
+if __name__ == "__main__":
+    main()

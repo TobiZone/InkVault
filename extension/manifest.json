@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "InkVault — Send Tabs",
+  "version": "1.1.0",
+  "description": "Sendet offene Story-Tabs (inkl. Browser-Session) mit 1 Klick als EPUB an deine lokale InkVault-App (100% passiv, kein Hintergrundprozess).",
+  "icons": {
+    "16": "icon16.png",
+    "48": "icon48.png",
+    "128": "icon128.png"
+  },
+  "permissions": [
+    "tabs",
+    "cookies",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1:8765/*",
+    "http://*/*",
+    "https://*/*"
+  ],
+  "action": {
+    "default_title": "An InkVault senden",
+    "default_icon": {
+      "16": "icon16.png",
+      "48": "icon48.png",
+      "128": "icon128.png"
+    },
+    "default_popup": "popup.html"
+  }
+}

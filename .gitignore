@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.pyo
+build/
+dist/
+*.spec
+InkVault-Setup.exe
+installer/build/
+installer/dist/
+installer/*.spec
+installer/inkvault_payload.zip
+installer/icon256.png
+*.log
+.DS_Store
+Thumbs.db

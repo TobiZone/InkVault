@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: #07070a; color: #e6e6ee;
+    font-family: "Segoe UI", system-ui, sans-serif;
+    user-select: none; overflow: hidden;
+  }
+  .wrap {
+    display: flex; flex-direction: column; height: 100%;
+    background: radial-gradient(circle at top right, rgba(139,92,246,0.16), transparent 55%),
+                radial-gradient(circle at bottom left, rgba(56,189,248,0.12), transparent 55%),
+                #07070a;
+  }
+  .header {
+    display: flex; align-items: center; gap: 14px;
+    padding: 20px 24px 16px;
+    border-bottom: 1px solid #1e1e2a;
+  }
+  .header img { width: 46px; height: 46px; border-radius: 12px; }
+  .header h1 {
+    margin: 0; font-size: 21px; font-weight: 700;
+    background: linear-gradient(135deg, #8b5cf6, #38bdf8);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .header p { margin: 2px 0 0; font-size: 12px; color: #9494a8; }
+
+  .content {
+    flex: 1; padding: 20px 24px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  .hidden { display: none !important; }
+
+  .card {
+    background: #111118; border: 1px solid #222230;
+    border-radius: 12px; padding: 14px 16px;
+  }
+  .card h3 { margin: 0 0 8px; font-size: 14px; color: #38bdf8; }
+  .muted { font-size: 12.5px; color: #9c9cb0; line-height: 1.5; }
+
+  .path-row { display: flex; gap: 8px; margin-top: 8px; }
+  input[type="text"] {
+    flex: 1; background: #07070a; color: #e6e6ee;
+    border: 1px solid #2a2a3a; border-radius: 8px; padding: 8px 10px;
+    font-size: 13px; outline: none;
+  }
+  input[type="text"]:focus { border-color: #38bdf8; }
+
+  .check-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+  .check-item {
+    display: flex; align-items: center; gap: 10px;
+    background: #171722; border: 1px solid #262636;
+    border-radius: 8px; padding: 9px 12px; cursor: pointer; font-size: 13px;
+  }
+  .check-item:hover { border-color: #38bdf8; }
+  .badge {
+    margin-left: auto; font-size: 11px; padding: 2px 7px; border-radius: 99px;
+    background: rgba(56,189,248,0.14); color: #38bdf8;
+  }
+
+  .progress-wrap {
+    background: #151520; border: 1px solid #262636;
+    border-radius: 99px; height: 12px; overflow: hidden; margin: 12px 0;
+  }
+  .progress-bar {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #8b5cf6, #38bdf8);
+    transition: width 0.25s ease;
+  }
+  .log-box {
+    background: #07070a; border: 1px solid #222230; border-radius: 8px;
+    padding: 10px 12px; font-family: Consolas, monospace; font-size: 12px;
+    color: #9c9cb0; height: 145px; overflow-y: auto; white-space: pre-wrap;
+  }
+
+  .footer {
+    padding: 14px 24px; border-top: 1px solid #1e1e2a;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .step-dots { font-size: 12px; color: #7a7a8e; }
+  .btn-group { display: flex; gap: 8px; }
+  button {
+    padding: 9px 16px; border-radius: 8px; font-size: 13px; font-weight: 600;
+    cursor: pointer; border: 1px solid #2e2e3d; background: #161620; color: #e6e6ee;
+    transition: all 0.15s;
+  }
+  button:hover { border-color: #38bdf8; }
+  button.primary {
+    border-color: #38bdf8;
+    background: linear-gradient(135deg, rgba(139,92,246,0.28), rgba(56,189,248,0.28));
+    color: #fff;
+  }
+  button.primary:hover {
+    background: linear-gradient(135deg, rgba(139,92,246,0.45), rgba(56,189,248,0.45));
+  }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  .ok-text { color: #6ee7b7; font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <img id="logo-img" alt="InkVault">
+    <div>
+      <h1>InkVault Setup</h1>
+      <p>AMOLED Webnovel &amp; Calibre EPUB Reader — Version 1.0.0</p>
+    </div>
+  </div>
+
+  <!-- STEP 1: PATH & SHORTCUTS -->
+  <div class="content" id="step-1">
+    <div class="card">
+      <h3>Installationsordner</h3>
+      <div class="muted">Wähle aus, wohin InkVault installiert werden soll. Kein Hintergrunddienst — schließt du die App, fährt alles sofort herunter.</div>
+      <div class="path-row">
+        <input type="text" id="install-path">
+        <button id="browse-btn">Durchsuchen...</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Bibliotheks-Modus</h3>
+      <div class="muted">Du kannst später jederzeit direkt in InkVault zwischen Calibre und Eigenständig wechseln (inkl. Merge / Trennen).</div>
+      <div class="check-list">
+        <label class="check-item">
+          <input type="radio" name="lib-mode" id="mode-calibre" value="calibre">
+          <span><strong>Mit Calibre-Bibliothek</strong> (nutzt bestehenden Calibre-Ordner)</span>
+          <span id="calibre-found-badge" class="badge"></span>
+        </label>
+        <label class="check-item">
+          <input type="radio" name="lib-mode" id="mode-standalone" value="standalone">
+          <span><strong>Eigenständige InkVault-Bibliothek</strong> (komplett ohne Calibre)</span>
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h3>Verknüpfungen</h3>
+      <div class="check-list">
+        <label class="check-item"><input type="checkbox" id="opt-desktop" checked> Desktop-Verknüpfung erstellen</label>
+        <label class="check-item"><input type="checkbox" id="opt-startmenu" checked> Startmenü-Eintrag erstellen</label>
+      </div>
+    </div>
+  </div>
+
+  <!-- STEP 2: BROWSER EXTENSION -->
+  <div class="content hidden" id="step-2">
+    <div class="card">
+      <h3>Browser-Extension (optional, 100 % passiv)</h3>
+      <div class="muted">
+        Mit der <strong>InkVault Browser-Extension</strong> kannst du offene Story-Tabs (inkl. deiner eingeloggten Browser-Session, z. B. für SpaceBattles, AO3 oder Questionable Questing) mit 1 Klick als EPUB in deine Calibre-Bibliothek senden.<br><br>
+        <strong>Gefundene Browser auf diesem PC:</strong>
+      </div>
+      <div id="browser-list" class="check-list">Suche nach installierten Browsern...</div>
+    </div>
+  </div>
+
+  <!-- STEP 3: INSTALLING -->
+  <div class="content hidden" id="step-3">
+    <div class="card">
+      <h3 id="inst-heading">Installiere InkVault...</h3>
+      <div class="progress-wrap"><div id="inst-bar" class="progress-bar"></div></div>
+      <div id="inst-log" class="log-box"></div>
+    </div>
+  </div>
+
+  <!-- STEP 4: FINISH + GUIDED EXTENSION -->
+  <div class="content hidden" id="step-4">
+    <div class="card">
+      <h3>✅ InkVault wurde erfolgreich installiert!</h3>
+      <div class="muted" id="finish-path-text"></div>
+    </div>
+
+    <div class="card hidden" id="ext-guide-card">
+      <h3>🧩 Browser-Extension einrichten (10 Sekunden)</h3>
+      <div class="muted">
+        Da moderne Browser (Opera GX / Chrome / Edge) automatisches Injizieren von lokalen Extensions aus Sicherheitsgründen blockieren, geht es so in 3 Klicks:
+        <ol style="margin:6px 0 10px 18px;padding:0;">
+          <li>Klicke unten auf <strong>„Browser-Erweiterungen öffnen &amp; Pfad kopieren“</strong></li>
+          <li>Aktiviere oben rechts <strong>Entwicklermodus</strong> → <strong>Entpackte Erweiterung laden</strong></li>
+          <li>Füge den kopierten Pfad mit <code>Strg+V</code> ein &amp; bestätige</li>
+        </ol>
+      </div>
+      <div id="ext-browser-buttons" style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;"></div>
+      <label class="check-item">
+        <input type="checkbox" id="ext-confirm-cb">
+        <span>Ich habe die Extension geladen &amp; sehe das InkVault-Icon im Browser</span>
+      </label>
+      <div id="ext-confirm-msg" class="muted" style="margin-top:6px;"></div>
+    </div>
+  </div>
+
+  <div class="footer">
+    <div class="step-dots" id="step-indicator">Schritt 1 von 3</div>
+    <div class="btn-group">
+      <button id="back-btn" class="hidden">← Zurück</button>
+      <button id="next-btn" class="primary">Weiter →</button>
+      <button id="launch-btn" class="primary hidden">✨ InkVault jetzt starten</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let currentStep = 1;
+let detectedBrowsers = [];
+let installedDir = "";
+
+function showStep(n) {
+  currentStep = n;
+  [1,2,3,4].forEach(i => document.getElementById("step-" + i).classList.toggle("hidden", i !== n));
+  document.getElementById("back-btn").classList.toggle("hidden", n !== 2);
+  document.getElementById("next-btn").classList.toggle("hidden", n === 3 || n === 4);
+  document.getElementById("launch-btn").classList.toggle("hidden", n !== 4);
+  document.getElementById("next-btn").textContent = n === 2 ? "Installieren" : "Weiter →";
+  document.getElementById("step-indicator").textContent = n < 4 ? `Schritt ${n} von 3` : "Abgeschlossen";
+}
+
+function getSelectedBrowsers() {
+  return Array.from(document.querySelectorAll("#browser-list input[type='checkbox']:checked"))
+    .map(cb => detectedBrowsers[Number(cb.dataset.idx)]);
+}
+
+async function init() {
+  const info = await window.pywebview.api.get_init_info();
+  document.getElementById("install-path").value = info.defaultDir;
+  if (info.logoDataUri) document.getElementById("logo-img").src = info.logoDataUri;
+  document.getElementById("mode-calibre").checked = !!info.calibreFound;
+  document.getElementById("mode-standalone").checked = !info.calibreFound;
+  document.getElementById("calibre-found-badge").textContent = info.calibreFound ? "Gefunden" : "Nicht gefunden";
+  detectedBrowsers = info.browsers || [];
+
+  const bl = document.getElementById("browser-list");
+  bl.innerHTML = "";
+  if (!detectedBrowsers.length) {
+    bl.innerHTML = `<div class="muted">Keine Chromium-Browser automatisch gefunden (du kannst den Ordner <code>extension</code> später jederzeit manuell laden).</div>`;
+  } else {
+    detectedBrowsers.forEach((b, idx) => {
+      const lbl = document.createElement("label");
+      lbl.className = "check-item";
+      const checked = b.isDefault || (idx === 0 && !detectedBrowsers.some(x => x.isDefault));
+      const badgeTxt = b.isDefault ? "Windows-Standardbrowser" : "Gefunden";
+      lbl.innerHTML = `
+        <input type="checkbox" data-idx="${idx}" ${checked ? "checked" : ""}>
+        <span>${b.name}</span>
+        <span class="badge">${badgeTxt}</span>
+      `;
+      bl.appendChild(lbl);
+    });
+  }
+}
+
+document.getElementById("browse-btn").addEventListener("click", async () => {
+  const picked = await window.pywebview.api.browse_dir();
+  if (picked) document.getElementById("install-path").value = picked;
+});
+
+document.getElementById("back-btn").addEventListener("click", () => showStep(1));
+
+document.getElementById("next-btn").addEventListener("click", async () => {
+  if (currentStep === 1) {
+    showStep(2);
+    return;
+  }
+  if (currentStep === 2) {
+    showStep(3);
+    const installDir = document.getElementById("install-path").value.trim();
+    const createDesktop = document.getElementById("opt-desktop").checked;
+    const createStartMenu = document.getElementById("opt-startmenu").checked;
+    const libMode = document.getElementById("mode-standalone").checked ? "standalone" : "calibre";
+    const chosenBrowsers = getSelectedBrowsers();
+
+    const logEl = document.getElementById("inst-log");
+    const barEl = document.getElementById("inst-bar");
+    logEl.textContent = "Starte Installation...\n";
+    barEl.style.width = "15%";
+
+    const res = await window.pywebview.api.run_install(installDir, createDesktop, createStartMenu, libMode);
+    logEl.textContent = (res.logs || []).join("\n");
+    if (!res.ok) {
+      document.getElementById("inst-heading").textContent = "Fehler bei der Installation";
+      barEl.style.width = "100%";
+      return;
+    }
+    barEl.style.width = "100%";
+    installedDir = res.installDir;
+    document.getElementById("finish-path-text").textContent = `Installationsort: ${installedDir} (inkl. Deinstaller unter Windows → Apps & Features)`;
+
+    if (chosenBrowsers.length) {
+      const guide = document.getElementById("ext-guide-card");
+      guide.classList.remove("hidden");
+      const btnWrap = document.getElementById("ext-browser-buttons");
+      btnWrap.innerHTML = "";
+      for (const b of chosenBrowsers) {
+        const btn = document.createElement("button");
+        btn.className = "primary";
+        btn.textContent = `🚀 ${b.name} Erweiterungen öffnen & Pfad kopieren`;
+        btn.addEventListener("click", async () => {
+          const r = await window.pywebview.api.open_browser_extensions(b.id, installedDir);
+          document.getElementById("ext-confirm-msg").innerHTML = `<span class="ok-text">📋 Pfad kopiert:</span> <code>${r.extDir}</code>`;
+        });
+        btnWrap.appendChild(btn);
+      }
+    }
+    setTimeout(() => showStep(4), 400);
+  }
+});
+
+document.getElementById("ext-confirm-cb").addEventListener("change", (e) => {
+  document.getElementById("ext-confirm-msg").innerHTML = e.target.checked
+    ? `<span class="ok-text">✅ Super! Die InkVault-Extension ist einsatzbereit.</span>`
+    : "";
+});
+
+document.getElementById("launch-btn").addEventListener("click", async () => {
+  await window.pywebview.api.launch_and_close(installedDir);
+});
+
+window.addEventListener("pywebviewready", init);
+</script>
+</body>
+</html>

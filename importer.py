@@ -1,0 +1,1060 @@
+import html
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.parse
+import uuid
+from datetime import datetime
+from pathlib import Path
+from typing import Any, Callable
+
+import requests
+from bs4 import BeautifulSoup
+from ebooklib import epub
+
+USER_AGENT = (
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+    "AppleWebKit/537.36 (KHTML, like Gecko) "
+    "Chrome/131.0.0.0 Safari/537.36"
+)
+
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
+
+XENFORO_HOSTS = {
+    "forums.spacebattles.com",
+    "forums.sufficientvelocity.com",
+    "forum.questionablequesting.com",
+}
+
+FFF_SUPPORTED_HOSTS = {
+    "forums.spacebattles.com",
+    "forums.sufficientvelocity.com",
+    "forum.questionablequesting.com",
+    "archiveofourown.org",
+    "www.fanfiction.net",
+    "fanfiction.net",
+    "m.fanfiction.net",
+    "www.royalroad.com",
+    "royalroad.com",
+    "www.scribblehub.com",
+    "scribblehub.com",
+    "www.fictionpress.com",
+    "www.fimfiction.net",
+    "www.alternatehistory.com",
+}
+
+JOBS_LOCK = threading.Lock()
+JOBS: dict[str, dict[str, Any]] = {}
+
+
+def find_calibredb() -> str:
+    found = shutil.which("calibredb")
+    if found:
+        return found
+    candidates = [
+        r"C:\Program Files\Calibre2\calibredb.exe",
+        r"C:\Program Files (x86)\Calibre2\calibredb.exe",
+    ]
+    for c in candidates:
+        if os.path.exists(c):
+            return c
+    raise FileNotFoundError(
+        "calibredb.exe nicht gefunden. Bitte sicherstellen, dass Calibre installiert ist."
+    )
+
+
+def make_session(cookies_by_domain: dict[str, str] | None = None, url: str = "") -> requests.Session:
+    sess = requests.Session()
+    sess.headers.update(
+        {
+            "User-Agent": USER_AGENT,
+            "Accept-Language": "en-US,en;q=0.9,de;q=0.8",
+        }
+    )
+    if cookies_by_domain and url:
+        host = urllib.parse.urlparse(url).hostname or ""
+        for domain_key, cookie_header in cookies_by_domain.items():
+            dk = domain_key.lstrip(".").lower()
+            if host.lower() == dk or host.lower().endswith("." + dk):
+                if cookie_header:
+                    sess.headers["Cookie"] = cookie_header
+                    break
+    return sess
+
+
+def normalize_url(url: str) -> str:
+    if not url:
+        return ""
+    u = url.strip().split("#", 1)[0]
+    xf = normalize_xenforo_thread_url(u)
+    return (xf or u).rstrip("/").lower()
+
+
+def normalize_xenforo_thread_url(url: str) -> str | None:
+    parsed = urllib.parse.urlparse(url)
+    host = (parsed.hostname or "").lower()
+    if host not in XENFORO_HOSTS:
+        return None
+    m = re.search(r"/threads/([^/]+\.\d+)", parsed.path)
+    if not m:
+        m2 = re.search(r"/threads/(\d+)", parsed.path)
+        if not m2:
+            return None
+        return f"https://{host}/threads/{m2.group(1)}/"
+    return f"https://{host}/threads/{m.group(1)}/"
+
+
+def extract_xenforo_thread_id(url: str) -> str | None:
+    m = re.search(r"/threads/(?:[^/]+\.)?(\d+)", url)
+    return m.group(1) if m else None
+
+
+def parse_iso_date(raw: str) -> str:
+    if not raw:
+        return ""
+    raw = raw.strip()
+    m = re.search(r"(\d{4}-\d{2}-\d{2})", raw)
+    if m:
+        return m.group(1)
+    for fmt in ("%b %d, %Y", "%B %d, %Y", "%d %b %Y", "%Y/%m/%d"):
+        try:
+            return datetime.strptime(raw, fmt).strftime("%Y-%m-%d")
+        except Exception:
+            pass
+    return ""
+
+
+def clean_xenforo_title(title: str) -> str:
+    title = re.sub(r"\s*\|\s*(SpaceBattles|Sufficient Velocity|Questionable Questing).*$", "", title, flags=re.I)
+    title = re.sub(r"^\s*\[[^\]]+\]\s*", "", title).strip()
+    return title.strip()
+
+
+def fetch_xenforo_thread_meta(url: str, sess: requests.Session) -> dict[str, Any]:
+    canon_url = normalize_xenforo_thread_url(url) or url
+    resp = sess.get(canon_url, timeout=20, allow_redirects=True)
+    resp.raise_for_status()
+    final_canon = normalize_xenforo_thread_url(resp.url) or canon_url
+    soup = BeautifulSoup(resp.text, "lxml")
+
+    h1 = soup.select_one("h1.p-title-value")
+    if h1:
+        for sp in h1.select(".label, .label-append"):
+            sp.decompose()
+        title = h1.get_text(" ", strip=True)
+    else:
+        title = clean_xenforo_title(soup.title.get_text(" ", strip=True) if soup.title else final_canon)
+
+    author = ""
+    author_el = soup.select_one(".p-description .username, article.message .message-name .username, article.message[data-author]")
+    if author_el:
+        author = author_el.get("data-author") or author_el.get_text(strip=True)
+
+    date_str = ""
+    time_el = soup.select_one(".p-description time[datetime], article.message time[datetime]")
+    if time_el:
+        date_str = parse_iso_date(time_el.get("datetime") or time_el.get_text(strip=True))
+
+    first_body = soup.select_one("article.message .message-body .bbWrapper")
+    linked_threads: list[str] = []
+    if first_body:
+        host = (urllib.parse.urlparse(final_canon).hostname or "").lower()
+        seen_ids = {extract_xenforo_thread_id(final_canon)}
+        for a in first_body.find_all("a", href=True):
+            href = urllib.parse.urljoin(final_canon, a["href"])
+            norm = normalize_xenforo_thread_url(href)
+            if not norm:
+                continue
+            if (urllib.parse.urlparse(norm).hostname or "").lower() != host:
+                continue
+            tid = extract_xenforo_thread_id(norm)
+            if tid and tid not in seen_ids:
+                seen_ids.add(tid)
+                linked_threads.append(norm)
+
+    return {
+        "url": final_canon,
+        "title": title or final_canon,
+        "author": author,
+        "date": date_str,
+        "platform": urllib.parse.urlparse(final_canon).hostname or "forum",
+        "linked_threads": linked_threads,
+    }
+
+
+def infer_series_name(titles: list[str]) -> str:
+    if not titles:
+        return ""
+    if len(titles) == 1:
+        return titles[0]
+    cleaned = [re.split(r"\s*[:\-\(\[]\s*", t)[0].strip() for t in titles if t.strip()]
+    if cleaned:
+        counts: dict[str, int] = {}
+        for c in cleaned:
+            counts[c] = counts.get(c, 0) + 1
+        best, best_cnt = max(counts.items(), key=lambda kv: (kv[1], len(kv[0])))
+        if best_cnt >= 2 and len(best) >= 3:
+            return best
+    word_lists = [t.split() for t in titles if t.strip()]
+    common: list[str] = []
+    for words in zip(*word_lists):
+        if len(set(w.lower() for w in words)) == 1:
+            common.append(words[0])
+        else:
+            break
+    if len(common) >= 2:
+        return " ".join(common).rstrip(":-–— ")
+    return cleaned[0] if cleaned else titles[0]
+
+
+def scan_ao3(url: str, sess: requests.Session) -> dict[str, Any]:
+    try:
+        resp = sess.get(url, timeout=25, allow_redirects=True)
+        resp.raise_for_status()
+    except Exception as e:
+        return {
+            "seriesName": "",
+            "items": [
+                {
+                    "url": url,
+                    "title": url,
+                    "author": "",
+                    "date": "",
+                    "seriesIndex": 1,
+                    "platform": "AO3",
+                    "selected": True,
+                    "error": str(e),
+                }
+            ],
+            "note": "AO3 hat beim Scan nicht rechtzeitig geantwortet – du kannst den Link trotzdem direkt importieren oder über die Extension senden.",
+        }
+    soup = BeautifulSoup(resp.text, "lxml")
+
+    series_url = None
+    series_name = ""
+    if "/series/" in resp.url:
+        series_url = resp.url
+    else:
+        series_link = soup.select_one("dd.series a[href*='/series/'], span.series a[href*='/series/']")
+        if series_link:
+            series_url = urllib.parse.urljoin("https://archiveofourown.org", series_link["href"])
+            series_name = series_link.get_text(strip=True)
+
+    items: list[dict[str, Any]] = []
+    if series_url:
+        try:
+            s_resp = resp if series_url == resp.url else sess.get(series_url, timeout=25)
+            s_resp.raise_for_status()
+            s_soup = BeautifulSoup(s_resp.text, "lxml")
+            h2 = s_soup.select_one("h2.heading")
+            if h2:
+                series_name = h2.get_text(" ", strip=True)
+            for idx, li in enumerate(s_soup.select("ul.series.work.index li.work"), start=1):
+                a = li.select_one("h4.heading a[href*='/works/']")
+                if not a:
+                    continue
+                w_url = urllib.parse.urljoin("https://archiveofourown.org", a["href"])
+                w_title = a.get_text(strip=True)
+                auth_el = li.select_one("a[rel='author']")
+                w_author = auth_el.get_text(strip=True) if auth_el else ""
+                date_el = li.select_one("p.datetime")
+                w_date = parse_iso_date(date_el.get_text(strip=True)) if date_el else ""
+                items.append(
+                    {
+                        "url": w_url,
+                        "title": w_title,
+                        "author": w_author,
+                        "date": w_date,
+                        "seriesIndex": idx,
+                        "platform": "AO3",
+                        "selected": True,
+                    }
+                )
+        except Exception:
+            pass
+
+    if not items:
+        h2 = soup.select_one("h2.title")
+        title = h2.get_text(strip=True) if h2 else (soup.title.get_text(strip=True) if soup.title else url)
+        auth_el = soup.select_one("a[rel='author']")
+        author = auth_el.get_text(strip=True) if auth_el else ""
+        date_el = soup.select_one("dd.published")
+        w_date = parse_iso_date(date_el.get_text(strip=True)) if date_el else ""
+        items.append(
+            {
+                "url": resp.url,
+                "title": title,
+                "author": author,
+                "date": w_date,
+                "seriesIndex": 1,
+                "platform": "AO3",
+                "selected": True,
+            }
+        )
+
+    return {
+        "seriesName": series_name,
+        "items": items,
+        "note": f"AO3-Reihe erkannt ({len(items)} Teile)." if len(items) > 1 else "Einzelnes AO3-Werk erkannt.",
+    }
+
+
+def scan_xenforo(urls: list[str], sess: requests.Session, discover_related: bool = True) -> dict[str, Any]:
+    visited: dict[str, dict[str, Any]] = {}
+    queue: list[tuple[str, int]] = []
+    for u in urls:
+        norm = normalize_xenforo_thread_url(u)
+        if norm:
+            queue.append((norm, 0))
+
+    primary_author = ""
+    max_threads = 12
+
+    while queue and len(visited) < max_threads:
+        curr_url, depth = queue.pop(0)
+        tid = extract_xenforo_thread_id(curr_url)
+        if not tid or tid in visited:
+            continue
+        try:
+            meta = fetch_xenforo_thread_meta(curr_url, sess)
+        except Exception as e:
+            if depth == 0:
+                visited[tid] = {
+                    "url": curr_url,
+                    "title": curr_url,
+                    "author": "",
+                    "date": "",
+                    "platform": urllib.parse.urlparse(curr_url).hostname or "forum",
+                    "error": str(e),
+                }
+            continue
+
+        if depth == 0 and not primary_author and meta.get("author"):
+            primary_author = meta["author"].strip().lower()
+
+        if depth > 0 and primary_author:
+            if (meta.get("author") or "").strip().lower() != primary_author:
+                continue
+
+        visited[tid] = meta
+
+        if discover_related and depth < 2:
+            for link in meta.get("linked_threads", []):
+                ltid = extract_xenforo_thread_id(link)
+                if ltid and ltid not in visited:
+                    queue.append((link, depth + 1))
+            time.sleep(0.25)
+
+    def sort_key(item: dict[str, Any]):
+        d = item.get("date") or "9999-99-99"
+        tid_num = int(extract_xenforo_thread_id(item["url"]) or 0)
+        return (d, tid_num)
+
+    ordered = sorted(visited.values(), key=sort_key)
+    items = []
+    for idx, it in enumerate(ordered, start=1):
+        items.append(
+            {
+                "url": it["url"],
+                "title": it["title"],
+                "author": it.get("author", ""),
+                "date": it.get("date", ""),
+                "seriesIndex": idx,
+                "platform": it.get("platform", "forum"),
+                "selected": True,
+                "error": it.get("error", ""),
+            }
+        )
+
+    series_name = infer_series_name([i["title"] for i in items]) if len(items) > 1 else ""
+    note = (
+        f"{len(items)} zusammenhängende Threads vom selben Autor chronologisch sortiert."
+        if len(items) > 1
+        else "1 Thread erkannt."
+    )
+    return {"seriesName": series_name, "items": items, "note": note}
+
+
+def scan_generic(urls: list[str], cookies_by_domain: dict[str, str] | None = None) -> dict[str, Any]:
+    items: list[dict[str, Any]] = []
+    for idx, u in enumerate(urls, start=1):
+        sess = make_session(cookies_by_domain, u)
+        title = u
+        date_str = ""
+        author = ""
+        host = (urllib.parse.urlparse(u).hostname or "web").replace("www.", "")
+        try:
+            resp = sess.get(u, timeout=15, allow_redirects=True)
+            if resp.ok:
+                soup = BeautifulSoup(resp.text, "lxml")
+                if soup.title and soup.title.string:
+                    title = soup.title.string.strip()
+                og_t = soup.select_one("meta[property='og:title']")
+                if og_t and og_t.get("content"):
+                    title = og_t["content"].strip()
+                auth_m = soup.select_one("meta[name='author']")
+                if auth_m and auth_m.get("content"):
+                    author = auth_m["content"].strip()
+                t_el = soup.select_one("time[datetime], meta[property='article:published_time']")
+                if t_el:
+                    date_str = parse_iso_date(t_el.get("datetime") or t_el.get("content") or "")
+        except Exception:
+            pass
+        items.append(
+            {
+                "url": u,
+                "title": title,
+                "author": author,
+                "date": date_str,
+                "seriesIndex": idx,
+                "platform": host,
+                "selected": True,
+            }
+        )
+
+    series_name = infer_series_name([i["title"] for i in items]) if len(items) > 1 else ""
+    return {
+        "seriesName": series_name,
+        "items": items,
+        "note": f"{len(items)} Link(s) bereit zum Import.",
+    }
+
+
+def scan_urls(
+    raw_urls: list[str],
+    discover_related: bool = True,
+    cookies_by_domain: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    urls = [u.strip() for u in raw_urls if isinstance(u, str) and u.strip().startswith(("http://", "https://"))]
+    if not urls:
+        raise ValueError("Bitte mindestens eine gültige URL (http:// oder https://) angeben.")
+
+    first_host = (urllib.parse.urlparse(urls[0]).hostname or "").lower()
+
+    if len(urls) == 1 and "archiveofourown.org" in first_host and discover_related:
+        sess = make_session(cookies_by_domain, urls[0])
+        return scan_ao3(urls[0], sess)
+
+    if all((urllib.parse.urlparse(u).hostname or "").lower() in XENFORO_HOSTS for u in urls):
+        sess = make_session(cookies_by_domain, urls[0])
+        return scan_xenforo(urls, sess, discover_related=discover_related)
+
+    return scan_generic(urls, cookies_by_domain=cookies_by_domain)
+
+
+def extract_clean_article_html(raw_html: str, base_url: str) -> tuple[str, str]:
+    soup = BeautifulSoup(raw_html, "lxml")
+    title = ""
+    h1 = soup.find("h1")
+    if h1 and h1.get_text(strip=True):
+        title = h1.get_text(" ", strip=True)
+    elif soup.title and soup.title.string:
+        title = soup.title.string.strip()
+
+    for tag in soup.select("script, style, nav, header, footer, aside, form, iframe, noscript, .comments, #comments"):
+        tag.decompose()
+
+    candidates = soup.select("article, main, .chapter-content, .entry-content, .post-content, .storytext, #chapter-content")
+    if candidates:
+        best = max(candidates, key=lambda el: len(el.get_text(" ", strip=True)))
+    else:
+        best = soup.body or soup
+
+    for el in best.find_all(True):
+        if "style" in el.attrs:
+            del el.attrs["style"]
+
+    return title or base_url, str(best)
+
+
+def build_epub_from_chapters(
+    out_path: Path,
+    title: str,
+    author: str,
+    chapters: list[tuple[str, str]],
+) -> Path:
+    book = epub.EpubBook()
+    book.set_identifier(str(uuid.uuid4()))
+    book.set_title(title or "Unbenanntes Buch")
+    book.set_language("en")
+    book.add_author(author or "Unbekannt")
+
+    epub_chapters = []
+    for idx, (ch_title, ch_html) in enumerate(chapters, start=1):
+        c = epub.EpubHtml(
+            title=ch_title or f"Kapitel {idx}",
+            file_name=f"chap_{idx:04d}.xhtml",
+            lang="en",
+        )
+        safe_title = html.escape(ch_title or f"Kapitel {idx}")
+        c.content = f"<html><body><h1>{safe_title}</h1>{ch_html}</body></html>"
+        book.add_item(c)
+        epub_chapters.append(c)
+
+    book.toc = tuple(epub_chapters)
+    book.add_item(epub.EpubNcx())
+    book.add_item(epub.EpubNav())
+    book.spine = ["nav", *epub_chapters]
+
+    epub.write_epub(str(out_path), book)
+    return out_path
+
+
+def download_reddit_series_to_epub(
+    url: str,
+    out_path: Path,
+    title: str,
+    author: str,
+    sess: requests.Session,
+    log_fn,
+) -> Path:
+    old_url = url.replace("www.reddit.com", "old.reddit.com")
+    resp = sess.get(old_url, timeout=20)
+    resp.raise_for_status()
+    soup = BeautifulSoup(resp.text, "lxml")
+
+    post_links: list[tuple[str, str]] = []
+    seen = set()
+    wiki_body = soup.select_one(".wiki-page-content") or soup
+    for a in wiki_body.find_all("a", href=True):
+        href = urllib.parse.urljoin("https://www.reddit.com", a["href"])
+        if "/comments/" in href and "reddit.com" in href:
+            clean = href.split("?", 1)[0].rstrip("/")
+            if clean not in seen:
+                seen.add(clean)
+                post_links.append((a.get_text(" ", strip=True) or f"Kapitel {len(post_links) + 1}", clean))
+
+    if not post_links:
+        post_links = [(title, url.split("?", 1)[0].rstrip("/"))]
+
+    chapters: list[tuple[str, str]] = []
+    for idx, (ch_label, post_url) in enumerate(post_links, start=1):
+        log_fn(f"Lade Reddit-Kapitel {idx}/{len(post_links)}: {ch_label}")
+        json_url = post_url.replace("old.reddit.com", "www.reddit.com") + ".json"
+        r = sess.get(json_url, timeout=20)
+        if r.ok:
+            data = r.json()
+            post_data = data[0]["data"]["children"][0]["data"]
+            ch_t = post_data.get("title") or ch_label
+            if not author and post_data.get("author"):
+                author = post_data["author"]
+            body_html = html.unescape(post_data.get("selftext_html") or "")
+            if not body_html:
+                body_html = "<p>" + html.escape(post_data.get("selftext") or "").replace("\n\n", "</p><p>") + "</p>"
+            chapters.append((ch_t, body_html))
+        time.sleep(0.6)
+
+    if not chapters:
+        raise RuntimeError("Keine Kapitel auf der Reddit-Seite gefunden.")
+    return build_epub_from_chapters(out_path, title, author or "r/HFY", chapters)
+
+
+def _run_fanficfare_inprocess(args: list[str], cwd: Path) -> None:
+    """Run FanFicFare CLI cleanly without spawning a visible terminal (works both frozen & unfrozen)."""
+    if getattr(sys, "frozen", False):
+        # Running inside PyInstaller EXE: invoke fanficfare.cli.main directly in-process
+        from fanficfare import cli as fff_cli
+
+        old_cwd = os.getcwd()
+        try:
+            os.chdir(str(cwd))
+            fff_cli.main(args)
+        except SystemExit as se:
+            if se.code not in (0, None):
+                raise RuntimeError(f"FanFicFare beendet mit Code {se.code}")
+        finally:
+            os.chdir(old_cwd)
+    else:
+        cmd = [sys.executable, "-m", "fanficfare.cli", *args]
+        proc = subprocess.run(
+            cmd,
+            cwd=str(cwd),
+            capture_output=True,
+            text=True,
+            timeout=600,
+            creationflags=NO_WINDOW,
+        )
+        if proc.returncode != 0:
+            err = (proc.stderr or proc.stdout or "").strip()
+            raise RuntimeError(f"FanFicFare Fehler: {err[-400:] if err else 'Unbekannter Fehler'}")
+
+
+def download_with_fanficfare(url: str, out_dir: Path) -> Path:
+    _run_fanficfare_inprocess(["-f", "epub", "--non-interactive", url], out_dir)
+    epubs = sorted(out_dir.glob("*.epub"), key=lambda p: p.stat().st_mtime, reverse=True)
+    if not epubs:
+        raise RuntimeError("FanFicFare hat keine EPUB-Datei erzeugt.")
+    return epubs[0]
+
+
+def update_epub_with_fanficfare(existing_epub: Path, out_dir: Path, source_url: str = "") -> Path:
+    work_epub = out_dir / existing_epub.name
+    shutil.copy2(existing_epub, work_epub)
+    try:
+        _run_fanficfare_inprocess(["-u", "--non-interactive", str(work_epub)], out_dir)
+        return work_epub
+    except Exception:
+        if source_url:
+            return download_with_fanficfare(source_url, out_dir)
+        raise
+
+
+def find_existing_book_in_calibre(
+    lib_path: Path,
+    title: str,
+    url: str,
+    source_urls_map: dict[str, str] | None = None,
+) -> int | None:
+    norm_u = normalize_url(url)
+    if norm_u and source_urls_map:
+        for bid_str, saved_u in source_urls_map.items():
+            if normalize_url(saved_u) == norm_u:
+                try:
+                    return int(bid_str)
+                except ValueError:
+                    pass
+    if not title or title.startswith(("http://", "https://")):
+        return None
+    db_file = lib_path / "metadata.db"
+    if not db_file.exists():
+        return None
+    norm_t = re.sub(r"\s+", " ", title).strip().lower()
+    uri = db_file.as_uri() + "?mode=ro"
+    conn = sqlite3.connect(uri, uri=True, timeout=3.0)
+    try:
+        rows = conn.execute("SELECT id, title FROM books").fetchall()
+        for bid, btitle in rows:
+            if re.sub(r"\s+", " ", btitle or "").strip().lower() == norm_t:
+                return int(bid)
+    finally:
+        conn.close()
+    return None
+
+
+def import_epub_into_calibre(
+    epub_path: Path,
+    lib_path: Path,
+    series_name: str = "",
+    series_index: float | int | None = None,
+    title_override: str = "",
+    author_override: str = "",
+    replace_book_id: int | None = None,
+) -> int | None:
+    calibredb = find_calibredb()
+    if replace_book_id is not None:
+        cmd = [
+            calibredb,
+            "add_format",
+            "--with-library",
+            str(lib_path),
+            str(replace_book_id),
+            str(epub_path),
+        ]
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120, creationflags=NO_WINDOW)
+        out = (proc.stdout or "") + "\n" + (proc.stderr or "")
+        if proc.returncode != 0:
+            if "another calibre program" in out.lower() or "running" in out.lower():
+                raise RuntimeError("Calibre-Desktop-App blockiert die Datenbank. Bitte Calibre kurz schließen.")
+            raise RuntimeError(f"calibredb add_format Fehler: {out.strip()[-400:]}")
+        return replace_book_id
+
+    cmd = [
+        calibredb,
+        "add",
+        "--with-library",
+        str(lib_path),
+        "--duplicates",
+    ]
+    if series_name.strip():
+        cmd.extend(["--series", series_name.strip()])
+        if series_index is not None:
+            cmd.extend(["--series-index", str(series_index)])
+    if title_override.strip():
+        cmd.extend(["--title", title_override.strip()])
+    if author_override.strip():
+        cmd.extend(["--authors", author_override.strip()])
+    cmd.append(str(epub_path))
+
+    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120, creationflags=NO_WINDOW)
+    out = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    if proc.returncode != 0:
+        if "another calibre program" in out.lower() or "running" in out.lower():
+            raise RuntimeError("Calibre-Desktop-App blockiert die Datenbank. Bitte Calibre kurz schließen.")
+        raise RuntimeError(f"calibredb Fehler: {out.strip()[-400:]}")
+
+    m = re.search(r"Added book ids:\s*(\d+)", out, flags=re.I)
+    return int(m.group(1)) if m else None
+
+
+def _extract_epub_basic_meta(epub_path: Path) -> tuple[str, str]:
+    """Read title and author directly from an EPUB OPF if needed for standalone library."""
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    title = epub_path.stem
+    author = "Unbekannt"
+    try:
+        with zipfile.ZipFile(epub_path, "r") as zf:
+            c_root = ET.fromstring(zf.read("META-INF/container.xml"))
+            opf_path = None
+            for el in c_root.iter():
+                if el.tag.endswith("rootfile"):
+                    opf_path = el.attrib.get("full-path")
+                    if opf_path:
+                        break
+            if opf_path:
+                opf_root = ET.fromstring(zf.read(opf_path))
+                for el in opf_root.iter():
+                    tag = el.tag.split("}", 1)[-1]
+                    if tag == "title" and el.text and el.text.strip():
+                        title = el.text.strip()
+                    elif tag == "creator" and el.text and el.text.strip():
+                        author = el.text.strip()
+    except Exception:
+        pass
+    return title, author
+
+
+def import_epub_into_standalone(
+    epub_path: Path,
+    standalone_dir: Path,
+    series_name: str = "",
+    series_index: float | int | None = None,
+    title_override: str = "",
+    author_override: str = "",
+    replace_book_id: int | None = None,
+) -> int:
+    standalone_dir.mkdir(parents=True, exist_ok=True)
+    books_dir = standalone_dir / "books"
+    books_dir.mkdir(parents=True, exist_ok=True)
+    db_file = standalone_dir / "inkvault_library.json"
+
+    if db_file.exists():
+        try:
+            db = json.loads(db_file.read_text(encoding="utf-8"))
+        except Exception:
+            db = {"next_id": 1, "books": []}
+    else:
+        db = {"next_id": 1, "books": []}
+
+    meta_title, meta_author = _extract_epub_basic_meta(epub_path)
+    final_title = title_override.strip() or meta_title
+    final_author = author_override.strip() or meta_author
+
+    if replace_book_id is not None:
+        existing = next((b for b in db["books"] if b["id"] == replace_book_id), None)
+        if existing:
+            dest = books_dir / existing["file"]
+            shutil.copy2(epub_path, dest)
+            existing["file_size"] = dest.stat().st_size
+            if series_name.strip():
+                existing["series"] = series_name.strip()
+                existing["series_index"] = series_index
+            db_file.write_text(json.dumps(db, ensure_ascii=False, indent=2), encoding="utf-8")
+            return replace_book_id
+
+    # Duplicate check by normalized title
+    norm_t = re.sub(r"\s+", " ", final_title).strip().lower()
+    existing = next(
+        (b for b in db["books"] if re.sub(r"\s+", " ", b.get("title", "")).strip().lower() == norm_t),
+        None,
+    )
+    if existing:
+        dest = books_dir / existing["file"]
+        shutil.copy2(epub_path, dest)
+        existing["file_size"] = dest.stat().st_size
+        db_file.write_text(json.dumps(db, ensure_ascii=False, indent=2), encoding="utf-8")
+        return existing["id"]
+
+    new_id = int(db.get("next_id", 1))
+    db["next_id"] = new_id + 1
+    safe_stem = re.sub(r"[^a-zA-Z0-9_-]+", "_", final_title)[:60].strip("_") or f"book_{new_id}"
+    fname = f"{new_id}_{safe_stem}.epub"
+    dest = books_dir / fname
+    shutil.copy2(epub_path, dest)
+
+    db["books"].append(
+        {
+            "id": new_id,
+            "title": final_title,
+            "authors": final_author,
+            "series": series_name.strip(),
+            "series_index": series_index if series_name.strip() else None,
+            "file": fname,
+            "cover": "",
+            "file_size": dest.stat().st_size,
+            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
+    )
+    db_file.write_text(json.dumps(db, ensure_ascii=False, indent=2), encoding="utf-8")
+    return new_id
+
+
+def start_import_job(
+    items: list[dict[str, Any]],
+    lib_path: Path,
+    series_name: str = "",
+    combine_as_single_book: bool = False,
+    single_book_title: str = "",
+    cookies_by_domain: dict[str, str] | None = None,
+    source_urls_map: dict[str, str] | None = None,
+    on_book_imported: Callable[[int, str], None] | None = None,
+    library_mode: str = "calibre",
+) -> str:
+    job_id = str(uuid.uuid4())[:8]
+    job = {
+        "id": job_id,
+        "status": "running",
+        "total": len(items),
+        "completed": 0,
+        "currentTitle": "",
+        "logs": [],
+        "addedBookIds": [],
+        "updatedBookIds": [],
+        "errors": [],
+    }
+    with JOBS_LOCK:
+        JOBS[job_id] = job
+
+    def log(msg: str):
+        with JOBS_LOCK:
+            job["logs"].append(msg)
+            if len(job["logs"]) > 120:
+                job["logs"] = job["logs"][-120:]
+
+    def worker():
+        tmp_root = Path(tempfile.mkdtemp(prefix="inkvault_import_"))
+        try:
+            if combine_as_single_book:
+                chapters: list[tuple[str, str]] = []
+                inferred_author = ""
+                for idx, item in enumerate(items, start=1):
+                    with JOBS_LOCK:
+                        job["currentTitle"] = item.get("title") or item.get("url") or f"Kapitel {idx}"
+                    if item.get("capturedHtml"):
+                        t, body = extract_clean_article_html(item["capturedHtml"], item.get("url", ""))
+                        chapters.append((item.get("title") or t, body))
+                    else:
+                        u = item["url"]
+                        log(f"Lade Kapitel {idx}/{len(items)}: {u}")
+                        sess = make_session(cookies_by_domain, u)
+                        r = sess.get(u, timeout=20)
+                        r.raise_for_status()
+                        t, body = extract_clean_article_html(r.text, u)
+                        chapters.append((item.get("title") or t, body))
+                        if not inferred_author and item.get("author"):
+                            inferred_author = item["author"]
+                    with JOBS_LOCK:
+                        job["completed"] = idx
+
+                book_title = single_book_title.strip() or series_name.strip() or (items[0].get("title") if items else "Web-Import")
+                out_epub = tmp_root / "combined.epub"
+                log(f"Erstelle EPUB: {book_title} ({len(chapters)} Kapitel)...")
+                build_epub_from_chapters(out_epub, book_title, inferred_author or "Web", chapters)
+                if library_mode == "standalone":
+                    log("Speichere in eigenständiger InkVault-Bibliothek...")
+                    bid = import_epub_into_standalone(
+                        out_epub,
+                        lib_path,
+                        series_name=series_name,
+                        series_index=1 if series_name else None,
+                        title_override=book_title,
+                    )
+                    existing_id = None
+                else:
+                    existing_id = find_existing_book_in_calibre(lib_path, book_title, items[0].get("url", ""), source_urls_map)
+                    if existing_id:
+                        log(f"Buch existiert bereits (ID {existing_id}) – aktualisiere bestehende EPUB...")
+                    else:
+                        log("Importiere in Calibre...")
+                    bid = import_epub_into_calibre(
+                        out_epub,
+                        lib_path,
+                        series_name=series_name,
+                        series_index=1 if series_name else None,
+                        title_override=book_title,
+                        replace_book_id=existing_id,
+                    )
+                with JOBS_LOCK:
+                    if bid:
+                        (job["updatedBookIds"] if existing_id else job["addedBookIds"]).append(bid)
+                if bid and on_book_imported and items:
+                    on_book_imported(bid, items[0].get("url", ""))
+                log(f"Fertig! Buch in Calibre {'aktualisiert' if existing_id else 'hinzugefügt'} (ID {bid}).")
+            else:
+                for idx, item in enumerate(items, start=1):
+                    u = item.get("url", "").strip()
+                    title = item.get("title", "").strip()
+                    author = item.get("author", "").strip()
+                    s_idx = item.get("seriesIndex", idx)
+                    with JOBS_LOCK:
+                        job["currentTitle"] = title or u
+
+                    item_dir = tmp_root / f"item_{idx}"
+                    item_dir.mkdir(parents=True, exist_ok=True)
+                    try:
+                        host = (urllib.parse.urlparse(u).hostname or "").lower()
+                        existing_id = find_existing_book_in_calibre(lib_path, title, u, source_urls_map)
+
+                        if item.get("capturedHtml"):
+                            log(f"[{idx}/{len(items)}] Erstelle EPUB aus Browser-Tab: {title or u}")
+                            t, body = extract_clean_article_html(item["capturedHtml"], u)
+                            epub_file = build_epub_from_chapters(
+                                item_dir / "captured.epub",
+                                title or t,
+                                author or host,
+                                [(title or t, body)],
+                            )
+                        elif "reddit.com" in host:
+                            log(f"[{idx}/{len(items)}] Lade Reddit-Serie/Post: {title or u}")
+                            sess = make_session(cookies_by_domain, u)
+                            epub_file = download_reddit_series_to_epub(
+                                u,
+                                item_dir / "reddit.epub",
+                                title or "Reddit Story",
+                                author,
+                                sess,
+                                log,
+                            )
+                        elif host in FFF_SUPPORTED_HOSTS:
+                            log(f"[{idx}/{len(items)}] Lade per FanFicFare: {title or u}")
+                            epub_file = download_with_fanficfare(u, item_dir)
+                        else:
+                            log(f"[{idx}/{len(items)}] Lade per Universal-Extractor: {title or u}")
+                            sess = make_session(cookies_by_domain, u)
+                            r = sess.get(u, timeout=20)
+                            r.raise_for_status()
+                            t, body = extract_clean_article_html(r.text, u)
+                            epub_file = build_epub_from_chapters(
+                                item_dir / "web.epub",
+                                title or t,
+                                author or host,
+                                [(title or t, body)],
+                            )
+
+                        use_title = "" if (host in FFF_SUPPORTED_HOSTS and not item.get("capturedHtml")) else title
+                        use_author = "" if (host in FFF_SUPPORTED_HOSTS and not item.get("capturedHtml")) else author
+                        if library_mode == "standalone":
+                            log(f"[{idx}/{len(items)}] Speichere in eigenständiger InkVault-Bibliothek...")
+                            bid = import_epub_into_standalone(
+                                epub_file,
+                                lib_path,
+                                series_name=series_name,
+                                series_index=s_idx if series_name else None,
+                                title_override=use_title,
+                                author_override=use_author,
+                            )
+                            existing_id = None
+                        else:
+                            if existing_id:
+                                log(f"[{idx}/{len(items)}] Duplikat-Schutz: Aktualisiere bestehende EPUB (ID {existing_id})...")
+                            else:
+                                log(f"[{idx}/{len(items)}] Importiere in Calibre ({series_name + f' #{s_idx}' if series_name else 'Einzelbuch'})...")
+                            bid = import_epub_into_calibre(
+                                epub_file,
+                                lib_path,
+                                series_name=series_name,
+                                series_index=s_idx if series_name else None,
+                                title_override=use_title,
+                                author_override=use_author,
+                                replace_book_id=existing_id,
+                            )
+                        with JOBS_LOCK:
+                            if bid:
+                                (job["updatedBookIds"] if existing_id else job["addedBookIds"]).append(bid)
+                        if bid and on_book_imported and u:
+                            on_book_imported(bid, u)
+                        log(f"[{idx}/{len(items)}] Erfolgreich {'aktualisiert' if existing_id else 'importiert'} (ID {bid}).")
+                    except Exception as e:
+                        err_msg = f"{title or u}: {e}"
+                        log(f"FEHLER bei {err_msg}")
+                        with JOBS_LOCK:
+                            job["errors"].append(err_msg)
+                    finally:
+                        with JOBS_LOCK:
+                            job["completed"] = idx
+
+            with JOBS_LOCK:
+                ok_count = len(job["addedBookIds"]) + len(job["updatedBookIds"])
+                job["status"] = "done" if not job["errors"] else ("partial" if ok_count else "error")
+        except Exception as e:
+            with JOBS_LOCK:
+                job["errors"].append(str(e))
+                job["status"] = "error"
+            log(f"FEHLER: {e}")
+        finally:
+            shutil.rmtree(tmp_root, ignore_errors=True)
+
+    t = threading.Thread(target=worker, daemon=True)
+    t.start()
+    return job_id
+
+
+def start_update_book_job(
+    book_id: int,
+    epub_path: Path,
+    lib_path: Path,
+    source_url: str = "",
+    book_title: str = "",
+    library_mode: str = "calibre",
+) -> str:
+    job_id = str(uuid.uuid4())[:8]
+    job = {
+        "id": job_id,
+        "status": "running",
+        "total": 1,
+        "completed": 0,
+        "currentTitle": book_title or epub_path.stem,
+        "logs": [f"Prüfe auf neue Kapitel für „{book_title or epub_path.stem}“..."],
+        "addedBookIds": [],
+        "updatedBookIds": [],
+        "errors": [],
+    }
+    with JOBS_LOCK:
+        JOBS[job_id] = job
+
+    def log(msg: str):
+        with JOBS_LOCK:
+            job["logs"].append(msg)
+
+    def worker():
+        tmp_root = Path(tempfile.mkdtemp(prefix="inkvault_update_"))
+        try:
+            log("Aktualisiere bestehende EPUB per FanFicFare (-u)...")
+            updated_epub = update_epub_with_fanficfare(epub_path, tmp_root, source_url=source_url)
+            if library_mode == "standalone":
+                log("Ersetze EPUB in-place in der eigenständigen InkVault-Bibliothek...")
+                import_epub_into_standalone(updated_epub, lib_path, replace_book_id=book_id)
+            else:
+                log("Ersetze EPUB in-place in Calibre (Leseposition bleibt erhalten)...")
+                import_epub_into_calibre(updated_epub, lib_path, replace_book_id=book_id)
+            with JOBS_LOCK:
+                job["updatedBookIds"].append(book_id)
+                job["completed"] = 1
+                job["status"] = "done"
+            log("Fertig! Bestehende EPUB erfolgreich aktualisiert.")
+        except Exception as e:
+            with JOBS_LOCK:
+                job["errors"].append(str(e))
+                job["completed"] = 1
+                job["status"] = "error"
+            log(f"FEHLER beim Update: {e}")
+        finally:
+            shutil.rmtree(tmp_root, ignore_errors=True)
+
+    t = threading.Thread(target=worker, daemon=True)
+    t.start()
+    return job_id
+
+
+def get_job(job_id: str) -> dict[str, Any] | None:
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        return dict(job) if job else None
