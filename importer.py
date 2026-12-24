@@ -361,10 +361,14 @@ def scan_xenforo(
     tab_html_by_url: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     tab_html_by_tid: dict[str, str] = {}
+    extra_tab_urls: list[str] = []
     for raw_u, raw_h in (tab_html_by_url or {}).items():
         t_id = extract_xenforo_thread_id(raw_u)
         if t_id and raw_h:
             tab_html_by_tid[t_id] = raw_h
+            norm_extra = normalize_xenforo_thread_url(raw_u)
+            if norm_extra:
+                extra_tab_urls.append(norm_extra)
 
     visited: dict[str, dict[str, Any]] = {}
     hint_titles: dict[str, str] = {}
@@ -373,6 +377,9 @@ def scan_xenforo(
         norm = normalize_xenforo_thread_url(u)
         if norm:
             queue.append((norm, 0))
+    if discover_related:
+        for eu in extra_tab_urls:
+            queue.append((eu, 1))
 
     primary_author = ""
     max_threads = 12

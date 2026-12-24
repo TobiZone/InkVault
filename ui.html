@@ -342,6 +342,28 @@
     background: rgba(239, 68, 68, 0.14); border-color: rgba(239, 68, 68, 0.55); color: #f87171;
   }
   .btn-danger:hover { background: rgba(239, 68, 68, 0.25); border-color: #ef4444; }
+  .prog-wrap {
+    display: flex; flex-direction: column; gap: 6px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 10px 12px;
+  }
+  .prog-head { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .prog-bar-track { height: 7px; background: var(--bg); border-radius: 99px; overflow: hidden; }
+  .prog-bar-fill {
+    height: 100%; width: 0%; border-radius: 99px;
+    background: linear-gradient(90deg, var(--accent-2), var(--accent));
+    transition: width 0.3s ease;
+  }
+  .prog-bar-fill.done { background: linear-gradient(90deg, #10b981, #34d399); }
+  .upd-list { display: flex; flex-direction: column; gap: 6px; max-height: 210px; overflow-y: auto; }
+  .upd-row {
+    display: flex; align-items: center; gap: 10px;
+    background: var(--surface-2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 8px 10px; font-size: 13px;
+  }
+  .upd-row-meta { flex: 1; min-width: 0; }
+  .upd-row-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .upd-row-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .btn-success {
     background: rgba(16, 185, 129, 0.22) !important;
     border-color: #34d399 !important;
@@ -839,6 +861,14 @@
         </div>
       </div>
 
+      <div id="import-prog-wrap" class="prog-wrap hidden">
+        <div class="prog-head">
+          <span id="import-prog-label">Starte Import…</span>
+          <span id="import-prog-pct" style="font-family:Consolas,monospace;color:var(--accent);">0%</span>
+        </div>
+        <div class="prog-bar-track"><div id="import-prog-bar" class="prog-bar-fill"></div></div>
+      </div>
+
       <div id="import-log-box" class="import-log hidden"></div>
     </div>
   </div>
@@ -948,7 +978,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.5.1</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.6.0</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -1111,6 +1141,51 @@
           <strong>Nein — 0 % RAM, 0 Hintergrundprozesse.</strong> Sobald du das InkVault-Fenster schließt, fährt der eingebettete lokale Server sofort komplett herunter.
         </div>
       </details>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== STORY & SEQUEL UPDATE MODAL ==================== -->
+<div id="story-updates-modal" class="modal-backdrop hidden">
+  <div class="modal-card" style="max-width:680px;">
+    <div class="modal-header">
+      <span>↻ Kapitel- &amp; Sequel-Updates prüfen</span>
+      <button class="btn btn-mini" id="close-story-updates-btn">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div style="font-size:13px;font-weight:700;">Laufende Storys mit Quell-URL (<span id="su-count">0</span>)</div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn btn-mini" id="su-sel-all">Alle</button>
+          <button type="button" class="btn btn-mini" id="su-sel-none">Keine</button>
+          <button type="button" class="btn btn-mini" id="su-scan-sequels-btn">✨ Nach neuen Sequels suchen</button>
+        </div>
+      </div>
+      <div id="su-stories-list" class="upd-list"></div>
+
+      <div id="su-sequels-section" class="hidden" style="display:flex;flex-direction:column;gap:8px;padding:10px 12px;border-radius:10px;border:1px solid var(--accent);background:var(--accent-soft);">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:13px;color:var(--accent);">✨ Neue Fortsetzungen / Sequels gefunden!</strong>
+          <button type="button" class="btn btn-mini btn-primary" id="su-import-sequels-btn">⬇ Ausgewählte Sequels importieren</button>
+        </div>
+        <div id="su-sequels-list" class="upd-list"></div>
+      </div>
+      <div id="su-sequels-status" style="font-size:12px;color:var(--muted);"></div>
+
+      <div id="su-prog-wrap" class="prog-wrap hidden">
+        <div class="prog-head">
+          <span id="su-prog-label">Aktualisiere…</span>
+          <span id="su-prog-pct" style="font-family:Consolas,monospace;color:var(--accent);">0%</span>
+        </div>
+        <div class="prog-bar-track"><div id="su-prog-bar" class="prog-bar-fill"></div></div>
+      </div>
+
+      <div id="su-log-box" class="import-log hidden" style="max-height:170px;"></div>
+
+      <div style="display:flex;justify-content:flex-end;gap:8px;">
+        <button type="button" class="btn" id="su-cancel-btn">Schließen</button>
+        <button type="button" class="btn btn-primary" id="su-run-btn">↻ Ausgewählte aktualisieren</button>
+      </div>
     </div>
   </div>
 </div>
@@ -2398,6 +2473,9 @@
     importStartBtn.classList.remove("btn-success");
     importStartBtn.textContent = "⬇ Importieren";
     importStartBtn.disabled = false;
+    document.getElementById("import-prog-wrap")?.classList.add("hidden");
+    const bar = document.getElementById("import-prog-bar");
+    if (bar) { bar.style.width = "0%"; bar.classList.remove("done"); }
     importModal.classList.remove("hidden");
   }
   function closeImportModal() { importModal.classList.add("hidden"); }
@@ -2455,6 +2533,7 @@
       importScanNote.textContent = data.note || `${scannedItems.length} Einträge gefunden.`;
       importScanSection.classList.remove("hidden");
       renderScannedItems();
+      showToast(`🔍 Scan fertig: ${scannedItems.length} ${scannedItems.length === 1 ? "Eintrag" : "Einträge"} gefunden.`);
     } catch (e) {
       await ivAlert("Scan-Fehler: " + e.message, "Fehler");
     } finally {
@@ -2494,17 +2573,41 @@
 
   function pollImportJob(jobId) {
     if (activeJobTimer) clearInterval(activeJobTimer);
+    const progWrap = document.getElementById("import-prog-wrap");
+    const progBar = document.getElementById("import-prog-bar");
+    const progLabel = document.getElementById("import-prog-label");
+    const progPct = document.getElementById("import-prog-pct");
+    if (progWrap) {
+      progWrap.classList.remove("hidden");
+      progBar.classList.remove("done");
+      progBar.style.width = "8%";
+      progPct.textContent = "8%";
+      progLabel.textContent = "Starte Import…";
+    }
     activeJobTimer = setInterval(async () => {
       try {
         const res = await fetch(`/api/import/status/${jobId}`);
         const job = await res.json();
         importLogBox.textContent = (job.logs || []).join("\n") || "Arbeite...";
         importLogBox.scrollTop = importLogBox.scrollHeight;
+        const tot = Math.max(1, Number(job.total || 1));
+        const done = Number(job.completed || 0);
+        if (progWrap) {
+          const pct = job.status === "running"
+            ? Math.min(92, Math.max(10, Math.round(((done + 0.35) / tot) * 100)))
+            : 100;
+          progBar.style.width = pct + "%";
+          progPct.textContent = pct + "%";
+          progLabel.textContent = job.status === "running"
+            ? `${Math.min(done + 1, tot)} / ${tot} · ${job.currentTitle || "Lade…"}`
+            : "Abgeschlossen";
+        }
         if (["done", "partial", "error"].includes(job.status)) {
           clearInterval(activeJobTimer);
           activeJobTimer = null;
           const totalOk = (job.addedBookIds?.length || 0) + (job.updatedBookIds?.length || 0);
           if (totalOk > 0 || job.status === "done") {
+            if (progBar) progBar.classList.add("done");
             importLogBox.textContent += `\n✅ Fertig! ${totalOk || job.completed || 1} Buch/Bücher in InkVault gespeichert.`;
             importLogBox.scrollTop = importLogBox.scrollHeight;
             importStartBtn.disabled = false;
@@ -3185,49 +3288,190 @@
     }
   });
 
-  // ==================== UPDATE ALL STORIES WITH SOURCE URL ====================
+  // ==================== STORY & SEQUEL UPDATES POPUP ====================
   const updateAllBtn = document.getElementById("update-all-books-btn");
-  if (updateAllBtn) {
-    updateAllBtn.addEventListener("click", async () => {
-      updateAllBtn.disabled = true;
-      updateAllBtn.textContent = "↻ Prüfe alle…";
-      try {
-        const r = await fetch("/api/books/update-all", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-        const d = await r.json();
-        if (!r.ok) {
-          showToast(d.error || "Keine laufenden Storys mit Quell-URL vorhanden.");
-          updateAllBtn.disabled = false;
-          updateAllBtn.textContent = "↻ Alle Kapitel prüfen";
-          return;
-        }
-        showToast(`Prüfe ${d.count} Story(s) im Hintergrund auf neue Kapitel…`);
-        const poll = setInterval(async () => {
-          try {
-            const sr = await fetch(`/api/import/status/${d.jobId}`);
-            const job = await sr.json();
-            updateAllBtn.textContent = `↻ ${job.completed || 0}/${job.total || d.count}…`;
-            if (job.status !== "running") {
-              clearInterval(poll);
-              updateAllBtn.disabled = false;
-              updateAllBtn.textContent = "↻ Alle Kapitel prüfen";
-              const okCnt = (job.updatedBookIds || []).length;
-              const errCnt = (job.errors || []).length;
-              showToast(`Fertig: ${okCnt} Story(s) aktualisiert${errCnt ? ` (${errCnt} übersprungen/Fehler)` : ""}!`);
-              await loadLibrary();
-            }
-          } catch {
-            clearInterval(poll);
-            updateAllBtn.disabled = false;
-            updateAllBtn.textContent = "↻ Alle Kapitel prüfen";
-          }
-        }, 1200);
-      } catch (e) {
-        updateAllBtn.disabled = false;
-        updateAllBtn.textContent = "↻ Alle Kapitel prüfen";
-        showToast("Fehler: " + e.message);
-      }
-    });
+  const suModal = document.getElementById("story-updates-modal");
+  const suStoriesList = document.getElementById("su-stories-list");
+  const suCountEl = document.getElementById("su-count");
+  const suSequelsSec = document.getElementById("su-sequels-section");
+  const suSequelsList = document.getElementById("su-sequels-list");
+  const suSequelsStatus = document.getElementById("su-sequels-status");
+  const suProgWrap = document.getElementById("su-prog-wrap");
+  const suProgBar = document.getElementById("su-prog-bar");
+  const suProgLabel = document.getElementById("su-prog-label");
+  const suProgPct = document.getElementById("su-prog-pct");
+  const suLogBox = document.getElementById("su-log-box");
+  const suRunBtn = document.getElementById("su-run-btn");
+  const suScanSeqBtn = document.getElementById("su-scan-sequels-btn");
+  const suImportSeqBtn = document.getElementById("su-import-sequels-btn");
+  let suFoundSequels = [];
+  let suPollTimer = null;
+
+  function openStoryUpdatesModal() {
+    const withUrl = allBooks.filter(b => b.sourceUrl && b.sourceUrl.trim());
+    suCountEl.textContent = String(withUrl.length);
+    suSequelsSec.classList.add("hidden");
+    suSequelsStatus.textContent = "";
+    suProgWrap.classList.add("hidden");
+    suProgBar.style.width = "0%";
+    suProgBar.classList.remove("done");
+    suLogBox.classList.add("hidden");
+    suLogBox.textContent = "";
+    suRunBtn.disabled = withUrl.length === 0;
+    suRunBtn.classList.remove("btn-success");
+    suRunBtn.textContent = "↻ Ausgewählte aktualisieren";
+    suFoundSequels = [];
+
+    if (!withUrl.length) {
+      suStoriesList.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:10px 4px;">Keine Storys mit gespeicherter Quell-URL vorhanden. Du kannst bei jedem Buch über ✎ eine Quell-URL hinterlegen.</div>`;
+    } else {
+      suStoriesList.innerHTML = withUrl.map(b => `
+        <label class="upd-row" style="cursor:pointer;">
+          <input type="checkbox" class="su-book-cb" value="${b.id}" checked>
+          <div class="upd-row-meta">
+            <div class="upd-row-title">${escapeHtml(b.title)}</div>
+            <div class="upd-row-sub">${escapeHtml(b.series ? `${b.series}${b.series_index != null ? ` #${b.series_index}` : ""} · ` : "")}${escapeHtml(b.sourceUrl)}</div>
+          </div>
+        </label>
+      `).join("");
+    }
+    suModal.classList.remove("hidden");
   }
+
+  function closeStoryUpdatesModal() {
+    if (suPollTimer) { clearInterval(suPollTimer); suPollTimer = null; }
+    suModal.classList.add("hidden");
+  }
+
+  if (updateAllBtn) updateAllBtn.addEventListener("click", openStoryUpdatesModal);
+  document.getElementById("close-story-updates-btn")?.addEventListener("click", closeStoryUpdatesModal);
+  document.getElementById("su-cancel-btn")?.addEventListener("click", closeStoryUpdatesModal);
+  document.getElementById("su-sel-all")?.addEventListener("click", () => suStoriesList.querySelectorAll(".su-book-cb").forEach(c => c.checked = true));
+  document.getElementById("su-sel-none")?.addEventListener("click", () => suStoriesList.querySelectorAll(".su-book-cb").forEach(c => c.checked = false));
+
+  function pollStoryUpdateJob(jobId, doneLabel) {
+    if (suPollTimer) clearInterval(suPollTimer);
+    suProgWrap.classList.remove("hidden");
+    suProgBar.classList.remove("done");
+    suProgBar.style.width = "8%";
+    suProgPct.textContent = "8%";
+    suLogBox.classList.remove("hidden");
+    suPollTimer = setInterval(async () => {
+      try {
+        const sr = await fetch(`/api/import/status/${jobId}`);
+        const job = await sr.json();
+        suLogBox.textContent = (job.logs || []).join("\n") || "Arbeite…";
+        suLogBox.scrollTop = suLogBox.scrollHeight;
+        const tot = Math.max(1, Number(job.total || 1));
+        const done = Number(job.completed || 0);
+        const pct = job.status === "running"
+          ? Math.min(92, Math.max(10, Math.round(((done + 0.35) / tot) * 100)))
+          : 100;
+        suProgBar.style.width = pct + "%";
+        suProgPct.textContent = pct + "%";
+        suProgLabel.textContent = job.status === "running"
+          ? `${Math.min(done + 1, tot)} / ${tot} · ${job.currentTitle || "Prüfe…"}`
+          : "Abgeschlossen";
+        if (job.status !== "running") {
+          clearInterval(suPollTimer);
+          suPollTimer = null;
+          suRunBtn.disabled = false;
+          suImportSeqBtn.disabled = false;
+          const okCnt = (job.updatedBookIds || []).length + (job.addedBookIds || []).length;
+          if (okCnt > 0 || job.status === "done") {
+            suProgBar.classList.add("done");
+            suRunBtn.classList.add("btn-success");
+            suRunBtn.textContent = "✅ Fertig!";
+            showToast(`✅ ${doneLabel} (${okCnt || done} verarbeitet)`);
+            await loadLibrary();
+            if (!(job.errors && job.errors.length)) {
+              setTimeout(() => { if (!suModal.classList.contains("hidden")) closeStoryUpdatesModal(); }, 3000);
+            }
+          }
+        }
+      } catch {
+        clearInterval(suPollTimer);
+        suPollTimer = null;
+        suRunBtn.disabled = false;
+      }
+    }, 900);
+  }
+
+  suScanSeqBtn?.addEventListener("click", async () => {
+    suScanSeqBtn.disabled = true;
+    suSequelsStatus.textContent = "🔍 Durchsuche deine Storys nach neuen Sequels…";
+    try {
+      const r = await fetch("/api/books/check-sequels", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      const d = await r.json();
+      suFoundSequels = d.sequels || [];
+      if (suFoundSequels.length) {
+        suSequelsSec.classList.remove("hidden");
+        suSequelsList.innerHTML = suFoundSequels.map((s, idx) => `
+          <label class="upd-row" style="cursor:pointer;">
+            <input type="checkbox" class="su-seq-cb" value="${idx}" checked>
+            <div class="upd-row-meta">
+              <div class="upd-row-title">${escapeHtml(s.title)}</div>
+              <div class="upd-row-sub">Fortsetzung zu „${escapeHtml(s.fromBookTitle)}“${s.series ? ` · Serie: ${escapeHtml(s.series)}` : ""}</div>
+            </div>
+          </label>
+        `).join("");
+        suSequelsStatus.textContent = `✨ ${suFoundSequels.length} neue Fortsetzung(en) entdeckt!`;
+      } else {
+        suSequelsSec.classList.add("hidden");
+        suSequelsStatus.textContent = `✓ ${d.checked || 0} Story(s) geprüft — keine neuen Sequels gefunden (oder Seite erfordert Browser-Extension).`;
+      }
+    } catch (e) {
+      suSequelsStatus.textContent = "Fehler bei Sequel-Suche: " + e.message;
+    } finally {
+      suScanSeqBtn.disabled = false;
+    }
+  });
+
+  suImportSeqBtn?.addEventListener("click", async () => {
+    const idxs = Array.from(suSequelsList.querySelectorAll(".su-seq-cb:checked")).map(c => Number(c.value));
+    const chosen = idxs.map(i => suFoundSequels[i]).filter(Boolean);
+    if (!chosen.length) return await ivAlert("Bitte mindestens ein Sequel auswählen.");
+    suImportSeqBtn.disabled = true;
+    try {
+      const r = await fetch("/api/import/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          items: chosen.map((s, i) => ({ url: s.url, title: s.title, author: s.author, seriesIndex: i + 1 })),
+          seriesName: chosen[0].series || "",
+          combineAsSingleBook: false
+        })
+      });
+      const d = await r.json();
+      if (!r.ok || d.error) throw new Error(d.error || "Sequel-Import fehlgeschlagen");
+      pollStoryUpdateJob(d.jobId, "Neue Sequels importiert");
+    } catch (e) {
+      suImportSeqBtn.disabled = false;
+      showToast("Fehler: " + e.message);
+    }
+  });
+
+  suRunBtn?.addEventListener("click", async () => {
+    const bookIds = Array.from(suStoriesList.querySelectorAll(".su-book-cb:checked")).map(c => Number(c.value));
+    if (!bookIds.length) return await ivAlert("Bitte mindestens eine Story zum Aktualisieren auswählen.");
+    suRunBtn.disabled = true;
+    suRunBtn.classList.remove("btn-success");
+    suRunBtn.textContent = "⏳ Aktualisiere…";
+    try {
+      const r = await fetch("/api/books/update-all", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bookIds })
+      });
+      const d = await r.json();
+      if (!r.ok || d.error) throw new Error(d.error || "Update fehlgeschlagen");
+      pollStoryUpdateJob(d.jobId, "Kapitel-Update fertig");
+    } catch (e) {
+      suRunBtn.disabled = false;
+      suRunBtn.textContent = "↻ Ausgewählte aktualisieren";
+      showToast("Fehler: " + e.message);
+    }
+  });
 
   // ==================== COLLECTIONS FOLDERS, MANAGER, BOOK EDIT & DELETE ====================
   const colMgrModal = document.getElementById("collections-mgr-modal");

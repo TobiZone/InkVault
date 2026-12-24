@@ -48,7 +48,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "1.5.1"
+APP_VERSION = "1.6.0"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
@@ -1700,8 +1700,12 @@ class ReaderHandler(BaseHTTPRequestHandler):
 
             if path == "/api/books/update-all":
                 books = list_books()
+                req_ids = body.get("bookIds")
+                req_id_set = {int(x) for x in req_ids} if isinstance(req_ids, list) and req_ids else None
                 targets = []
                 for b in books:
+                    if req_id_set is not None and int(b["id"]) not in req_id_set:
+                        continue
                     if b.get("sourceUrl") and (b.get("format") or "EPUB").upper() == "EPUB":
                         try:
                             _, epub_path = resolve_book_paths(b["id"])
@@ -1716,7 +1720,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                         except Exception:
                             continue
                 if not targets:
-                    self._send_json({"error": "Keine Bücher mit gespeicherter Quell-URL gefunden."}, status=400)
+                    self._send_json({"error": "Keine ausgewählten Bücher mit gespeicherter Quell-URL gefunden."}, status=400)
                     return
                 job_id = importer.start_update_all_job(
                     targets=targets,
@@ -1724,6 +1728,59 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     library_mode=get_library_mode(),
                 )
                 self._send_json({"ok": True, "jobId": job_id, "count": len(targets)})
+                return
+
+            if path == "/api/books/check-sequels":
+                books = list_books()
+                with STATE_LOCK:
+                    src_map = dict(APP_STATE.get("source_urls", {}))
+                existing_tids = set()
+                existing_urls = set()
+                existing_titles = {re.sub(r"\s+", " ", b["title"]).strip().lower() for b in books}
+                for u in src_map.values():
+                    if not u:
+                        continue
+                    existing_urls.add(u.strip().rstrip("/").lower())
+                    tid = importer.extract_xenforo_thread_id(u)
+                    if tid:
+                        existing_tids.add(tid)
+
+                found_sequels = []
+                seen_new = set()
+                checked = 0
+                for b in books:
+                    u = src_map.get(str(b["id"]), "").strip()
+                    if not u:
+                        continue
+                    checked += 1
+                    try:
+                        scan_res = importer.scan_urls([u], discover_related=True)
+                        for it in scan_res.get("items") or []:
+                            iu = (it.get("url") or "").strip()
+                            if not iu or it.get("error"):
+                                continue
+                            norm_iu = iu.rstrip("/").lower()
+                            tid = importer.extract_xenforo_thread_id(iu)
+                            norm_t = re.sub(r"\s+", " ", it.get("title") or "").strip().lower()
+                            if norm_iu in existing_urls or (tid and tid in existing_tids) or norm_t in existing_titles:
+                                continue
+                            key = tid or norm_iu
+                            if key in seen_new:
+                                continue
+                            seen_new.add(key)
+                            found_sequels.append(
+                                {
+                                    "url": iu,
+                                    "title": it.get("title") or iu,
+                                    "author": it.get("author") or b.get("authors") or "",
+                                    "series": b.get("series") or scan_res.get("seriesName") or "",
+                                    "fromBookTitle": b["title"],
+                                    "platform": it.get("platform") or "",
+                                }
+                            )
+                    except Exception:
+                        continue
+                self._send_json({"ok": True, "checked": checked, "sequels": found_sequels})
                 return
 
             if path == "/api/progress":

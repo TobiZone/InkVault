@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.5.1)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.6.0)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -108,7 +108,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine passive Manifest-V3-Extension (*InkVault — Send Tabs*, v1.5.1). Sie läuft nur, wenn man tatsächlich aufs Icon klickt (kein Background-Worker).
+Im Installationsordner liegt unter `extension/` eine passive Manifest-V3-Extension (*InkVault — Send Tabs*, v1.6.0). Sie läuft nur, wenn man tatsächlich aufs Icon klickt (kein Background-Worker).
 
 Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – mit Live-Verbindungsstatus, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `QQ`, `RR`, `FFN`, `Reddit` u. a.), Quick-Select (*„Nur Story-Tabs“*), Duplikat-Erkennung inkl. 1-Klick-*„↻ Neue Kapitel“*-Button, Live-Fortschritt beim Sofort-Import oder direktem HTML-Capture.
 
@@ -170,6 +170,11 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v1.6.0** (2026-12-24)
+- **Kapitel- & Sequel-Update-Popup (Desktop):** Klick auf *„↻ Alle Kapitel prüfen“* öffnet jetzt ein eigenes übersichtliches Popup mit Story-Auswahl (Checkboxen), Live-Fortschrittsbalken, Live-Log sowie **„✨ Nach neuen Sequels suchen“** – entdeckte neue Fortsetzungen lassen sich direkt per 1-Klick mit importieren
+- **Live-Fortschrittsbalken beim Importieren:** Auch beim normalen Story-Import zeigt das Import-Modal jetzt einen Live-Fortschrittsbalken (inkl. Prozent, aktuellem Buchtitel, grünem *„✅ Fertig!“*-Button & 3-Sekunden-Auto-Close)
+- **Sequel-Queue-Fix (`tabHtmlByUrl`):** Alle von der Extension im Hintergrund-Tab gefundenen Sequels (Band #3, #4 …) werden jetzt vollständig in die Scan-Liste übernommen, inkl. Scan-Abschluss-Toast
 
 **v1.5.1** (2026-12-24)
 - **„Am Lesen“-Filter-Fix für lange Webnovels (Desktop & Mobile/Web):** Behebt den Rundungs-Bug bei Büchern mit hunderten Kapiteln (z. B. `Kap. 2 / 694` → zuvor `0 %` und fälschlich als *Ungelesen* eingestuft). Angefangene Bücher zeigen jetzt mindestens `1 %` an und erscheinen sofort unter *„Am Lesen“*.
