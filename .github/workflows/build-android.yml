@@ -70,7 +70,7 @@ jobs:
               txt = txt.replace("</activity>", deeplink_filter + "\n        </activity>", 1)
           manifest.write_text(txt, encoding="utf-8")
 
-          # 1b. Forward inkvault://sync deep-link intents into WebView (MainActivity.java)
+          # 1b. Forward inkvault://sync deep-link intents & handle Android Back gesture/button cleanly (MainActivity.java)
           for ma in Path("android-app/android/app/src/main/java").rglob("MainActivity.java"):
               pkg_line = next((ln for ln in ma.read_text(encoding="utf-8").splitlines() if ln.startswith("package ")), "package com.tobizone.inkvault;")
               ma.write_text(f"""{pkg_line}
@@ -80,6 +80,7 @@ jobs:
           import android.os.Bundle;
           import android.os.Handler;
           import android.os.Looper;
+          import androidx.activity.OnBackPressedCallback;
           import com.getcapacitor.BridgeActivity;
 
           public class MainActivity extends BridgeActivity {{
@@ -95,13 +96,30 @@ jobs:
                               null
                           );
                       }}
-                  }}, 650);
+                  }}, 700);
               }}
 
               @Override
               public void onCreate(Bundle savedInstanceState) {{
                   super.onCreate(savedInstanceState);
                   forwardDeepLink(getIntent());
+                  getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {{
+                      @Override
+                      public void handleOnBackPressed() {{
+                          if (getBridge() != null && getBridge().getWebView() != null) {{
+                              getBridge().getWebView().evaluateJavascript(
+                                  "window.handleInkVaultBack ? String(window.handleInkVaultBack()) : 'false'",
+                                  value -> {{
+                                      if (value == null || value.contains("false")) {{
+                                          finish();
+                                      }}
+                                  }}
+                              );
+                          }} else {{
+                              finish();
+                          }}
+                      }}
+                  }});
               }}
 
               @Override

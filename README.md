@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.10)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.11)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -109,7 +109,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.10). Sie verbindet deinen Browser nahtlos mit InkVault.
+Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.11). Sie verbindet deinen Browser nahtlos mit InkVault.
 
 Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – mit Live-Verbindungsstatus, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `QQ`, `RR`, `FFN`, `Reddit` u. a.), Quick-Select (*„Nur Story-Tabs“*), Duplikat-Erkennung inkl. 1-Klick-*„↻ Neue Kapitel“*-Button, Live-Fortschritt beim Sofort-Import oder direktem HTML-Capture.
 
@@ -171,6 +171,11 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v1.9.11** (2026-12-25)
+- **Android-Zurück-Taste & Zurück-Geste:** Der Zurück-Pfeil auf Android schließt die App jetzt nicht mehr sofort, sondern geht stufenweise eine Ebene zurück (QR-Scanner → offene Menüs/Modals → Buch mit Speichern der Leseposition → Serien-/Sammlungs-Ordner → auf der Startseite erst nach 2× Zurück beenden).
+- **Kontinuierlicher Update-Check auf Mobile & Web-App:** InkVault Mobile prüft jetzt nicht mehr nur einmal beim Start, sondern automatisch beim Wiederöffnen der App sowie alle 3 Minuten auf neue Releases und aktualisiert den Update-Button live weiter.
+- **Erweiterte Hilfe & FAQ (Desktop, macOS, Android & Web-App):** Alle neuen Features (Klick-Reader-Leiste, Delta-Updates, Stopp-Buttons, AO3-Serien ohne 429, gestufter Rate-Limiter, Live-Restzeit-Timer, In-App-QR-Scanner, Android-Zurück-Geste, kapitelgewichtete Serien-Prozente und nahtlose APK-Updates) sind jetzt vollständig in der durchsuchbaren Hilfe auf Desktop und Mobile dokumentiert.
 
 **v1.9.10** (2026-12-25)
 - **In-App-QR-Code-Scanner (Android & Mobile):** Im WLAN-Sync-Menü der Handy-App gibt es jetzt direkt den Button „QR-Code vom PC scannen“. Damit öffnet sich die Kamera direkt in InkVault (ohne Umweg über den Browser), liest PC-Adresse und PIN automatisch aus dem QR-Code aus und startet die Verbindung sofort.
