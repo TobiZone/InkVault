@@ -324,7 +324,84 @@
     word-wrap: break-word;
   }
   .chapter-content p { margin: 0 0 var(--reader-para-gap) 0; }
+  .chapter-content div + div { margin-top: var(--reader-para-gap); }
   .chapter-content img { max-width: 100%; height: auto; border-radius: 8px; }
+
+  /* ==================== PAGED BOOK READING MODE ==================== */
+  body.paged-reading { overflow: hidden; height: 100vh; }
+  #reader-view.paged-mode {
+    height: 100vh; overflow: hidden; position: relative;
+  }
+  #reader-view.paged-mode .reader-stage {
+    height: 100vh;
+    width: 100%;
+    max-width: var(--paged-stage-width, 820px);
+    margin: 0 auto;
+    padding: 64px var(--reader-padding) 52px;
+    overflow: hidden;
+    position: relative;
+    box-sizing: border-box;
+  }
+  #reader-view.paged-mode.paged-2 .reader-stage::after {
+    content: "";
+    position: absolute;
+    top: 64px; bottom: 52px; left: 50%;
+    width: 1px; transform: translateX(-50%);
+    background: linear-gradient(180deg, transparent, var(--border) 10%, var(--border) 90%, transparent);
+    box-shadow: 0 0 18px rgba(0, 0, 0, 0.45);
+    pointer-events: none;
+    z-index: 4;
+  }
+  #reader-view.paged-mode #top-sentinel,
+  #reader-view.paged-mode #bottom-sentinel { display: none !important; }
+  #reader-view.paged-mode #chapters-container {
+    height: 100%;
+    column-fill: auto;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+  #reader-view.paged-mode .chapter-block { margin-bottom: 0; }
+  #reader-view.paged-mode .chapter-divider {
+    margin: 0 0 16px; padding-bottom: 8px;
+    break-after: avoid; -webkit-column-break-after: avoid;
+  }
+  #reader-view.paged-mode .chapter-content img {
+    max-height: calc(100vh - 150px); object-fit: contain;
+    break-inside: avoid; -webkit-column-break-inside: avoid;
+  }
+  .paged-nav-btn {
+    position: fixed; top: 50%; transform: translateY(-50%); z-index: 45;
+    width: 42px; height: 76px; border-radius: 12px;
+    background: rgba(18, 18, 24, 0.42); border: 1px solid var(--border);
+    color: var(--text); font-size: 20px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0.35; transition: opacity 0.18s, background 0.18s, border-color 0.18s;
+    user-select: none; -webkit-user-select: none;
+  }
+  .paged-nav-btn:hover { opacity: 1; background: rgba(18, 18, 24, 0.85); border-color: var(--accent); color: var(--accent); }
+  [data-theme="light"] .paged-nav-btn { background: rgba(255,255,255,0.65); }
+  [data-theme="sepia"] .paged-nav-btn { background: rgba(235,224,198,0.75); }
+  #paged-prev-btn { left: 10px; }
+  #paged-next-btn { right: 10px; }
+  .paged-footer {
+    position: fixed; bottom: 0; left: 0; right: 0; height: 40px; z-index: 45;
+    display: flex; align-items: center; justify-content: center; gap: 14px;
+    font-size: 12px; color: var(--muted);
+    background: linear-gradient(180deg, transparent, var(--bg) 42%);
+    padding: 0 16px;
+    pointer-events: none;
+  }
+  .paged-footer > * { pointer-events: auto; }
+  .mode-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
+  }
+  .mode-btn {
+    padding: 8px 6px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--text); font-size: 12px;
+    cursor: pointer; text-align: center; transition: all 0.15s;
+  }
+  .mode-btn:hover { border-color: var(--accent); }
+  .mode-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
   .chapter-content a { color: var(--accent); }
   .bionic-lead { font-weight: 700; }
   mark.search-hit {
@@ -959,6 +1036,13 @@
       <span id="bottom-status">Lade Kapitel...</span>
     </div>
   </div>
+
+  <button type="button" id="paged-prev-btn" class="paged-nav-btn hidden" title="Vorherige Seite (←)">◀</button>
+  <button type="button" id="paged-next-btn" class="paged-nav-btn hidden" title="Nächste Seite (→)">▶</button>
+  <div id="paged-footer" class="paged-footer hidden">
+    <span id="paged-page-info">Seite 1 / 1</span>
+    <button type="button" id="paged-next-book-btn" class="btn btn-mini btn-primary hidden"></button>
+  </div>
 </div>
 
 <!-- ==================== IMPORT MODAL ==================== -->
@@ -1127,7 +1211,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.9.13</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.9.14</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -1666,8 +1750,20 @@
       <input type="range" id="set-page-padding" min="8" max="80" step="4" value="24">
     </div>
     <div class="setting-group">
+      <div class="setting-label"><span>Leseansicht</span></div>
+      <div class="mode-grid" id="reading-mode-grid">
+        <button type="button" class="mode-btn" data-reading-mode="scroll">📜 Scrollen</button>
+        <button type="button" class="mode-btn" data-reading-mode="paged1">📄 1 Seite</button>
+        <button type="button" class="mode-btn" data-reading-mode="paged2">📖 2 Seiten</button>
+      </div>
+    </div>
+    <div class="setting-group" id="group-autoscroll-speed">
       <div class="setting-label"><span>Auto-Scroll Tempo</span><span id="val-autoscroll-speed">40 px/s</span></div>
-      <input type="range" id="set-autoscroll-speed" min="10" max="150" step="5" value="40">
+      <input type="range" id="set-autoscroll-speed" min="5" max="150" step="5" value="40">
+    </div>
+    <div class="setting-group hidden" id="group-autoflip-sec">
+      <div class="setting-label"><span>Auto-Blättern Intervall</span><span id="val-autoflip-sec">45 Sek.</span></div>
+      <input type="range" id="set-autoflip-sec" min="20" max="240" step="5" value="45">
     </div>
     <div class="setting-group">
       <label class="toggle-row">
@@ -1729,7 +1825,9 @@
     ttsRate: 1.0,
     ttsPitch: 1.0,
     ttsVoice: "",
-    autoScrollSpeed: 40
+    autoScrollSpeed: 40,
+    readingMode: "scroll",
+    autoFlipSeconds: 45
   };
   let settings = { ...DEFAULT_SETTINGS };
 
@@ -1881,7 +1979,22 @@
     document.getElementById("val-page-padding").textContent = (settings.pagePadding ?? 24) + "px";
     document.getElementById("set-autoscroll-speed").value = settings.autoScrollSpeed ?? 40;
     document.getElementById("val-autoscroll-speed").textContent = (settings.autoScrollSpeed ?? 40) + " px/s";
+    const flipSec = Math.max(20, Math.min(240, Number(settings.autoFlipSeconds ?? 45)));
+    document.getElementById("set-autoflip-sec").value = flipSec;
+    document.getElementById("val-autoflip-sec").textContent = flipSec + " Sek.";
     document.getElementById("set-bionic-reading").checked = !!settings.bionicReading;
+
+    const rMode = settings.readingMode || "scroll";
+    const paged = rMode === "paged1" || rMode === "paged2";
+    document.getElementById("group-autoscroll-speed")?.classList.toggle("hidden", paged);
+    document.getElementById("group-autoflip-sec")?.classList.toggle("hidden", !paged);
+    document.querySelectorAll("#reading-mode-grid .mode-btn").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.readingMode === rMode);
+    });
+    const asBtn = document.getElementById("autoscroll-toggle-btn");
+    if (asBtn && !autoScrollActive) {
+      asBtn.title = paged ? "Auto-Blättern an/aus (A)" : "Auto-Scroll an/aus (A)";
+    }
 
     const ttsRateEl = document.getElementById("tts-rate-range");
     if (ttsRateEl) {
@@ -1892,6 +2005,9 @@
     document.querySelectorAll(".theme-btn").forEach(btn => {
       btn.classList.toggle("active", btn.dataset.themeVal === settings.theme);
     });
+    if (currentBook && paged) {
+      schedulePagedRelayout();
+    }
   }
 
   async function persistSettings(extra = {}) {
@@ -2262,7 +2378,12 @@
   }
 
   // ==================== READER ====================
+  let savedLibraryScrollY = 0;
+
   async function openBook(bookId, smoothTransition = false, forceChapterIdx = null) {
+    if (!libraryView.classList.contains("hidden")) {
+      savedLibraryScrollY = window.scrollY;
+    }
     if (smoothTransition) {
       readerView.classList.add("fading");
       await new Promise(r => setTimeout(r, 180));
@@ -2293,6 +2414,7 @@
       renderBookmarks();
       renderHighlights();
       await jumpToChapter(startIdx, startScrollRatio);
+      applyPagedModeClasses();
       setupObservers();
     } catch (e) {
       bottomStatus.textContent = "Fehler beim Laden: " + e.message;
@@ -2307,6 +2429,7 @@
     hideHighlightPopover();
     await saveProgressNow();
     teardownObservers();
+    exitPagedModeClasses();
     clearSearchHighlights();
     closeDrawers();
     currentBook = null;
@@ -2315,7 +2438,9 @@
     readerView.classList.add("hidden");
     libraryView.classList.remove("hidden");
     document.title = "InkVault";
-    loadLibrary();
+    window.scrollTo(0, savedLibraryScrollY);
+    await loadLibrary();
+    requestAnimationFrame(() => window.scrollTo(0, savedLibraryScrollY));
   }
 
   async function fetchChapter(idx) {
@@ -2381,6 +2506,199 @@
     }
   }
 
+  function isPagedMode() {
+    return settings.readingMode === "paged1" || settings.readingMode === "paged2";
+  }
+
+  const pagedState = {
+    page: 0,
+    totalPages: 1,
+    gap: 48,
+    spreadStep: 748,
+    colsPerSpread: 1
+  };
+  let pagedRelayoutTimer = null;
+
+  function applyPagedModeClasses() {
+    const paged = isPagedMode();
+    const twoCol = settings.readingMode === "paged2" && window.innerWidth >= 760;
+    document.body.classList.toggle("paged-reading", Boolean(currentBook && paged));
+    readerView.classList.toggle("paged-mode", Boolean(currentBook && paged));
+    readerView.classList.toggle("paged-2", Boolean(currentBook && twoCol));
+    document.getElementById("paged-prev-btn")?.classList.toggle("hidden", !(currentBook && paged));
+    document.getElementById("paged-next-btn")?.classList.toggle("hidden", !(currentBook && paged));
+    document.getElementById("paged-footer")?.classList.toggle("hidden", !(currentBook && paged));
+    if (!paged) {
+      chaptersContainer.style.columnWidth = "";
+      chaptersContainer.style.columnCount = "";
+      chaptersContainer.style.columnGap = "";
+      chaptersContainer.style.width = "";
+      chaptersContainer.style.transform = "";
+      document.documentElement.style.removeProperty("--paged-stage-width");
+    } else {
+      const pad = Number(settings.pagePadding ?? 24);
+      const baseW = Number(settings.maxWidth ?? 780);
+      const targetStageW = twoCol
+        ? Math.min(Math.floor(window.innerWidth * 0.94), Math.round(baseW * 1.85) + pad * 2)
+        : Math.min(Math.floor(window.innerWidth * 0.94), baseW + pad * 2);
+      document.documentElement.style.setProperty("--paged-stage-width", Math.max(320, targetStageW) + "px");
+    }
+  }
+
+  function exitPagedModeClasses() {
+    document.body.classList.remove("paged-reading");
+    readerView.classList.remove("paged-mode", "paged-2");
+    document.getElementById("paged-prev-btn")?.classList.add("hidden");
+    document.getElementById("paged-next-btn")?.classList.add("hidden");
+    document.getElementById("paged-footer")?.classList.add("hidden");
+    chaptersContainer.style.columnWidth = "";
+    chaptersContainer.style.columnCount = "";
+    chaptersContainer.style.columnGap = "";
+    chaptersContainer.style.width = "";
+    chaptersContainer.style.transform = "";
+    document.documentElement.style.removeProperty("--paged-stage-width");
+  }
+
+  function updatePagedFooter() {
+    if (!currentBook || !isPagedMode()) return;
+    const infoEl = document.getElementById("paged-page-info");
+    if (infoEl) {
+      const spreadLabel = pagedState.colsPerSpread === 2 ? "Doppelseite" : "Seite";
+      infoEl.textContent = `Kapitel ${activeChapterIdx + 1} / ${currentBook.totalChapters}  ·  ${spreadLabel} ${pagedState.page + 1} / ${pagedState.totalPages}`;
+    }
+    const prevBtn = document.getElementById("paged-prev-btn");
+    const nextBtn = document.getElementById("paged-next-btn");
+    const atStart = activeChapterIdx <= 0 && pagedState.page <= 0;
+    const atEnd = activeChapterIdx >= currentBook.totalChapters - 1 && pagedState.page >= pagedState.totalPages - 1;
+    if (prevBtn) prevBtn.disabled = atStart;
+    if (nextBtn) nextBtn.disabled = atEnd;
+
+    const nbBtn = document.getElementById("paged-next-book-btn");
+    if (nbBtn) {
+      if (atEnd && currentBook.nextBook) {
+        nbBtn.textContent = `→ Nächster Band: ${currentBook.nextBook.title}`;
+        nbBtn.classList.remove("hidden");
+        nbBtn.onclick = () => { saveProgressNow(); openBook(currentBook.nextBook.id, true, 0); };
+      } else {
+        nbBtn.classList.add("hidden");
+      }
+    }
+  }
+
+  function applyPagedTransform() {
+    const x = Math.round(pagedState.page * pagedState.spreadStep);
+    chaptersContainer.style.transform = `translate3d(-${x}px, 0, 0)`;
+    updatePagedFooter();
+    updateUiCounters();
+  }
+
+  function layoutPagedBook(targetRatio = null) {
+    if (!currentBook || !isPagedMode()) return;
+    applyPagedModeClasses();
+    const stage = readerView.querySelector(".reader-stage");
+    if (!stage) return;
+    const cs = getComputedStyle(stage);
+    const padL = parseFloat(cs.paddingLeft) || 0;
+    const padR = parseFloat(cs.paddingRight) || 0;
+    const availW = Math.max(260, Math.floor(stage.clientWidth - padL - padR));
+    const twoCol = settings.readingMode === "paged2" && window.innerWidth >= 760;
+    const gap = twoCol ? 56 : 48;
+    let exactW = availW;
+    let colW = availW;
+    if (twoCol) {
+      colW = Math.max(200, Math.floor((availW - gap) / 2));
+      exactW = colW * 2 + gap;
+    }
+    const spreadStep = exactW + gap;
+    pagedState.gap = gap;
+    pagedState.spreadStep = spreadStep;
+    pagedState.colsPerSpread = twoCol ? 2 : 1;
+
+    chaptersContainer.style.transition = "none";
+    chaptersContainer.style.transform = "translate3d(0, 0, 0)";
+    chaptersContainer.style.width = exactW + "px";
+    chaptersContainer.style.columnGap = gap + "px";
+    chaptersContainer.style.columnWidth = colW + "px";
+    chaptersContainer.style.columnCount = twoCol ? "2" : "1";
+
+    // Force layout measurement
+    const sw = chaptersContainer.scrollWidth;
+    const totalPages = Math.max(1, Math.ceil((sw + gap - 4) / spreadStep));
+    pagedState.totalPages = totalPages;
+
+    if (targetRatio === -1) {
+      pagedState.page = totalPages - 1;
+    } else if (typeof targetRatio === "number" && !Number.isNaN(targetRatio)) {
+      const clamped = Math.max(0, Math.min(1, targetRatio));
+      pagedState.page = Math.min(totalPages - 1, Math.round(clamped * (totalPages - 1)));
+    } else {
+      pagedState.page = Math.min(totalPages - 1, Math.max(0, pagedState.page));
+    }
+
+    applyPagedTransform();
+    requestAnimationFrame(() => {
+      chaptersContainer.style.transition = "";
+    });
+  }
+
+  function schedulePagedRelayout() {
+    if (!currentBook || !isPagedMode()) return;
+    const prevRatio = pagedState.totalPages > 1 ? pagedState.page / (pagedState.totalPages - 1) : 0;
+    clearTimeout(pagedRelayoutTimer);
+    pagedRelayoutTimer = setTimeout(() => layoutPagedBook(prevRatio), 45);
+  }
+
+  async function flipPage(delta) {
+    if (!currentBook || !isPagedMode()) return false;
+    const nextP = pagedState.page + delta;
+    if (nextP >= 0 && nextP < pagedState.totalPages) {
+      pagedState.page = nextP;
+      applyPagedTransform();
+      if (autoScrollActive && isPagedMode()) resetAutoFlipCountdown();
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveProgressNow, 450);
+      return true;
+    }
+    if (delta > 0 && activeChapterIdx < currentBook.totalChapters - 1) {
+      await jumpToChapter(activeChapterIdx + 1, 0);
+      if (autoScrollActive && isPagedMode()) resetAutoFlipCountdown();
+      saveProgressNow();
+      return true;
+    }
+    if (delta < 0 && activeChapterIdx > 0) {
+      await jumpToChapter(activeChapterIdx - 1, -1);
+      if (autoScrollActive && isPagedMode()) resetAutoFlipCountdown();
+      saveProgressNow();
+      return true;
+    }
+    return false;
+  }
+
+  function scrollElementIntoPagedView(el) {
+    if (!el || !isPagedMode()) return;
+    const stage = readerView.querySelector(".reader-stage");
+    if (!stage) return;
+    const stageRect = stage.getBoundingClientRect();
+    const cs = getComputedStyle(stage);
+    const padL = parseFloat(cs.paddingLeft) || 0;
+    const elRect = el.getBoundingClientRect();
+    const currentOffset = pagedState.page * pagedState.spreadStep;
+    const relX = (elRect.left - (stageRect.left + padL)) + currentOffset;
+    const targetPage = Math.max(0, Math.min(pagedState.totalPages - 1, Math.floor((relX + 8) / pagedState.spreadStep)));
+    if (targetPage !== pagedState.page) {
+      pagedState.page = targetPage;
+      applyPagedTransform();
+    }
+  }
+
+  document.getElementById("paged-prev-btn")?.addEventListener("mousedown", e => e.preventDefault());
+  document.getElementById("paged-next-btn")?.addEventListener("mousedown", e => e.preventDefault());
+  document.getElementById("paged-prev-btn")?.addEventListener("click", () => { window.getSelection()?.removeAllRanges(); flipPage(-1); });
+  document.getElementById("paged-next-btn")?.addEventListener("click", () => { window.getSelection()?.removeAllRanges(); flipPage(1); });
+  window.addEventListener("resize", () => {
+    if (currentBook && isPagedMode()) schedulePagedRelayout();
+  });
+
   let justJumpedUntil = 0;
 
   async function jumpToChapter(idx, scrollRatio = 0) {
@@ -2399,8 +2717,18 @@
     updateUiCounters();
     updateBottomSentinel();
 
+    if (isPagedMode()) {
+      window.scrollTo(0, 0);
+      requestAnimationFrame(() => {
+        layoutPagedBook(scrollRatio);
+        // Re-measure once images/fonts settle
+        setTimeout(() => layoutPagedBook(scrollRatio), 140);
+      });
+      return;
+    }
+
     const applyScroll = () => {
-      const targetY = el.offsetTop - 70 + (el.offsetHeight * scrollRatio);
+      const targetY = el.offsetTop - 70 + (el.offsetHeight * Math.max(0, scrollRatio));
       window.scrollTo(0, Math.max(0, Math.round(targetY)));
     };
     requestAnimationFrame(() => {
@@ -2463,6 +2791,7 @@
 
   function setupObservers() {
     teardownObservers();
+    if (isPagedMode()) return;
     bottomObserver = new IntersectionObserver(entries => {
       if (entries.some(e => e.isIntersecting)) loadNextChapter();
     }, { rootMargin: "500px 0px" });
@@ -2480,6 +2809,10 @@
   }
 
   function detectActiveChapterAndRatio() {
+    if (isPagedMode()) {
+      const ratio = pagedState.totalPages > 1 ? pagedState.page / (pagedState.totalPages - 1) : 0;
+      return { idx: activeChapterIdx, ratio: Math.min(0.99, Math.max(0, ratio)) };
+    }
     const blocks = chaptersContainer.querySelectorAll(".chapter-block");
     if (!blocks.length) return { idx: activeChapterIdx, ratio: 0 };
     const anchorY = 120;
@@ -2516,7 +2849,7 @@
   }
 
   window.addEventListener("scroll", () => {
-    if (!currentBook) return;
+    if (!currentBook || isPagedMode()) return;
     const y = window.scrollY;
     if (y > 140 && y > lastScrollY + 12) readerTopbar.classList.add("bar-hidden");
     else if (y < lastScrollY - 8 || y <= 80) readerTopbar.classList.remove("bar-hidden");
@@ -2531,12 +2864,19 @@
     saveTimer = setTimeout(saveProgressNow, 900);
   }, { passive: true });
 
-  // Click/tap anywhere in the reader text to toggle the topbar (in addition to scroll-up)
+  // Click/tap in reader: in paged mode left/right edges flip pages, center toggles topbar; in scroll mode toggles topbar
   readerView.addEventListener("click", (e) => {
     if (!currentBook) return;
-    if (e.target.closest("#reader-topbar, .drawer, .modal-backdrop, #highlight-popover, #tts-bar, a, button, input, select, textarea, mark")) return;
+    if (e.target.closest("#reader-topbar, .drawer, .modal-backdrop, #hl-popover, #tts-bar, .paged-nav-btn, .paged-footer, a, button, input, select, textarea, mark")) return;
     const sel = window.getSelection();
     if (sel && sel.toString().trim().length > 0) return;
+    if (isPagedMode()) {
+      const xRatio = e.clientX / Math.max(1, window.innerWidth);
+      if (xRatio < 0.22) { flipPage(-1); return; }
+      if (xRatio > 0.78) { flipPage(1); return; }
+      readerTopbar.classList.toggle("bar-hidden");
+      return;
+    }
     if (readerTopbar.classList.contains("bar-hidden")) {
       readerTopbar.classList.remove("bar-hidden");
     } else if (window.scrollY > 100) {
@@ -2601,7 +2941,8 @@
     if (!activeSearchHits.length) return;
     activeSearchHitIdx = (idx + activeSearchHits.length) % activeSearchHits.length;
     activeSearchHits.forEach((el, i) => el.classList.toggle("active-hit", i === activeSearchHitIdx));
-    activeSearchHits[activeSearchHitIdx].scrollIntoView({ behavior: "smooth", block: "center" });
+    if (isPagedMode()) scrollElementIntoPagedView(activeSearchHits[activeSearchHitIdx]);
+    else activeSearchHits[activeSearchHitIdx].scrollIntoView({ behavior: "smooth", block: "center" });
     updateSearchStepper();
   }
 
@@ -3265,6 +3606,30 @@
   document.getElementById("set-word-spacing").addEventListener("input", e => { settings.wordSpacing = Number(e.target.value); applySettings(); persistSettings(); });
   document.getElementById("set-page-padding").addEventListener("input", e => { settings.pagePadding = Number(e.target.value); applySettings(); persistSettings(); });
   document.getElementById("set-autoscroll-speed").addEventListener("input", e => { settings.autoScrollSpeed = Number(e.target.value); applySettings(); persistSettings(); });
+  document.getElementById("set-autoflip-sec").addEventListener("input", e => {
+    settings.autoFlipSeconds = Math.max(20, Math.min(240, Number(e.target.value)));
+    applySettings();
+    persistSettings();
+    if (autoScrollActive && isPagedMode()) resetAutoFlipCountdown();
+  });
+  document.querySelectorAll("#reading-mode-grid .mode-btn").forEach(btn => {
+    btn.addEventListener("click", async () => {
+      const nextMode = btn.dataset.readingMode || "scroll";
+      if (settings.readingMode === nextMode) return;
+      const savedPos = currentBook ? detectActiveChapterAndRatio() : null;
+      stopAutoScroll();
+      settings.readingMode = nextMode;
+      applySettings();
+      persistSettings();
+      if (currentBook && savedPos) {
+        applyPagedModeClasses();
+        setupObservers();
+        await jumpToChapter(savedPos.idx, savedPos.ratio);
+      }
+      const labels = { scroll: "Scrollen", paged1: "Blättern (1 Seite)", paged2: "Blättern (2 Seiten)" };
+      showToast(`Leseansicht: ${labels[nextMode] || nextMode}`);
+    });
+  });
   document.getElementById("set-bionic-reading").addEventListener("change", e => {
     settings.bionicReading = !!e.target.checked;
     applySettings();
@@ -3275,13 +3640,16 @@
     }
   });
   document.getElementById("reset-settings-btn").addEventListener("click", () => {
+    const savedPos = currentBook ? detectActiveChapterAndRatio() : null;
+    stopAutoScroll();
     settings = { ...DEFAULT_SETTINGS };
     applySettings();
     persistSettings();
     showToast("Lese-Einstellungen zurückgesetzt.");
-    if (currentBook) {
-      const { idx, ratio } = detectActiveChapterAndRatio();
-      jumpToChapter(idx, ratio);
+    if (currentBook && savedPos) {
+      applyPagedModeClasses();
+      setupObservers();
+      jumpToChapter(savedPos.idx, savedPos.ratio);
     }
   });
 
@@ -3306,6 +3674,8 @@
     else if (currentBook && e.key.toLowerCase() === "b") addBookmarkNow();
     else if (currentBook && e.key.toLowerCase() === "a") toggleAutoScroll();
     else if (currentBook && e.key.toLowerCase() === "v") toggleTTSBar();
+    else if (currentBook && isPagedMode() && (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ")) { e.preventDefault(); flipPage(1); }
+    else if (currentBook && isPagedMode() && (e.key === "ArrowLeft" || e.key === "PageUp")) { e.preventDefault(); flipPage(-1); }
   });
 
   // ==================== INTERACTIVE SPOTLIGHT TOUR & WELCOME POPUP ====================
@@ -4657,33 +5027,85 @@
     }, 10);
   });
 
-  // ==================== AUTO-SCROLL ====================
+  // ==================== AUTO-SCROLL & AUTO-FLIP ====================
   let autoScrollActive = false;
   let autoScrollRaf = null;
   let autoScrollLastTs = 0;
+  let autoScrollFrac = 0;
+  let autoFlipTimer = null;
+  let autoFlipRemaining = 0;
+
+  function updateAutoScrollBtnLabel() {
+    const btn = document.getElementById("autoscroll-toggle-btn");
+    if (!btn) return;
+    if (autoScrollActive && isPagedMode()) {
+      btn.textContent = `📖 ${autoFlipRemaining}s`;
+    } else {
+      btn.textContent = "⏬";
+    }
+  }
+
+  function resetAutoFlipCountdown() {
+    autoFlipRemaining = Math.max(20, Math.min(240, Number(settings.autoFlipSeconds ?? 45)));
+    updateAutoScrollBtnLabel();
+  }
 
   function stopAutoScroll() {
     autoScrollActive = false;
+    autoScrollFrac = 0;
     if (autoScrollRaf) { cancelAnimationFrame(autoScrollRaf); autoScrollRaf = null; }
-    document.getElementById("autoscroll-toggle-btn")?.classList.remove("btn-primary");
+    if (autoFlipTimer) { clearInterval(autoFlipTimer); autoFlipTimer = null; }
+    const btn = document.getElementById("autoscroll-toggle-btn");
+    if (btn) {
+      btn.classList.remove("btn-primary");
+      btn.textContent = "⏬";
+    }
   }
 
   function toggleAutoScroll() {
     if (!currentBook) return;
     if (autoScrollActive) {
       stopAutoScroll();
-      showToast("Auto-Scroll pausiert.");
+      showToast(isPagedMode() ? "Auto-Blättern pausiert." : "Auto-Scroll pausiert.");
       return;
     }
     autoScrollActive = true;
-    autoScrollLastTs = performance.now();
     document.getElementById("autoscroll-toggle-btn")?.classList.add("btn-primary");
+
+    if (isPagedMode()) {
+      resetAutoFlipCountdown();
+      showToast(`📖 Auto-Blättern aktiv (alle ${autoFlipRemaining} Sek.)`);
+      autoFlipTimer = setInterval(async () => {
+        if (!autoScrollActive || !currentBook || !isPagedMode()) { stopAutoScroll(); return; }
+        autoFlipRemaining--;
+        if (autoFlipRemaining <= 0) {
+          const moved = await flipPage(1);
+          if (!moved) {
+            stopAutoScroll();
+            showToast("Ende des Buchs erreicht — Auto-Blättern beendet.");
+            return;
+          }
+          resetAutoFlipCountdown();
+        } else {
+          updateAutoScrollBtnLabel();
+        }
+      }, 1000);
+      return;
+    }
+
+    autoScrollLastTs = performance.now();
+    autoScrollFrac = 0;
     showToast(`⏬ Auto-Scroll aktiv (${settings.autoScrollSpeed || 40} px/s)`);
     const step = (ts) => {
       if (!autoScrollActive) return;
-      const dt = Math.min(0.1, (ts - autoScrollLastTs) / 1000);
+      const dt = Math.min(0.1, Math.max(0, (ts - autoScrollLastTs) / 1000));
       autoScrollLastTs = ts;
-      window.scrollBy(0, (settings.autoScrollSpeed || 40) * dt);
+      autoScrollFrac += (settings.autoScrollSpeed || 40) * dt;
+      const px = Math.trunc(autoScrollFrac);
+      if (px >= 1) {
+        autoScrollFrac -= px;
+        window.scrollBy(0, px);
+      }
       autoScrollRaf = requestAnimationFrame(step);
     };
     autoScrollRaf = requestAnimationFrame(step);
@@ -4697,10 +5119,13 @@
   const ttsPlayPauseBtn = document.getElementById("tts-playpause-btn");
   const ttsSleepSel = document.getElementById("tts-sleep-select");
   const ttsSleepRem = document.getElementById("tts-sleep-rem");
-  let ttsParas = [];
+  let ttsSegments = []; // [{ el, text }]
   let ttsIdx = 0;
   let ttsPlaying = false;
   let ttsPaused = false;
+  let ttsSessionId = 0;
+  let ttsConsecutiveErrors = 0;
+  let currentTtsUtt = null;
   let ttsSleepEnd = 0;
   let ttsSleepInterval = null;
 
@@ -4725,54 +5150,227 @@
     chaptersContainer.querySelectorAll(".tts-active-para").forEach(el => el.classList.remove("tts-active-para"));
   }
 
+  function splitTextForSpeech(raw, maxLen = 240) {
+    const clean = String(raw || "").replace(/\s+/g, " ").trim();
+    if (!clean) return [];
+    if (clean.length <= maxLen) return [clean];
+    const parts = [];
+    const sentences = clean.match(/[^.!?…]+[.!?…]+["'”’»)]*\s*|[^.!?…]+$/g) || [clean];
+    let buf = "";
+    for (const s of sentences) {
+      const st = s.trim();
+      if (!st) continue;
+      if ((buf + " " + st).trim().length <= maxLen) {
+        buf = (buf ? buf + " " : "") + st;
+      } else {
+        if (buf) parts.push(buf);
+        if (st.length <= maxLen) {
+          buf = st;
+        } else {
+          // Hard-split very long sentences at word boundaries
+          let rem = st;
+          while (rem.length > maxLen) {
+            let cut = rem.lastIndexOf(" ", maxLen);
+            if (cut < 60) cut = maxLen;
+            parts.push(rem.slice(0, cut).trim());
+            rem = rem.slice(cut).trim();
+          }
+          buf = rem;
+        }
+      }
+    }
+    if (buf) parts.push(buf);
+    return parts;
+  }
+
+  function extractReadableBlocks(root) {
+    const blocks = [];
+    const BLOCK_TAGS = new Set(["P", "LI", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE", "PRE", "DT", "DD"]);
+    const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "SVG"]);
+    function hasNestedBlock(el) {
+      for (const child of el.children) {
+        if (BLOCK_TAGS.has(child.tagName) || child.tagName === "DIV" || child.tagName === "SECTION" || child.tagName === "ARTICLE") {
+          return true;
+        }
+      }
+      return false;
+    }
+    function walk(node) {
+      if (!node || node.nodeType !== 1) return;
+      if (SKIP_TAGS.has(node.tagName)) return;
+      if (BLOCK_TAGS.has(node.tagName)) {
+        const txt = (node.innerText || node.textContent || "").trim();
+        if (txt.length > 0) blocks.push({ el: node, raw: txt });
+        return;
+      }
+      if (node.tagName === "DIV" || node.tagName === "SECTION" || node.tagName === "ARTICLE") {
+        // Check if this div contains direct text / <br>-separated lines (very common in SpaceBattles/XenForo/FFF EPUBs!)
+        const directText = Array.from(node.childNodes)
+          .filter(n => n.nodeType === 3)
+          .map(n => n.nodeValue)
+          .join("").trim();
+        if (!hasNestedBlock(node)) {
+          const txt = (node.innerText || node.textContent || "").trim();
+          if (txt.length > 0) {
+            // Split on line breaks so <br>-separated paragraphs read cleanly
+            const lines = txt.split(/\n+/).map(s => s.trim()).filter(Boolean);
+            for (const line of lines) blocks.push({ el: node, raw: line });
+          }
+          return;
+        }
+        if (directText.length > 0) {
+          // Mixed div with direct text nodes + nested elements: collect inline runs in DOM order
+          let inlineBuf = "";
+          const flushInline = () => {
+            const lines = inlineBuf.split(/\n+/).map(s => s.trim()).filter(Boolean);
+            for (const line of lines) blocks.push({ el: node, raw: line });
+            inlineBuf = "";
+          };
+          for (const child of node.childNodes) {
+            if (child.nodeType === 3) {
+              inlineBuf += child.nodeValue;
+            } else if (child.nodeType === 1) {
+              if (child.tagName === "BR") {
+                inlineBuf += "\n";
+              } else if (BLOCK_TAGS.has(child.tagName) || child.tagName === "DIV" || child.tagName === "SECTION" || child.tagName === "ARTICLE") {
+                flushInline();
+                walk(child);
+              } else if (!SKIP_TAGS.has(child.tagName)) {
+                inlineBuf += child.innerText || child.textContent || "";
+              }
+            }
+          }
+          flushInline();
+          return;
+        }
+      }
+      for (const child of node.children) walk(child);
+    }
+    walk(root);
+    // Final fallback if content has only plain text
+    if (!blocks.length) {
+      const txt = (root.innerText || root.textContent || "").trim();
+      if (txt) {
+        for (const line of txt.split(/\n+/).map(s => s.trim()).filter(Boolean)) {
+          blocks.push({ el: root, raw: line });
+        }
+      }
+    }
+    return blocks;
+  }
+
   function collectVisibleParas() {
-    const all = Array.from(chaptersContainer.querySelectorAll(".chapter-content p, .chapter-content li, .chapter-content h1, .chapter-content h2, .chapter-content h3, .chapter-content blockquote"));
-    return all.filter(el => (el.textContent || "").trim().length > 1);
+    const out = [];
+    const contents = chaptersContainer.querySelectorAll(".chapter-content");
+    for (const c of contents) {
+      const blocks = extractReadableBlocks(c);
+      for (const b of blocks) {
+        const chunks = splitTextForSpeech(b.raw, 240);
+        for (const ch of chunks) {
+          if (ch.length > 0) out.push({ el: b.el, text: ch });
+        }
+      }
+    }
+    return out;
   }
 
   function speakCurrentPara() {
     if (!("speechSynthesis" in window)) { showToast("Sprachausgabe wird in diesem Browser nicht unterstützt."); return; }
+    const mySession = ++ttsSessionId;
     window.speechSynthesis.cancel();
     clearTtsHighlight();
     if (!ttsPlaying) return;
-    ttsParas = collectVisibleParas();
-    if (!ttsParas.length) { stopTTS(); return; }
-    if (ttsIdx >= ttsParas.length) {
-      // Try loading next chapter automatically
+    if (!ttsSegments.length) ttsSegments = collectVisibleParas();
+    if (!ttsSegments.length) { stopTTS(); return; }
+    if (ttsIdx >= ttsSegments.length) {
+      // Automatically advance to next chapter
+      if (isPagedMode()) {
+        if (currentBook && activeChapterIdx < currentBook.totalChapters - 1) {
+          jumpToChapter(activeChapterIdx + 1, 0).then(() => {
+            if (!ttsPlaying || mySession !== ttsSessionId) return;
+            setTimeout(() => {
+              if (!ttsPlaying || mySession !== ttsSessionId) return;
+              ttsSegments = collectVisibleParas();
+              ttsIdx = 0;
+              if (ttsSegments.length) speakCurrentPara();
+              else stopTTS();
+            }, 220);
+          });
+        } else {
+          stopTTS();
+        }
+        return;
+      }
+      const prevLen = ttsSegments.length;
       loadNextChapter().then(() => {
-        ttsParas = collectVisibleParas();
-        if (ttsIdx < ttsParas.length && ttsPlaying) speakCurrentPara();
+        if (!ttsPlaying || mySession !== ttsSessionId) return;
+        ttsSegments = collectVisibleParas();
+        if (ttsSegments.length > prevLen && ttsIdx < ttsSegments.length) speakCurrentPara();
         else stopTTS();
       });
       return;
     }
-    const el = ttsParas[ttsIdx];
-    el.classList.add("tts-active-para");
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    const utt = new SpeechSynthesisUtterance(el.textContent.trim());
+    const seg = ttsSegments[ttsIdx];
+    if (seg.el && seg.el.isConnected) {
+      const isGiantContainer = (seg.el.textContent || "").length > 1200;
+      if (!isGiantContainer) {
+        seg.el.classList.add("tts-active-para");
+        if (isPagedMode()) scrollElementIntoPagedView(seg.el);
+        else seg.el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+    const utt = new SpeechSynthesisUtterance(seg.text);
+    currentTtsUtt = utt;
     utt.rate = Number(settings.ttsRate || 1.0);
     utt.pitch = Number(settings.ttsPitch || 1.0);
     const voices = window.speechSynthesis.getVoices() || [];
     const chosen = voices.find(v => v.name === settings.ttsVoice);
     if (chosen) utt.voice = chosen;
+    utt.onstart = () => {
+      if (mySession === ttsSessionId) ttsConsecutiveErrors = 0;
+    };
     utt.onend = () => {
-      if (!ttsPlaying || ttsPaused) return;
+      if (mySession !== ttsSessionId || !ttsPlaying || ttsPaused) return;
+      ttsConsecutiveErrors = 0;
       ttsIdx++;
       speakCurrentPara();
     };
-    utt.onerror = () => {
-      if (!ttsPlaying) return;
+    utt.onerror = (ev) => {
+      if (mySession !== ttsSessionId || !ttsPlaying || ttsPaused) return;
+      const err = ev && ev.error ? String(ev.error) : "";
+      if (err === "interrupted" || err === "canceled") return;
+      ttsConsecutiveErrors++;
+      if (ttsConsecutiveErrors >= 3) {
+        ttsPaused = true;
+        ttsPlayPauseBtn.textContent = "▶";
+        showToast(`Sprachausgabe pausiert (${err || "Fehler"}) — ggf. andere Stimme wählen.`);
+        return;
+      }
       ttsIdx++;
-      if (ttsIdx < ttsParas.length) speakCurrentPara();
+      if (ttsIdx < ttsSegments.length) speakCurrentPara();
+      else stopTTS();
     };
-    window.speechSynthesis.speak(utt);
+    setTimeout(() => {
+      if (mySession !== ttsSessionId || !ttsPlaying || ttsPaused) return;
+      window.speechSynthesis.speak(utt);
+    }, 35);
   }
 
   function startTTSFromViewport() {
-    ttsParas = collectVisibleParas();
-    if (!ttsParas.length) return showToast("Kein lesbarer Text im Kapitel gefunden.");
-    const anchor = 100;
-    let startI = ttsParas.findIndex(el => el.getBoundingClientRect().bottom > anchor);
+    ttsSegments = collectVisibleParas();
+    if (!ttsSegments.length) return showToast("Kein lesbarer Text im Kapitel gefunden.");
+    let startI = 0;
+    if (isPagedMode()) {
+      const stage = readerView.querySelector(".reader-stage");
+      const stageRect = stage ? stage.getBoundingClientRect() : { left: 0, right: window.innerWidth };
+      startI = ttsSegments.findIndex(seg => {
+        if (!seg.el) return false;
+        const r = seg.el.getBoundingClientRect();
+        return r.right > stageRect.left + 12 && r.left < stageRect.right - 12 && r.bottom > 60;
+      });
+    } else {
+      startI = ttsSegments.findIndex(seg => seg.el && seg.el.getBoundingClientRect().bottom > 100);
+    }
     ttsIdx = startI >= 0 ? startI : 0;
     ttsPlaying = true;
     ttsPaused = false;
@@ -4781,8 +5379,11 @@
   }
 
   function stopTTS() {
+    ttsSessionId++;
     ttsPlaying = false;
     ttsPaused = false;
+    currentTtsUtt = null;
+    ttsSegments = [];
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     clearTtsHighlight();
     ttsPlayPauseBtn.textContent = "▶";
@@ -4812,7 +5413,11 @@
     if (ttsPaused) {
       ttsPaused = false;
       ttsPlayPauseBtn.textContent = "⏸";
-      window.speechSynthesis.resume();
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      } else {
+        speakCurrentPara();
+      }
     } else {
       ttsPaused = true;
       ttsPlayPauseBtn.textContent = "▶";
@@ -4824,7 +5429,7 @@
     if (ttsPlaying) { ttsPaused = false; ttsPlayPauseBtn.textContent = "⏸"; speakCurrentPara(); }
   });
   document.getElementById("tts-next-btn").addEventListener("click", () => {
-    ttsIdx = Math.min(Math.max(0, ttsParas.length - 1), ttsIdx + 1);
+    ttsIdx = Math.min(Math.max(0, ttsSegments.length - 1), ttsIdx + 1);
     if (ttsPlaying) { ttsPaused = false; ttsPlayPauseBtn.textContent = "⏸"; speakCurrentPara(); }
   });
   ttsVoiceSel.addEventListener("change", () => {
@@ -4833,6 +5438,10 @@
     if (ttsPlaying && !ttsPaused) speakCurrentPara();
   });
   ttsRateRange.addEventListener("input", () => {
+    settings.ttsRate = Number(ttsRateRange.value);
+    document.getElementById("tts-rate-val").textContent = settings.ttsRate.toFixed(1) + "x";
+  });
+  ttsRateRange.addEventListener("change", () => {
     settings.ttsRate = Number(ttsRateRange.value);
     document.getElementById("tts-rate-val").textContent = settings.ttsRate.toFixed(1) + "x";
     persistSettings();

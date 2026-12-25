@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.13)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.14)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -37,7 +37,8 @@ Ich wollte einen Reader, der bei langen Webnovels (1.000+ Kapitel) nicht laggt, 
 - **Volltextsuche (`Strg+K`):** Durchsucht das komplette Buch über alle Kapitel. Treffer werden in einer Seitenleiste pro Kapitel angezeigt, im Text markiert und lassen sich per `◀ / ▶` durchsteppen (`✕` räumt die Markierungen wieder weg).
 - **Zen-Modus, Lesezeichen & Text-Markierungen:** Randloses Vollbild per `F`, Lesezeichen inkl. Notiz per `B`, farbige Text-Markierungen (5 Farben + Notiz) direkt im Kapitel sowie 4 Themes (AMOLED, Dark, Sepia, Hell).
 - **Volle Typografie-Freiheit:** Schriftart (inkl. eigener System-Schriftarten), Schriftgröße (12–36 px), Schriftstärke, Ausrichtung (Linksbündig / Blocksatz), Zeilen-, Absatz-, Buchstaben- und Wortabstand, Textbreite, Seitenrand sowie optionales **Bionic Reading**.
-- **Vorlesen (TTS) & Auto-Scroll:** Eingebauter Offline-Vorleser (`V`) mit Stimmenwahl, Geschwindigkeitsregler, automatischem Kapitelwechsel und Schlaf-Timer (15–60 Min.) sowie stufenloses Auto-Scroll (`A`).
+- **Scroll- & Buch-Blätter-Ansicht (1 oder 2 Seiten):** Wechsle in den Lese-Einstellungen jederzeit zwischen Endlos-Scrollen und einer echten Buch-Blätter-Ansicht (Einzelseite oder 2-Seiten-Doppelseite mit Mittelachse, Pfeiltasten, Rand-Klick & Wischgeste auf Mobile).
+- **Vorlesen (TTS) & Auto-Scroll / Auto-Blättern:** Eingebauter Offline-Vorleser (`V`) mit Stimmenwahl, Geschwindigkeitsregler, automatischem Kapitelwechsel und Schlaf-Timer (15–60 Min.) – unterstützt auch `<div>`/`<br>`-formatierte Webnovels mit automatischer Satz-Aufteilung. Dazu stufenloses Auto-Scroll (`A`, ab 5 px/s) im Scroll-Modus und **Auto-Blättern** (20–240 Sek. Intervall mit Countdown) in der Blätter-Ansicht.
 
 **Bibliothek & Verwaltung**
 - **Automatische Serien-Ordner & eigene Sammlungs-Ordner:** Zusammengehörige Buchreihen (z. B. Band #1, #2, #3) werden automatisch als übersichtlicher **Serien-Ordner** mit Cover-Collage gebündelt – ein Klick öffnet den Ordner und zeigt nur die Bände dieser Reihe chronologisch sortiert. Eigene Sammlungen lassen sich über **„⚙ Ordner verwalten“** frei anlegen, umbenennen und löschen.
@@ -109,7 +110,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.13). Sie verbindet deinen Browser nahtlos mit InkVault.
+Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.14). Sie verbindet deinen Browser nahtlos mit InkVault.
 
 Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – mit Live-Verbindungsstatus, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `QQ`, `RR`, `FFN`, `Reddit` u. a.), Quick-Select (*„Nur Story-Tabs“*), Duplikat-Erkennung inkl. 1-Klick-*„↻ Neue Kapitel“*-Button, Live-Fortschritt beim Sofort-Import oder direktem HTML-Capture.
 
@@ -171,6 +172,12 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v1.9.14** (2026-12-25)
+- **Zweite Leseansicht – Buch-Blättern mit 1 oder 2 Seiten (Desktop, Mobile & Web-App):** In den Lese-Einstellungen lässt sich ab sofort jederzeit zwischen Endlos-Scrollen, Einzel-Seite und 2-Seiten-Buchansicht (inkl. dezenter Mittelachse, Pfeiltasten, Rand-Klick, Navigations-Buttons und Wischgeste auf Mobile) wechseln. Die Leseposition bleibt beim Modus-Wechsel erhalten.
+- **Auto-Blättern (20–240 Sek.) & Sub-Pixel-Auto-Scroll ab 5 px/s:** Auto-Scroll nutzt jetzt einen Sub-Pixel-Akkumulator und scrollt auch bei niedrigen Geschwindigkeiten unter 30 px/s (ab 5 px/s) flüssig. In der Blätter-Ansicht schaltet der Auto-Scroll-Button automatisch auf Auto-Blättern mit frei einstellbarem Intervall (20–240 Sekunden) und Live-Countdown um.
+- **Vorlesen (TTS) für alle Kapitelformate repariert:** Der Vorleser liest jetzt nicht nur `<p>`-Absätze, sondern auch `<div>`/`<br>`-formatierte Webnovels (z. B. SpaceBattles/XenForo/FanFicFare) komplett statt nur die Kapitelüberschriften, teilt lange Absätze sauber an Satzgrenzen auf und fängt Sprach-Engine-Fehler sauber ab.
+- **Getrennte Scrollposition für Bibliothek & Buch:** Beim Scrollen im Buch verändert sich die Scrollposition der Bibliothek nicht mehr – beim Zurückkehren landest du wieder genau an deiner alten Stelle.
 
 **v1.9.13** (2026-12-25)
 - **Fix für Windows-Dateisperre beim Bearbeiten & Aktualisieren (`WinError 32`):** InkVault gibt geöffnete EPUB-Datei-Handles im internen Cache jetzt vor `calibredb`-Metadatenänderungen und In-Place-Kapitel-Updates sauber frei. Dadurch lassen sich Titel, Autor, Serie, Quell-URL und Cover auch bei gerade geöffneten Büchern unter Windows fehlerfrei speichern.

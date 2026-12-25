@@ -1349,7 +1349,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   if (msg.type === "SMART_SEND_TABS") {
     activeJobState = { running: true, cancelled: false, pct: 5, message: "Starte Analyse…" };
-    extLog(`=== NEW RUN (v1.9.13) tabs=${(msg.tabs || []).length} ===`, true);
+    extLog(`=== NEW RUN (v1.9.14) tabs=${(msg.tabs || []).length} ===`, true);
     sendResponse({ ok: true, started: true });
 
     (async () => {
@@ -1578,7 +1578,7 @@ async function handleDesktopBridgeTab(tabId, url) {
     if (task.action === "update_book") {
       let tempTab = null;
       activeJobState = { running: true, cancelled: false, pct: 8, message: "Prüfe Story auf neue Kapitel…" };
-      extLog(`=== UPDATE_BOOK (v1.9.13) existing=${task.existingCount || 0} url=${task.urls[0]} ===`, true);
+      extLog(`=== UPDATE_BOOK (v1.9.14) existing=${task.existingCount || 0} url=${task.urls[0]} ===`, true);
       try {
         await postProgress(8, "🌐 Öffne Story-Seite im Hintergrund-Tab (gespeicherte Tabs bleiben unberührt)…", "scanning");
         if (checkCancelled()) return;

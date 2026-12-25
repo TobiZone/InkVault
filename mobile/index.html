@@ -186,7 +186,43 @@
   }
   .reader-stage img { max-width: 100%; height: auto; border-radius: 6px; }
   .reader-stage p { margin: 0 0 var(--reader-pgap, 0.95em); }
+  .reader-stage div + div { margin-top: var(--reader-pgap, 0.95em); }
   .reader-stage h1, .reader-stage h2, .reader-stage h3 { line-height: 1.3; margin: 1.2em 0 0.6em; }
+
+  /* PAGED BOOK READING MODE (MOBILE) */
+  body.paged-reading { overflow: hidden; height: 100dvh; }
+  #reader-view.paged-mode { height: 100dvh; overflow: hidden; position: relative; }
+  #reader-view.paged-mode .reader-stage-wrap {
+    height: 100dvh; width: 100%;
+    max-width: var(--paged-stage-width, 780px);
+    margin: 0 auto;
+    padding: calc(58px + env(safe-area-inset-top)) var(--reader-pad, 18px) calc(56px + env(safe-area-inset-bottom));
+    overflow: hidden; position: relative; box-sizing: border-box;
+  }
+  #reader-view.paged-mode.paged-2 .reader-stage-wrap::after {
+    content: ""; position: absolute;
+    top: calc(58px + env(safe-area-inset-top)); bottom: calc(56px + env(safe-area-inset-bottom));
+    left: 50%; width: 1px; transform: translateX(-50%);
+    background: linear-gradient(180deg, transparent, var(--border) 10%, var(--border) 90%, transparent);
+    box-shadow: 0 0 14px rgba(0,0,0,0.4); pointer-events: none; z-index: 4;
+  }
+  #reader-view.paged-mode .reader-stage {
+    max-width: none; margin: 0; padding: 0;
+    height: 100%; column-fill: auto;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+  #reader-view.paged-mode .reader-stage img {
+    max-height: calc(100dvh - 150px); object-fit: contain;
+    break-inside: avoid; -webkit-column-break-inside: avoid;
+  }
+  .mode-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .mode-btn {
+    padding: 8px 6px; border-radius: 8px; border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--text); font-size: 12px;
+    cursor: pointer; text-align: center;
+  }
+  .mode-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
   .bionic-lead { font-weight: 700; }
   .reader-stage mark.search-hit { background: rgba(251,191,36,0.35); color: inherit; border-radius: 3px; padding: 0 2px; }
   .reader-stage mark.search-hit.current { background: #f59e0b; color: #000; }
@@ -441,7 +477,9 @@
     </div>
   </div>
 
-  <div id="reader-stage" class="reader-stage"></div>
+  <div id="reader-stage-wrap" class="reader-stage-wrap">
+    <div id="reader-stage" class="reader-stage"></div>
+  </div>
 
   <!-- FLOATING HIGHLIGHT BAR -->
   <div id="mob-hl-bar" class="hl-bar hidden">
@@ -583,7 +621,7 @@
       <div class="info-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <strong>📊 Deine Mobile-Lesestatistik</strong>
-          <span style="font-size:11px;font-family:monospace;">v1.9.13</span>
+          <span style="font-size:11px;font-family:monospace;">v1.9.14</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-books" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Bücher</div></div>
@@ -837,8 +875,20 @@
         <input id="pad-range" type="range" min="8" max="56" step="4" value="18" style="width:100%;accent-color:var(--accent);">
       </div>
       <div>
+        <div style="font-size:12px;color:var(--muted);margin-bottom:5px;">Leseansicht</div>
+        <div class="mode-grid" id="mob-reading-mode-grid">
+          <button type="button" class="mode-btn" data-reading-mode="scroll">📜 Scrollen</button>
+          <button type="button" class="mode-btn" data-reading-mode="paged1">📄 1 Seite</button>
+          <button type="button" class="mode-btn" data-reading-mode="paged2">📖 2 Seiten</button>
+        </div>
+      </div>
+      <div id="mob-group-as">
         <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:4px;"><span>Auto-Scroll Tempo</span><span id="as-val">40 px/s</span></div>
-        <input id="as-range" type="range" min="10" max="150" step="5" value="40" style="width:100%;accent-color:var(--accent);">
+        <input id="as-range" type="range" min="5" max="150" step="5" value="40" style="width:100%;accent-color:var(--accent);">
+      </div>
+      <div id="mob-group-autoflip" class="hidden">
+        <div style="display:flex;justify-content:space-between;font-size:13px;color:var(--muted);margin-bottom:4px;"><span>Auto-Blättern Intervall</span><span id="mob-af-val">45 Sek.</span></div>
+        <input id="mob-af-range" type="range" min="20" max="240" step="5" value="45" style="width:100%;accent-color:var(--accent);">
       </div>
       <label class="toggle-row">
         <span><strong>Bi</strong>onic <strong>Rea</strong>ding</span>
@@ -983,6 +1033,8 @@
     textAlign: "left",
     bionicReading: false,
     autoScrollSpeed: 40,
+    readingMode: "scroll",
+    autoFlipSeconds: 45,
     ttsRate: 1.0,
     ttsVoice: ""
   };
@@ -1108,13 +1160,24 @@
     document.getElementById("pad-val").textContent = (s.pagePadding ?? 18) + " px";
     document.getElementById("as-range").value = s.autoScrollSpeed || 40;
     document.getElementById("as-val").textContent = (s.autoScrollSpeed || 40) + " px/s";
+    const afSec = Math.max(20, Math.min(240, Number(s.autoFlipSeconds ?? 45)));
+    document.getElementById("mob-af-range").value = afSec;
+    document.getElementById("mob-af-val").textContent = afSec + " Sek.";
     document.getElementById("mob-bionic-check").checked = !!s.bionicReading;
+    const rMode = s.readingMode || "scroll";
+    const paged = rMode === "paged1" || rMode === "paged2";
+    document.getElementById("mob-group-as")?.classList.toggle("hidden", paged);
+    document.getElementById("mob-group-autoflip")?.classList.toggle("hidden", !paged);
+    document.querySelectorAll("#mob-reading-mode-grid .mode-btn").forEach(b => {
+      b.classList.toggle("active", b.dataset.readingMode === rMode);
+    });
     const rateEl = document.getElementById("mob-tts-rate");
     if (rateEl) { rateEl.value = s.ttsRate || 1.0; document.getElementById("mob-tts-rate-val").textContent = Number(s.ttsRate || 1.0).toFixed(1) + "x"; }
 
     document.querySelectorAll("#theme-grid .theme-btn").forEach(b => {
       b.classList.toggle("active", b.dataset.theme === (s.theme || "amoled"));
     });
+    if (currentBook && paged) scheduleMobPagedRelayout();
   }
 
   // ==================== ZERO-DEPENDENCY ZIP / EPUB PARSER ====================
@@ -1926,10 +1989,14 @@
   let currentBook = null;
   let currentChapterIdx = 0;
   let barsHidden = false;
+  let savedLibraryScrollY = 0;
 
   function openBook(bookId) {
     const book = allBooks.find(b => b.id === bookId);
     if (!book) return;
+    if (!document.getElementById("library-view").classList.contains("hidden")) {
+      savedLibraryScrollY = window.scrollY;
+    }
     if (!book.chapters || !book.chapters.length) {
       book.chapters = [{ index: 0, title: book.title || "Inhalt", html: "<p><em>Kein lesbarer Inhalt gefunden.</em></p>" }];
     }
@@ -1938,9 +2005,144 @@
     currentChapterIdx = Math.min(Math.max(0, saved?.chapterIndex || 0), book.chapters.length - 1);
     document.getElementById("library-view").classList.add("hidden");
     document.getElementById("reader-view").classList.remove("hidden");
+    window.scrollTo(0, 0);
     document.getElementById("reader-book-title").textContent = book.title;
     renderChapter(currentChapterIdx, saved?.scrollRatio || 0);
   }
+
+  function isMobPagedMode() {
+    const m = APP_STATE.settings.readingMode || "scroll";
+    return m === "paged1" || m === "paged2";
+  }
+  const mobPaged = { page: 0, totalPages: 1, gap: 36, spreadStep: 360, colsPerSpread: 1 };
+  let mobPagedTimer = null;
+
+  function applyMobPagedClasses() {
+    const paged = isMobPagedMode();
+    const twoCol = APP_STATE.settings.readingMode === "paged2" && window.innerWidth >= 680;
+    const rv = document.getElementById("reader-view");
+    const stage = document.getElementById("reader-stage");
+    document.body.classList.toggle("paged-reading", Boolean(currentBook && paged));
+    rv.classList.toggle("paged-mode", Boolean(currentBook && paged));
+    rv.classList.toggle("paged-2", Boolean(currentBook && twoCol));
+    if (!paged) {
+      stage.style.columnWidth = ""; stage.style.columnCount = ""; stage.style.columnGap = "";
+      stage.style.width = ""; stage.style.transform = "";
+      document.documentElement.style.removeProperty("--paged-stage-width");
+    } else {
+      const pad = Number(APP_STATE.settings.pagePadding ?? 18);
+      const baseW = Number(APP_STATE.settings.maxWidth || 740);
+      const targetW = twoCol
+        ? Math.min(window.innerWidth, Math.round(baseW * 1.8) + pad * 2)
+        : Math.min(window.innerWidth, baseW + pad * 2);
+      document.documentElement.style.setProperty("--paged-stage-width", Math.max(280, targetW) + "px");
+    }
+  }
+
+  function updateMobPagedCounter() {
+    if (!currentBook) return;
+    if (isMobPagedMode()) {
+      const lbl = mobPaged.colsPerSpread === 2 ? "DS" : "S.";
+      document.getElementById("ch-counter").textContent = `Kap. ${currentChapterIdx + 1}/${currentBook.chapters.length} · ${lbl} ${mobPaged.page + 1}/${mobPaged.totalPages}`;
+      document.getElementById("prev-ch-btn").disabled = (currentChapterIdx === 0 && mobPaged.page === 0);
+      document.getElementById("next-ch-btn").disabled = (currentChapterIdx >= currentBook.chapters.length - 1 && mobPaged.page >= mobPaged.totalPages - 1);
+    } else {
+      document.getElementById("ch-counter").textContent = `${currentChapterIdx + 1} / ${currentBook.chapters.length}`;
+      document.getElementById("prev-ch-btn").disabled = currentChapterIdx === 0;
+      document.getElementById("next-ch-btn").disabled = currentChapterIdx >= currentBook.chapters.length - 1;
+    }
+  }
+
+  function applyMobPagedTransform() {
+    const stage = document.getElementById("reader-stage");
+    stage.style.transform = `translate3d(-${Math.round(mobPaged.page * mobPaged.spreadStep)}px, 0, 0)`;
+    updateMobPagedCounter();
+  }
+
+  function layoutMobPaged(targetRatio = null) {
+    if (!currentBook || !isMobPagedMode()) return;
+    applyMobPagedClasses();
+    const wrap = document.getElementById("reader-stage-wrap");
+    const stage = document.getElementById("reader-stage");
+    if (!wrap || !stage) return;
+    const cs = getComputedStyle(wrap);
+    const padL = parseFloat(cs.paddingLeft) || 0;
+    const padR = parseFloat(cs.paddingRight) || 0;
+    const availW = Math.max(240, Math.floor(wrap.clientWidth - padL - padR));
+    const twoCol = APP_STATE.settings.readingMode === "paged2" && window.innerWidth >= 680;
+    const gap = twoCol ? 44 : 32;
+    let exactW = availW, colW = availW;
+    if (twoCol) {
+      colW = Math.max(160, Math.floor((availW - gap) / 2));
+      exactW = colW * 2 + gap;
+    }
+    const spreadStep = exactW + gap;
+    mobPaged.gap = gap; mobPaged.spreadStep = spreadStep; mobPaged.colsPerSpread = twoCol ? 2 : 1;
+
+    stage.style.transition = "none";
+    stage.style.transform = "translate3d(0, 0, 0)";
+    stage.style.width = exactW + "px";
+    stage.style.columnGap = gap + "px";
+    stage.style.columnWidth = colW + "px";
+    stage.style.columnCount = twoCol ? "2" : "1";
+
+    const sw = stage.scrollWidth;
+    const totalPages = Math.max(1, Math.ceil((sw + gap - 4) / spreadStep));
+    mobPaged.totalPages = totalPages;
+    if (targetRatio === -1) mobPaged.page = totalPages - 1;
+    else if (typeof targetRatio === "number" && !Number.isNaN(targetRatio)) {
+      mobPaged.page = Math.min(totalPages - 1, Math.round(Math.max(0, Math.min(1, targetRatio)) * (totalPages - 1)));
+    } else {
+      mobPaged.page = Math.min(totalPages - 1, Math.max(0, mobPaged.page));
+    }
+    applyMobPagedTransform();
+    requestAnimationFrame(() => { stage.style.transition = ""; });
+  }
+
+  function scheduleMobPagedRelayout() {
+    if (!currentBook || !isMobPagedMode()) return;
+    const ratio = mobPaged.totalPages > 1 ? mobPaged.page / (mobPaged.totalPages - 1) : 0;
+    clearTimeout(mobPagedTimer);
+    mobPagedTimer = setTimeout(() => layoutMobPaged(ratio), 50);
+  }
+
+  function flipMobPage(delta) {
+    if (!currentBook || !isMobPagedMode()) return false;
+    const np = mobPaged.page + delta;
+    if (np >= 0 && np < mobPaged.totalPages) {
+      mobPaged.page = np;
+      applyMobPagedTransform();
+      if (mobAsActive && isMobPagedMode()) resetMobAutoFlipCountdown();
+      saveCurrentProgress();
+      return true;
+    }
+    if (delta > 0 && currentChapterIdx < currentBook.chapters.length - 1) {
+      renderChapter(currentChapterIdx + 1, 0);
+      if (mobAsActive && isMobPagedMode()) resetMobAutoFlipCountdown();
+      return true;
+    }
+    if (delta < 0 && currentChapterIdx > 0) {
+      renderChapter(currentChapterIdx - 1, -1);
+      if (mobAsActive && isMobPagedMode()) resetMobAutoFlipCountdown();
+      return true;
+    }
+    return false;
+  }
+
+  function scrollMobElIntoPagedView(el) {
+    if (!el || !isMobPagedMode()) return;
+    const wrap = document.getElementById("reader-stage-wrap");
+    if (!wrap) return;
+    const wr = wrap.getBoundingClientRect();
+    const cs = getComputedStyle(wrap);
+    const padL = parseFloat(cs.paddingLeft) || 0;
+    const er = el.getBoundingClientRect();
+    const relX = (er.left - (wr.left + padL)) + mobPaged.page * mobPaged.spreadStep;
+    const tp = Math.max(0, Math.min(mobPaged.totalPages - 1, Math.floor((relX + 8) / mobPaged.spreadStep)));
+    if (tp !== mobPaged.page) { mobPaged.page = tp; applyMobPagedTransform(); }
+  }
+
+  window.addEventListener("resize", () => { if (currentBook && isMobPagedMode()) scheduleMobPagedRelayout(); });
 
   function renderChapter(idx, restoreScrollRatio = 0, highlightQuery = "") {
     if (!currentBook) return;
@@ -1956,9 +2158,17 @@
     applyMobHighlights(stage, currentChapterIdx);
     if (APP_STATE.settings.bionicReading) applyMobBionic(stage);
     document.getElementById("reader-ch-title").textContent = ch.title || `Kapitel ${currentChapterIdx + 1}`;
-    document.getElementById("ch-counter").textContent = `${currentChapterIdx + 1} / ${currentBook.chapters.length}`;
-    document.getElementById("prev-ch-btn").disabled = currentChapterIdx === 0;
-    document.getElementById("next-ch-btn").disabled = currentChapterIdx >= currentBook.chapters.length - 1;
+    applyMobPagedClasses();
+    updateMobPagedCounter();
+
+    if (isMobPagedMode()) {
+      window.scrollTo(0, 0);
+      requestAnimationFrame(() => {
+        layoutMobPaged(restoreScrollRatio);
+        setTimeout(() => { layoutMobPaged(restoreScrollRatio); saveCurrentProgress(); }, 140);
+      });
+      return;
+    }
 
     requestAnimationFrame(() => {
       if (restoreScrollRatio > 0) {
@@ -1973,8 +2183,13 @@
 
   function saveCurrentProgress() {
     if (!currentBook) return;
-    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-    const ratio = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+    let ratio = 0;
+    if (isMobPagedMode()) {
+      ratio = mobPaged.totalPages > 1 ? mobPaged.page / (mobPaged.totalPages - 1) : 0;
+    } else {
+      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+      ratio = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+    }
     APP_STATE.progress[currentBook.id] = {
       chapterIndex: currentChapterIdx,
       totalChapters: currentBook.chapters.length,
@@ -1987,13 +2202,36 @@
 
   let scrollSaveTimer = null;
   window.addEventListener("scroll", () => {
-    if (!currentBook) return;
+    if (!currentBook || isMobPagedMode()) return;
     clearTimeout(scrollSaveTimer);
     scrollSaveTimer = setTimeout(saveCurrentProgress, 500);
   }, { passive: true });
 
-  document.getElementById("reader-stage").addEventListener("click", (e) => {
-    if (e.target.closest("a, button")) return;
+  // Touch swipe for Mobile Paged Mode
+  let mobTouchStartX = 0, mobTouchStartY = 0;
+  document.getElementById("reader-stage-wrap").addEventListener("touchstart", (e) => {
+    if (!currentBook || !isMobPagedMode() || e.touches.length !== 1) return;
+    mobTouchStartX = e.touches[0].clientX;
+    mobTouchStartY = e.touches[0].clientY;
+  }, { passive: true });
+  document.getElementById("reader-stage-wrap").addEventListener("touchend", (e) => {
+    if (!currentBook || !isMobPagedMode() || !e.changedTouches.length) return;
+    const dx = e.changedTouches[0].clientX - mobTouchStartX;
+    const dy = e.changedTouches[0].clientY - mobTouchStartY;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+      flipMobPage(dx < 0 ? 1 : -1);
+    }
+  }, { passive: true });
+
+  document.getElementById("reader-stage-wrap").addEventListener("click", (e) => {
+    if (!currentBook || e.target.closest("a, button, mark")) return;
+    const sel = window.getSelection();
+    if (sel && sel.toString().trim().length > 0) return;
+    if (isMobPagedMode()) {
+      const xRatio = e.clientX / Math.max(1, window.innerWidth);
+      if (xRatio < 0.24) { flipMobPage(-1); return; }
+      if (xRatio > 0.76) { flipMobPage(1); return; }
+    }
     barsHidden = !barsHidden;
     document.getElementById("reader-topbar").classList.toggle("bars-hidden", barsHidden);
     document.getElementById("chapter-nav-bar").classList.toggle("bars-hidden", barsHidden);
@@ -2005,15 +2243,24 @@
     document.getElementById("mob-hl-bar").classList.add("hidden");
     saveCurrentProgress();
     currentBook = null;
+    applyMobPagedClasses();
     barsHidden = false;
     document.getElementById("reader-topbar").classList.remove("bars-hidden");
     document.getElementById("chapter-nav-bar").classList.remove("bars-hidden");
     document.getElementById("reader-view").classList.add("hidden");
     document.getElementById("library-view").classList.remove("hidden");
     renderLibrary();
+    window.scrollTo(0, savedLibraryScrollY);
+    requestAnimationFrame(() => window.scrollTo(0, savedLibraryScrollY));
   });
-  document.getElementById("prev-ch-btn").addEventListener("click", () => renderChapter(currentChapterIdx - 1));
-  document.getElementById("next-ch-btn").addEventListener("click", () => renderChapter(currentChapterIdx + 1));
+  document.getElementById("prev-ch-btn").addEventListener("click", () => {
+    if (isMobPagedMode()) flipMobPage(-1);
+    else renderChapter(currentChapterIdx - 1);
+  });
+  document.getElementById("next-ch-btn").addEventListener("click", () => {
+    if (isMobPagedMode()) flipMobPage(1);
+    else renderChapter(currentChapterIdx + 1);
+  });
 
   // Bookmarks & TOC
   document.getElementById("add-bm-btn").addEventListener("click", async () => {
@@ -2178,11 +2425,37 @@
   document.getElementById("mw-range").addEventListener("input", e => { APP_STATE.settings.maxWidth = Number(e.target.value); saveLocalState(); applySettings(); });
   document.getElementById("pad-range").addEventListener("input", e => { APP_STATE.settings.pagePadding = Number(e.target.value); saveLocalState(); applySettings(); });
   document.getElementById("as-range").addEventListener("input", e => { APP_STATE.settings.autoScrollSpeed = Number(e.target.value); saveLocalState(); applySettings(); });
+  document.getElementById("mob-af-range").addEventListener("input", e => {
+    APP_STATE.settings.autoFlipSeconds = Math.max(20, Math.min(240, Number(e.target.value)));
+    saveLocalState(); applySettings();
+    if (mobAsActive && isMobPagedMode()) resetMobAutoFlipCountdown();
+  });
+  document.querySelectorAll("#mob-reading-mode-grid .mode-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const nextMode = btn.dataset.readingMode || "scroll";
+      if ((APP_STATE.settings.readingMode || "scroll") === nextMode) return;
+      let savedRatio = 0;
+      if (currentBook) {
+        if (isMobPagedMode()) savedRatio = mobPaged.totalPages > 1 ? mobPaged.page / (mobPaged.totalPages - 1) : 0;
+        else {
+          const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+          savedRatio = Math.min(1, Math.max(0, window.scrollY / maxScroll));
+        }
+      }
+      stopMobAutoScroll();
+      APP_STATE.settings.readingMode = nextMode;
+      saveLocalState(); applySettings();
+      if (currentBook) renderChapter(currentChapterIdx, savedRatio);
+      const labels = { scroll: "Scrollen", paged1: "Blättern (1 Seite)", paged2: "Blättern (2 Seiten)" };
+      showToast(`Leseansicht: ${labels[nextMode] || nextMode}`);
+    });
+  });
   document.getElementById("mob-bionic-check").addEventListener("change", e => {
     APP_STATE.settings.bionicReading = !!e.target.checked; saveLocalState(); applySettings();
     if (currentBook) renderChapter(currentChapterIdx);
   });
   document.getElementById("mob-reset-settings").addEventListener("click", () => {
+    stopMobAutoScroll();
     APP_STATE.settings = { ...DEFAULT_MOB_SETTINGS }; saveLocalState(); applySettings();
     if (currentBook) renderChapter(currentChapterIdx);
     showToast("Darstellung zurückgesetzt.");
@@ -2888,22 +3161,52 @@
   document.getElementById("mob-hl-note-btn").addEventListener("click", () => saveMobHighlight("yellow", true));
   document.getElementById("mob-hl-close-btn").addEventListener("click", () => { mobHlBar.classList.add("hidden"); window.getSelection()?.removeAllRanges(); });
 
-  // Auto-Scroll
-  let mobAsActive = false, mobAsRaf = null, mobAsTs = 0;
+  // Auto-Scroll & Auto-Blättern
+  let mobAsActive = false, mobAsRaf = null, mobAsTs = 0, mobAsFrac = 0, mobAfTimer = null, mobAfRem = 0;
+  function updateMobAsBtn() {
+    const b = document.getElementById("mob-autoscroll-btn");
+    if (!b) return;
+    b.textContent = (mobAsActive && isMobPagedMode()) ? `📖 ${mobAfRem}s` : "⏬";
+  }
+  function resetMobAutoFlipCountdown() {
+    mobAfRem = Math.max(20, Math.min(240, Number(APP_STATE.settings.autoFlipSeconds ?? 45)));
+    updateMobAsBtn();
+  }
   function stopMobAutoScroll() {
-    mobAsActive = false;
+    mobAsActive = false; mobAsFrac = 0;
     if (mobAsRaf) { cancelAnimationFrame(mobAsRaf); mobAsRaf = null; }
-    document.getElementById("mob-autoscroll-btn")?.classList.remove("btn-primary");
+    if (mobAfTimer) { clearInterval(mobAfTimer); mobAfTimer = null; }
+    const b = document.getElementById("mob-autoscroll-btn");
+    if (b) { b.classList.remove("btn-primary"); b.textContent = "⏬"; }
   }
   document.getElementById("mob-autoscroll-btn").addEventListener("click", () => {
-    if (mobAsActive) { stopMobAutoScroll(); showToast("Auto-Scroll pausiert."); return; }
-    mobAsActive = true; mobAsTs = performance.now();
+    if (!currentBook) return;
+    if (mobAsActive) { stopMobAutoScroll(); showToast(isMobPagedMode() ? "Auto-Blättern pausiert." : "Auto-Scroll pausiert."); return; }
+    mobAsActive = true;
     document.getElementById("mob-autoscroll-btn").classList.add("btn-primary");
+    if (isMobPagedMode()) {
+      resetMobAutoFlipCountdown();
+      showToast(`📖 Auto-Blättern aktiv (alle ${mobAfRem} Sek.)`);
+      mobAfTimer = setInterval(() => {
+        if (!mobAsActive || !currentBook || !isMobPagedMode()) { stopMobAutoScroll(); return; }
+        mobAfRem--;
+        if (mobAfRem <= 0) {
+          const moved = flipMobPage(1);
+          if (!moved) { stopMobAutoScroll(); showToast("Ende des Buchs erreicht."); return; }
+          resetMobAutoFlipCountdown();
+        } else updateMobAsBtn();
+      }, 1000);
+      return;
+    }
+    mobAsTs = performance.now(); mobAsFrac = 0;
+    showToast(`⏬ Auto-Scroll aktiv (${APP_STATE.settings.autoScrollSpeed || 40} px/s)`);
     const step = (ts) => {
       if (!mobAsActive) return;
-      const dt = Math.min(0.1, (ts - mobAsTs) / 1000);
+      const dt = Math.min(0.1, Math.max(0, (ts - mobAsTs) / 1000));
       mobAsTs = ts;
-      window.scrollBy(0, (APP_STATE.settings.autoScrollSpeed || 40) * dt);
+      mobAsFrac += (APP_STATE.settings.autoScrollSpeed || 40) * dt;
+      const px = Math.trunc(mobAsFrac);
+      if (px >= 1) { mobAsFrac -= px; window.scrollBy(0, px); }
       mobAsRaf = requestAnimationFrame(step);
     };
     mobAsRaf = requestAnimationFrame(step);
@@ -2915,7 +3218,7 @@
   const mobTtsPlay = document.getElementById("mob-tts-play");
   const mobTtsSleep = document.getElementById("mob-tts-sleep");
   const mobTtsSleepRem = document.getElementById("mob-tts-sleep-rem");
-  let mobTtsParas = [], mobTtsIdx = 0, mobTtsPlaying = false, mobTtsPaused = false, mobSleepTimer = null, mobSleepEnd = 0;
+  let mobTtsSegs = [], mobTtsIdx = 0, mobTtsPlaying = false, mobTtsPaused = false, mobTtsSess = 0, mobTtsErrs = 0, mobCurUtt = null, mobSleepTimer = null, mobSleepEnd = 0;
 
   function loadMobVoices() {
     if (!("speechSynthesis" in window)) return;
@@ -2930,34 +3233,141 @@
   }
   if ("speechSynthesis" in window) { loadMobVoices(); window.speechSynthesis.onvoiceschanged = loadMobVoices; }
 
+  function splitMobSpeechText(raw, maxLen = 240) {
+    const clean = String(raw || "").replace(/\s+/g, " ").trim();
+    if (!clean) return [];
+    if (clean.length <= maxLen) return [clean];
+    const out = [];
+    const sents = clean.match(/[^.!?…]+[.!?…]+["'”’»)]*\s*|[^.!?…]+$/g) || [clean];
+    let buf = "";
+    for (const s of sents) {
+      const st = s.trim();
+      if (!st) continue;
+      if ((buf + " " + st).trim().length <= maxLen) buf = (buf ? buf + " " : "") + st;
+      else {
+        if (buf) out.push(buf);
+        if (st.length <= maxLen) buf = st;
+        else {
+          let rem = st;
+          while (rem.length > maxLen) {
+            let cut = rem.lastIndexOf(" ", maxLen);
+            if (cut < 60) cut = maxLen;
+            out.push(rem.slice(0, cut).trim());
+            rem = rem.slice(cut).trim();
+          }
+          buf = rem;
+        }
+      }
+    }
+    if (buf) out.push(buf);
+    return out;
+  }
+
+  function collectMobTtsSegments() {
+    const root = document.getElementById("reader-stage");
+    if (!root) return [];
+    const blocks = [];
+    const BLOCK_TAGS = new Set(["P", "LI", "H1", "H2", "H3", "H4", "H5", "H6", "BLOCKQUOTE", "PRE", "DT", "DD"]);
+    const SKIP_TAGS = new Set(["SCRIPT", "STYLE", "NOSCRIPT", "SVG"]);
+    const hasNested = (el) => Array.from(el.children).some(c => BLOCK_TAGS.has(c.tagName) || c.tagName === "DIV" || c.tagName === "SECTION" || c.tagName === "ARTICLE");
+    function walk(node) {
+      if (!node || node.nodeType !== 1 || SKIP_TAGS.has(node.tagName)) return;
+      if (BLOCK_TAGS.has(node.tagName)) {
+        const t = (node.innerText || node.textContent || "").trim();
+        if (t) blocks.push({ el: node, raw: t });
+        return;
+      }
+      if (node.tagName === "DIV" || node.tagName === "SECTION" || node.tagName === "ARTICLE") {
+        if (!hasNested(node)) {
+          const t = (node.innerText || node.textContent || "").trim();
+          if (t) t.split(/\n+/).map(x => x.trim()).filter(Boolean).forEach(line => blocks.push({ el: node, raw: line }));
+          return;
+        }
+        const direct = Array.from(node.childNodes).filter(n => n.nodeType === 3).map(n => n.nodeValue).join("").trim();
+        if (direct) {
+          let buf = "";
+          const flush = () => { buf.split(/\n+/).map(x => x.trim()).filter(Boolean).forEach(line => blocks.push({ el: node, raw: line })); buf = ""; };
+          for (const ch of node.childNodes) {
+            if (ch.nodeType === 3) buf += ch.nodeValue;
+            else if (ch.nodeType === 1) {
+              if (ch.tagName === "BR") buf += "\n";
+              else if (BLOCK_TAGS.has(ch.tagName) || ch.tagName === "DIV" || ch.tagName === "SECTION" || ch.tagName === "ARTICLE") { flush(); walk(ch); }
+              else if (!SKIP_TAGS.has(ch.tagName)) buf += ch.innerText || ch.textContent || "";
+            }
+          }
+          flush();
+          return;
+        }
+      }
+      for (const ch of node.children) walk(ch);
+    }
+    walk(root);
+    if (!blocks.length) {
+      const t = (root.innerText || root.textContent || "").trim();
+      if (t) t.split(/\n+/).map(x => x.trim()).filter(Boolean).forEach(line => blocks.push({ el: root, raw: line }));
+    }
+    const segs = [];
+    for (const b of blocks) {
+      for (const chunk of splitMobSpeechText(b.raw, 240)) segs.push({ el: b.el, text: chunk });
+    }
+    return segs;
+  }
+
   function speakMobPara() {
     if (!("speechSynthesis" in window)) { showToast("TTS nicht verfügbar."); return; }
+    const mySess = ++mobTtsSess;
     window.speechSynthesis.cancel();
     document.querySelectorAll(".tts-active-para").forEach(e => e.classList.remove("tts-active-para"));
     if (!mobTtsPlaying) return;
-    mobTtsParas = Array.from(document.querySelectorAll("#reader-stage p, #reader-stage li, #reader-stage h1, #reader-stage h2, #reader-stage h3")).filter(e => e.textContent.trim().length > 1);
-    if (!mobTtsParas.length) { stopMobTTS(); return; }
-    if (mobTtsIdx >= mobTtsParas.length) {
+    if (!mobTtsSegs.length) mobTtsSegs = collectMobTtsSegments();
+    if (!mobTtsSegs.length) { stopMobTTS(); return; }
+    if (mobTtsIdx >= mobTtsSegs.length) {
       if (currentBook && currentChapterIdx < currentBook.chapters.length - 1) {
         renderChapter(currentChapterIdx + 1, 0);
+        mobTtsSegs = [];
         mobTtsIdx = 0;
-        setTimeout(() => { if (mobTtsPlaying) speakMobPara(); }, 350);
+        setTimeout(() => { if (mobTtsPlaying && mySess === mobTtsSess) { mobTtsSegs = collectMobTtsSegments(); speakMobPara(); } }, 350);
       } else stopMobTTS();
       return;
     }
-    const el = mobTtsParas[mobTtsIdx];
-    el.classList.add("tts-active-para");
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    const u = new SpeechSynthesisUtterance(el.textContent.trim());
+    const seg = mobTtsSegs[mobTtsIdx];
+    if (seg.el && seg.el.isConnected) {
+      const isGiant = (seg.el.textContent || "").length > 1200;
+      if (!isGiant) {
+        seg.el.classList.add("tts-active-para");
+        if (isMobPagedMode()) scrollMobElIntoPagedView(seg.el);
+        else seg.el.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    }
+    const u = new SpeechSynthesisUtterance(seg.text);
+    mobCurUtt = u;
     u.rate = Number(APP_STATE.settings.ttsRate || 1.0);
     const v = (window.speechSynthesis.getVoices() || []).find(x => x.name === APP_STATE.settings.ttsVoice);
     if (v) u.voice = v;
-    u.onend = () => { if (mobTtsPlaying && !mobTtsPaused) { mobTtsIdx++; speakMobPara(); } };
-    window.speechSynthesis.speak(u);
+    u.onstart = () => { if (mySess === mobTtsSess) mobTtsErrs = 0; };
+    u.onend = () => { if (mySess === mobTtsSess && mobTtsPlaying && !mobTtsPaused) { mobTtsErrs = 0; mobTtsIdx++; speakMobPara(); } };
+    u.onerror = (ev) => {
+      if (mySess !== mobTtsSess || !mobTtsPlaying || mobTtsPaused) return;
+      const err = ev && ev.error ? String(ev.error) : "";
+      if (err === "interrupted" || err === "canceled") return;
+      mobTtsErrs++;
+      if (mobTtsErrs >= 3) {
+        mobTtsPaused = true; mobTtsPlay.textContent = "▶";
+        showToast(`Vorlesen pausiert (${err || "Fehler"}) — ggf. andere Stimme wählen.`);
+        return;
+      }
+      mobTtsIdx++;
+      if (mobTtsIdx < mobTtsSegs.length) speakMobPara(); else stopMobTTS();
+    };
+    setTimeout(() => {
+      if (mySess !== mobTtsSess || !mobTtsPlaying || mobTtsPaused) return;
+      window.speechSynthesis.speak(u);
+    }, 35);
   }
 
   function stopMobTTS() {
-    mobTtsPlaying = false; mobTtsPaused = false;
+    mobTtsSess++;
+    mobTtsPlaying = false; mobTtsPaused = false; mobCurUtt = null; mobTtsSegs = [];
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     document.querySelectorAll(".tts-active-para").forEach(e => e.classList.remove("tts-active-para"));
     mobTtsPlay.textContent = "▶";
@@ -2972,8 +3382,9 @@
     loadMobVoices();
     mobTtsBar.classList.remove("hidden");
     document.getElementById("mob-tts-btn").classList.add("btn-primary");
-    mobTtsParas = Array.from(document.querySelectorAll("#reader-stage p, #reader-stage li, #reader-stage h1, #reader-stage h2, #reader-stage h3")).filter(e => e.textContent.trim().length > 1);
-    const si = mobTtsParas.findIndex(e => e.getBoundingClientRect().bottom > 80);
+    mobTtsSegs = collectMobTtsSegments();
+    if (!mobTtsSegs.length) { showToast("Kein lesbarer Text gefunden."); stopMobTTS(); return; }
+    const si = mobTtsSegs.findIndex(s => s.el && s.el.getBoundingClientRect().bottom > 80);
     mobTtsIdx = si >= 0 ? si : 0;
     mobTtsPlaying = true; mobTtsPaused = false; mobTtsPlay.textContent = "⏸";
     speakMobPara();
@@ -2981,13 +3392,17 @@
   document.getElementById("mob-tts-stop").addEventListener("click", stopMobTTS);
   mobTtsPlay.addEventListener("click", () => {
     if (!mobTtsPlaying) { mobTtsPlaying = true; mobTtsPaused = false; mobTtsPlay.textContent = "⏸"; speakMobPara(); return; }
-    if (mobTtsPaused) { mobTtsPaused = false; mobTtsPlay.textContent = "⏸"; window.speechSynthesis.resume(); }
+    if (mobTtsPaused) { mobTtsPaused = false; mobTtsPlay.textContent = "⏸"; if (window.speechSynthesis.paused) window.speechSynthesis.resume(); else speakMobPara(); }
     else { mobTtsPaused = true; mobTtsPlay.textContent = "▶"; window.speechSynthesis.pause(); }
   });
   document.getElementById("mob-tts-prev").addEventListener("click", () => { mobTtsIdx = Math.max(0, mobTtsIdx - 1); if (mobTtsPlaying) speakMobPara(); });
-  document.getElementById("mob-tts-next").addEventListener("click", () => { mobTtsIdx = Math.min(Math.max(0, mobTtsParas.length - 1), mobTtsIdx + 1); if (mobTtsPlaying) speakMobPara(); });
+  document.getElementById("mob-tts-next").addEventListener("click", () => { mobTtsIdx = Math.min(Math.max(0, mobTtsSegs.length - 1), mobTtsIdx + 1); if (mobTtsPlaying) speakMobPara(); });
   mobTtsVoice.addEventListener("change", () => { APP_STATE.settings.ttsVoice = mobTtsVoice.value; saveLocalState(); if (mobTtsPlaying && !mobTtsPaused) speakMobPara(); });
   document.getElementById("mob-tts-rate").addEventListener("input", e => {
+    APP_STATE.settings.ttsRate = Number(e.target.value);
+    document.getElementById("mob-tts-rate-val").textContent = APP_STATE.settings.ttsRate.toFixed(1) + "x";
+  });
+  document.getElementById("mob-tts-rate").addEventListener("change", e => {
     APP_STATE.settings.ttsRate = Number(e.target.value);
     document.getElementById("mob-tts-rate-val").textContent = APP_STATE.settings.ttsRate.toFixed(1) + "x";
     saveLocalState();
@@ -3052,7 +3467,7 @@
   window.addEventListener("scroll", closeMobContextMenu, { passive: true });
 
   // ==================== MOBILE AUTO-UPDATE CHECK & STATS ====================
-  const MOBILE_VERSION = "1.9.13";
+  const MOBILE_VERSION = "1.9.14";
   let mobLatestRel = null;
   function parseVer(v) {
     return (String(v || "").match(/\d+/g) || ["0"]).slice(0, 4).map(Number);
