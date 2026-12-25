@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.11)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.12)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -109,7 +109,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.11). Sie verbindet deinen Browser nahtlos mit InkVault.
+Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.12). Sie verbindet deinen Browser nahtlos mit InkVault.
 
 Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – mit Live-Verbindungsstatus, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `QQ`, `RR`, `FFN`, `Reddit` u. a.), Quick-Select (*„Nur Story-Tabs“*), Duplikat-Erkennung inkl. 1-Klick-*„↻ Neue Kapitel“*-Button, Live-Fortschritt beim Sofort-Import oder direktem HTML-Capture.
 
@@ -171,6 +171,10 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v1.9.12** (2026-12-25)
+- **Standard-Sortierung „Hinzugefügt am“ (Desktop, Mobile & Web-App):** Die Bibliothek sortiert ab sofort standardmäßig nach „Hinzugefügt am“ (neueste Bücher zuerst).
+- **Favoriten immer ganz vorne:** Favorisierte Bücher und Serien-Ordner mit favorisierten Bänden werden in jeder Sortierung automatisch ganz vorne in der Bibliothek angezeigt (innerhalb geöffneter Serien-Ordner bleibt die chronologische Band-Reihenfolge erhalten).
 
 **v1.9.11** (2026-12-25)
 - **Android-Zurück-Taste & Zurück-Geste:** Der Zurück-Pfeil auf Android schließt die App jetzt nicht mehr sofort, sondern geht stufenweise eine Ebene zurück (QR-Scanner → offene Menüs/Modals → Buch mit Speichern der Leseposition → Serien-/Sammlungs-Ordner → auf der Startseite erst nach 2× Zurück beenden).

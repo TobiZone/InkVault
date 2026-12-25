@@ -876,9 +876,9 @@
     <div class="sort-wrap">
       <button id="update-all-books-btn" class="btn" title="Alle laufenden Storys mit Quell-URL auf neue Kapitel prüfen">↻ Alle Kapitel prüfen</button>
       <select id="book-sort" class="select">
+        <option value="added" selected>Hinzugefügt am</option>
         <option value="recent">Zuletzt gelesen</option>
         <option value="progress">Fortschritt (%)</option>
-        <option value="added">Hinzugefügt am</option>
         <option value="series">Nach Serie (chronologisch)</option>
         <option value="title">Titel A–Z</option>
       </select>
@@ -1127,7 +1127,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.9.11</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.9.12</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -2167,25 +2167,27 @@
 
     if (openFolder && openFolder.type === "series") {
       list.sort((a, b) => (a.series_index ?? 9999) - (b.series_index ?? 9999) || a.title.localeCompare(b.title, "de"));
-    } else if (sortMode === "recent") {
-      list.sort((a, b) => dir * (((b.progress?.updatedAt || 0) - (a.progress?.updatedAt || 0)) || (b.id - a.id)));
-    } else if (sortMode === "progress") {
-      list.sort((a, b) => dir * ((getBookPct(b) - getBookPct(a)) || (b.id - a.id)));
-    } else if (sortMode === "added") {
-      list.sort((a, b) => dir * (b.id - a.id));
-    } else if (sortMode === "series") {
+    } else {
       list.sort((a, b) => {
-        const sa = (a.series || "").toLowerCase();
-        const sb = (b.series || "").toLowerCase();
-        if (sa && !sb) return -1;
-        if (!sa && sb) return 1;
-        if (sa !== sb) return (sortDesc ? 1 : -1) * sa.localeCompare(sb, "de");
-        const ia = a.series_index ?? 9999;
-        const ib = b.series_index ?? 9999;
-        return (sortDesc ? 1 : -1) * (ia - ib);
+        // Favorites always pinned to the front!
+        const favDiff = (b.favorite ? 1 : 0) - (a.favorite ? 1 : 0);
+        if (favDiff !== 0) return favDiff;
+        if (sortMode === "recent") return dir * (((b.progress?.updatedAt || 0) - (a.progress?.updatedAt || 0)) || (b.id - a.id));
+        if (sortMode === "progress") return dir * ((getBookPct(b) - getBookPct(a)) || (b.id - a.id));
+        if (sortMode === "added") return dir * (b.id - a.id);
+        if (sortMode === "series") {
+          const sa = (a.series || "").toLowerCase();
+          const sb = (b.series || "").toLowerCase();
+          if (sa && !sb) return -1;
+          if (!sa && sb) return 1;
+          if (sa !== sb) return (sortDesc ? 1 : -1) * sa.localeCompare(sb, "de");
+          const ia = a.series_index ?? 9999;
+          const ib = b.series_index ?? 9999;
+          return (sortDesc ? 1 : -1) * (ia - ib);
+        }
+        if (sortMode === "title") return (sortDesc ? 1 : -1) * a.title.localeCompare(b.title, "de");
+        return 0;
       });
-    } else if (sortMode === "title") {
-      list.sort((a, b) => (sortDesc ? 1 : -1) * a.title.localeCompare(b.title, "de"));
     }
 
     // Folder breadcrumb bar

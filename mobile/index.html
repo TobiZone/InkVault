@@ -380,9 +380,9 @@
   <div class="search-row">
     <input id="lib-search" class="input" type="search" placeholder="Titel oder Autor suchen…">
     <select id="lib-sort" class="select">
+      <option value="added" selected>Hinzugefügt</option>
       <option value="recent">Zuletzt</option>
       <option value="progress">Fortschritt</option>
-      <option value="added">Hinzugefügt</option>
       <option value="title">A–Z</option>
     </select>
     <button id="mob-sort-dir-btn" class="btn btn-sm" title="Sortierrichtung umkehren">↓</button>
@@ -583,7 +583,7 @@
       <div class="info-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <strong>📊 Deine Mobile-Lesestatistik</strong>
-          <span style="font-size:11px;font-family:monospace;">v1.9.11</span>
+          <span style="font-size:11px;font-family:monospace;">v1.9.12</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-books" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Bücher</div></div>
@@ -1772,6 +1772,9 @@
       list.sort((a, b) => (a.series_index ?? 9999) - (b.series_index ?? 9999) || a.title.localeCompare(b.title, "de"));
     } else {
       list.sort((a, b) => {
+        // Favorites always pinned to the front!
+        const favDiff = (favSet.has(b.id) ? 1 : 0) - (favSet.has(a.id) ? 1 : 0);
+        if (favDiff !== 0) return favDiff;
         if (sortBy === "title") return (mobSortDesc ? 1 : -1) * a.title.localeCompare(b.title, "de");
         if (sortBy === "progress") return dir * (getProgressPct(b) - getProgressPct(a));
         if (sortBy === "added") return dir * ((b.addedAt || 0) - (a.addedAt || 0));
@@ -3049,7 +3052,7 @@
   window.addEventListener("scroll", closeMobContextMenu, { passive: true });
 
   // ==================== MOBILE AUTO-UPDATE CHECK & STATS ====================
-  const MOBILE_VERSION = "1.9.11";
+  const MOBILE_VERSION = "1.9.12";
   let mobLatestRel = null;
   function parseVer(v) {
     return (String(v || "").match(/\d+/g) || ["0"]).slice(0, 4).map(Number);
