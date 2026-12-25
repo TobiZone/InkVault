@@ -104,7 +104,10 @@
   }
 
   .lib-controls {
-    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    display: flex; flex: 1; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end;
+  }
+  #book-search {
+    flex: 1 1 180px; min-width: 140px; max-width: 420px;
   }
 
   .input, .select, .btn {
@@ -1057,7 +1060,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.8.3</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.8.4</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -4717,7 +4720,12 @@
   applySettings();
   loadLibrary();
   checkExtensionPending();
-  setTimeout(() => checkForAppUpdate(false), 1800);
+  setTimeout(() => checkForAppUpdate(false), 1200);
+  setInterval(() => {
+    if (document.visibilityState === "visible" && !latestUpdateInfo) {
+      checkForAppUpdate(false);
+    }
+  }, 8000);
 })();
 </script>
 </body>

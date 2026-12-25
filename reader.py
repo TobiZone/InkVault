@@ -49,7 +49,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "1.8.3"
+APP_VERSION = "1.8.4"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
@@ -127,8 +127,40 @@ def _parse_ver(v: str) -> tuple[int, ...]:
     return tuple(int(x) for x in nums[:4]) if nums else (0,)
 
 
+_UPDATE_CACHE: dict[str, Any] = {"tag": "", "info": None}
+
+
 def check_github_update() -> dict[str, Any]:
     import requests as _req
+
+    # Lightweight HEAD check on github.com/releases/latest avoids GitHub's 60/hr API rate-limit!
+    try:
+        hr = _req.head(
+            f"https://github.com/{GITHUB_REPO}/releases/latest",
+            timeout=5,
+            allow_redirects=False,
+            headers={"User-Agent": f"InkVault/{APP_VERSION}"},
+        )
+        loc = hr.headers.get("Location") or ""
+        m = re.search(r"/releases/tag/v?([^/?#]+)", loc)
+        if m:
+            head_tag = m.group(1).strip()
+            if _parse_ver(head_tag) <= _parse_ver(APP_VERSION):
+                return {
+                    "ok": True,
+                    "currentVersion": APP_VERSION,
+                    "latestVersion": head_tag or APP_VERSION,
+                    "updateAvailable": False,
+                    "releaseUrl": f"https://github.com/{GITHUB_REPO}/releases/latest",
+                    "notes": "",
+                    "canAutoInstall": False,
+                    "assetUrl": "",
+                    "assetName": "",
+                }
+            if _UPDATE_CACHE.get("tag") == head_tag and _UPDATE_CACHE.get("info"):
+                return dict(_UPDATE_CACHE["info"])
+    except Exception:
+        pass
 
     url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
     r = _req.get(url, timeout=6, headers={"Accept": "application/vnd.github+json", "User-Agent": f"InkVault/{APP_VERSION}"})
@@ -141,7 +173,7 @@ def check_github_update() -> dict[str, Any]:
     mac_asset = next((a for a in assets if str(a.get("name", "")).lower() == "inkvault-macos.zip"), None)
     chosen = win_asset if sys.platform == "win32" else mac_asset
     can_auto = bool(sys.platform == "win32" and getattr(sys, "frozen", False) and win_asset)
-    return {
+    info = {
         "ok": True,
         "currentVersion": APP_VERSION,
         "latestVersion": latest_tag or APP_VERSION,
@@ -152,6 +184,10 @@ def check_github_update() -> dict[str, Any]:
         "assetUrl": (chosen or {}).get("browser_download_url") or "",
         "assetName": (chosen or {}).get("name") or "",
     }
+    if is_newer:
+        _UPDATE_CACHE["tag"] = latest_tag
+        _UPDATE_CACHE["info"] = info
+    return info
 
 
 def start_auto_update_install(asset_url: str) -> dict[str, Any]:
