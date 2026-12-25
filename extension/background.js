@@ -315,26 +315,35 @@ function extractBrowserBookPlanInPage() {
     const chapters = [];
     if (isWiki) {
       const seen = new Set();
-      const root = document.querySelector(".wiki-page-content, shreddit-wiki-page, main, #siteTable") || document.body;
-      const allAnchors = collectAllLinks(root);
+      const root = document.querySelector(".wiki-page-content, shreddit-wiki-page, [data-testid='wiki-page']") || document.body;
+      let allAnchors = collectAllLinks(root);
+      if (allAnchors.length < 2 && root !== document.body) {
+        allAnchors = collectAllLinks(document.body);
+      }
       let wikiAuthor = "";
       for (const a of allAnchors) {
         const rawHref = a.getAttribute("href") || "";
         if (!wikiAuthor && (/\/u\/|\/user\//i.test(rawHref))) {
           const cand = (a.textContent || "").replace(/^\/?u\//i, "").trim();
-          if (cand && cand.length < 40) wikiAuthor = cand;
+          if (cand && cand.length < 40 && !cand.toLowerCase().includes("automoderator")) wikiAuthor = cand;
         }
         try {
           const abs = new URL(rawHref, location.origin).href.split("?")[0].split("#")[0].replace(/\/+$/, "");
+          let postId = "";
           let normPostUrl = "";
-          if (abs.includes("reddit.com/r/") && abs.includes("/comments/")) {
-            normPostUrl = abs;
+          const cm = abs.match(/reddit\.com(?:\/r\/[^/]+)?\/comments\/([a-z0-9]+)/i);
+          if (cm) {
+            postId = cm[1].toLowerCase();
+            normPostUrl = abs.replace(/^https?:\/\/(?:old|np|m|www)\.reddit\.com/i, location.origin);
           } else {
             const rm = abs.match(/^https?:\/\/redd\.it\/([a-z0-9]+)/i);
-            if (rm) normPostUrl = `https://www.reddit.com/comments/${rm[1]}`;
+            if (rm) {
+              postId = rm[1].toLowerCase();
+              normPostUrl = `${location.origin}/comments/${postId}`;
+            }
           }
-          if (!normPostUrl || seen.has(normPostUrl)) continue;
-          seen.add(normPostUrl);
+          if (!postId || seen.has(postId)) continue;
+          seen.add(postId);
           chapters.push({
             num: chapters.length + 1,
             title: (a.textContent || `Kapitel ${chapters.length + 1}`).replace(/\s+/g, " ").trim(),
@@ -344,8 +353,23 @@ function extractBrowserBookPlanInPage() {
         } catch {}
       }
       if (chapters.length) {
-        const hEl = root.querySelector("h1, h2") || document.querySelector("main h1, main h2");
-        const wikiTitle = (hEl?.textContent || document.title || "Reddit Serie").replace(/\s*[:|-]\s*(r\/)?HFY.*$/i, "").trim();
+        const headingEls = Array.from(root.querySelectorAll("h2, h3, h1"));
+        const goodH = headingEls.find(el => {
+          const t = (el.textContent || "").replace(/\s+/g, " ").trim();
+          return t && !/^r\//i.test(t) && t.length <= 120;
+        });
+        let wikiTitle = goodH ? goodH.textContent.replace(/\s+/g, " ").trim() : "";
+        if (!wikiTitle) {
+          wikiTitle = (document.title || "")
+            .replace(/^r\/[^:\-|]+\s*(?:Wiki)?\s*[:\-|]\s*/i, "")
+            .replace(/\s*(?:Series\s*Guide|Wiki)\s*$/i, "")
+            .replace(/\s*[:|-]\s*(?:r\/)?[A-Za-z0-9_]+\s*$/i, "")
+            .trim();
+        }
+        if (!wikiTitle || /^r\//i.test(wikiTitle)) {
+          const slug = location.pathname.replace(/\/+$/, "").split("/").pop() || "Reddit Serie";
+          wikiTitle = decodeURIComponent(slug).replace(/[_-]+/g, " ").replace(/\b\w/g, c => c.toUpperCase());
+        }
         return { site: "reddit", url: href, title: wikiTitle, author: wikiAuthor || "Reddit", coverUrl: "", chapters };
       }
     }
@@ -414,16 +438,31 @@ function extractBrowserBookPlanInPage() {
 async function fetchSingleChapterInPage(chapterUrl, site) {
   try {
     if (site === "reddit") {
-      const jsonUrl = chapterUrl.replace(/\/+$/, "") + ".json";
-      const r = await fetch(jsonUrl, { credentials: "include" });
-      if (!r.ok) return { ok: false, status: r.status };
-      const data = await r.json();
-      const post = data?.[0]?.data?.children?.[0]?.data;
-      if (!post) return { ok: false, status: 404 };
-      const tmp = document.createElement("textarea");
-      tmp.innerHTML = post.selftext_html || "";
-      const decoded = tmp.value || (post.selftext ? `<p>${post.selftext.replace(/\n\n+/g, "</p><p>")}</p>` : "");
-      return { ok: !!decoded, html: decoded, title: post.title || "", author: post.author || "" };
+      // 1. Try Reddit JSON API same-origin
+      try {
+        const jsonUrl = chapterUrl.replace(/\/+$/, "") + ".json";
+        const r = await fetch(jsonUrl, { credentials: "include" });
+        if (r.ok) {
+          const data = await r.json();
+          const post = data?.[0]?.data?.children?.[0]?.data;
+          if (post) {
+            const tmp = document.createElement("textarea");
+            tmp.innerHTML = post.selftext_html || "";
+            const decoded = tmp.value || (post.selftext ? `<p>${post.selftext.replace(/\n\n+/g, "</p><p>")}</p>` : "");
+            if (decoded) return { ok: true, html: decoded, title: post.title || "", author: post.author || "" };
+          }
+        }
+      } catch {}
+      // 2. Fallback: fetch normal HTML page same-origin (works even when .json is blocked!)
+      const hr = await fetch(chapterUrl, { credentials: "include" });
+      if (!hr.ok) return { ok: false, status: hr.status };
+      const htxt = await hr.text();
+      const hdoc = new DOMParser().parseFromString(htxt, "text/html");
+      const postEl = hdoc.querySelector("shreddit-post [slot='text-body'], [id$='-post-rtjson-content'], [data-click-id='text'], .usertext-body .md, .expando .md, .md");
+      if (!postEl) return { ok: false, status: 404 };
+      const pTitle = (hdoc.querySelector("shreddit-post")?.getAttribute("post-title") || hdoc.querySelector("h1[slot='title'], h1")?.textContent || "").trim();
+      const pAuth = (hdoc.querySelector("shreddit-post")?.getAttribute("author") || "").trim();
+      return { ok: true, html: postEl.innerHTML, title: pTitle, author: pAuth };
     }
 
     const r = await fetch(chapterUrl, { credentials: "include" });
@@ -482,6 +521,7 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
   const coverDataUrl = plan.coverUrl ? await fetchCoverAsDataUrl(plan.coverUrl) : "";
   const chaptersOut = [];
   let author = plan.author || "";
+  let realAuthorFound = false;
   const total = plan.chapters.length;
   const baseDelayMs = plan.site === "ffn" ? 1350 : (plan.site === "reddit" ? 650 : 800);
   let delayMs = baseDelayMs;
@@ -529,7 +569,12 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
       if (okStreak >= 3 && delayMs > baseDelayMs) {
         delayMs = Math.max(baseDelayMs, delayMs - 150);
       }
-      if (!author && d.author) author = d.author;
+      if (d.author && (plan.site === "reddit" || !author || author === "Reddit")) {
+        if (!realAuthorFound) {
+          author = d.author;
+          realAuthorFound = true;
+        }
+      }
       chaptersOut.push({ title: d.title || ch.title || `Kapitel ${i + 1}`, html: d.html });
     } else if (d && (d.status === 403 || d.status === 429 || d.blocked)) {
       stoppedReason = `Seite hat bei Kapitel ${i + 1}/${total} gestoppt (${d.status || "Schutz/Prüfung"}). ${chaptersOut.length} Kapitel übernommen.`;
