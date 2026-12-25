@@ -575,7 +575,7 @@
       <div class="info-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <strong>📊 Deine Mobile-Lesestatistik</strong>
-          <span style="font-size:11px;font-family:monospace;">v1.9.8</span>
+          <span style="font-size:11px;font-family:monospace;">v1.9.9</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-books" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Bücher</div></div>
@@ -2225,10 +2225,17 @@
   function initSyncParams() {
     const params = new URLSearchParams(location.search);
     const urlPin = params.get("pin");
-    if (location.protocol === "http:" && location.port) {
+    const urlHost = params.get("host");
+    const isLocalHost = location.hostname === "localhost" || location.hostname === "127.0.0.1";
+    const isNativeApp = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+
+    if (urlHost) {
+      syncHostInput.value = urlHost;
+      APP_STATE.syncHost = urlHost;
+    } else if (location.protocol === "http:" && location.port && !isLocalHost) {
       syncHostInput.value = location.origin;
       APP_STATE.syncHost = location.origin;
-    } else if (APP_STATE.syncHost) {
+    } else if (APP_STATE.syncHost && !/^https?:\/\/(localhost|127\.0\.0\.1)/i.test(APP_STATE.syncHost)) {
       syncHostInput.value = APP_STATE.syncHost;
     }
     if (urlPin) {
@@ -2241,20 +2248,73 @@
     if (location.protocol === "https:") {
       document.getElementById("https-warning-box").classList.remove("hidden");
     }
+
+    // Deep-link handoff: if opened via QR code in Android browser, offer/trigger opening the installed Android APK!
+    if (!isNativeApp && /Android/i.test(navigator.userAgent) && urlPin && !isLocalHost && location.protocol === "http:") {
+      const deepLink = `inkvault://sync?host=${encodeURIComponent(location.origin)}&pin=${encodeURIComponent(urlPin)}`;
+      const syncBody = document.querySelector("#sync-modal .modal-body");
+      if (syncBody && !document.getElementById("open-in-apk-btn")) {
+        const box = document.createElement("div");
+        box.style.cssText = "background:var(--accent-soft);border:1px solid var(--accent);border-radius:10px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;";
+        box.innerHTML = `<div style="font-size:12px;"><strong>InkVault-App installiert?</strong><br><span style="color:var(--muted);">Direkt in der Android-App verbinden</span></div><a id="open-in-apk-btn" href="${deepLink}" class="btn btn-primary btn-sm" style="text-decoration:none;white-space:nowrap;">📱 App öffnen</a>`;
+        syncBody.prepend(box);
+      }
+      // Gently attempt automatic handoff to installed Android app once per QR scan
+      if (!sessionStorage.getItem("iv_deeplink_tried_" + urlPin)) {
+        sessionStorage.setItem("iv_deeplink_tried_" + urlPin, "1");
+        setTimeout(() => { window.location.href = deepLink; }, 120);
+      }
+    }
   }
 
+  // Called by Android MainActivity when opened via inkvault://sync?host=...&pin=...
+  window.onInkVaultDeepLink = function(rawUrl) {
+    if (!rawUrl || window._lastDeepLink === rawUrl) return;
+    window._lastDeepLink = rawUrl;
+    setTimeout(() => { if (window._lastDeepLink === rawUrl) window._lastDeepLink = ""; }, 4000);
+    try {
+      const u = new URL(rawUrl);
+      const h = u.searchParams.get("host") || "";
+      const p = u.searchParams.get("pin") || "";
+      if (h) { syncHostInput.value = h; APP_STATE.syncHost = h; }
+      if (p) { syncPinInput.value = p; APP_STATE.syncPin = p; }
+      saveLocalState();
+      document.getElementById("sync-modal").classList.remove("hidden");
+      if (h && p) connectToPc();
+    } catch {}
+  };
+
   function getSyncAuth() {
-    const host = (syncHostInput.value || "").trim().replace(/\/+$/, "");
-    const pin = (syncPinInput.value || "").trim();
-    return { host, pin };
+    let rawHost = (syncHostInput.value || "").trim();
+    let pin = (syncPinInput.value || "").trim();
+    if (rawHost) {
+      if (!/^https?:\/\//i.test(rawHost)) rawHost = "http://" + rawHost;
+      try {
+        const parsed = new URL(rawHost);
+        const embeddedPin = parsed.searchParams.get("pin");
+        if (embeddedPin && !pin) {
+          pin = embeddedPin.trim();
+          syncPinInput.value = pin;
+        }
+        rawHost = parsed.origin;
+        syncHostInput.value = rawHost;
+      } catch {
+        rawHost = rawHost.replace(/\/+$/, "");
+      }
+    }
+    return { host: rawHost, pin };
   }
 
   async function connectToPc() {
     const { host, pin } = getSyncAuth();
-    if (!host || !pin) { syncStatusMsg.textContent = "Bitte PC-Adresse und 4-stellige PIN eingeben."; return; }
+    if (!host || !pin) { syncStatusMsg.textContent = "Bitte PC-Adresse (z. B. http://192.168.0.89:8766) und 4-stellige PIN eingeben."; return; }
     syncStatusMsg.textContent = "Verbinde mit PC…";
     try {
       const resp = await fetch(`${host}/api/sync/manifest`, { headers: { "X-InkVault-Pin": pin } });
+      const ct = (resp.headers.get("content-type") || "").toLowerCase();
+      if (!ct.includes("application/json")) {
+        throw new Error("Kein InkVault-Sync-Server unter dieser Adresse erreichbar. Bitte Adresse (z. B. http://192.168.x.x:8766) prüfen.");
+      }
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || "Verbindung abgelehnt");
       APP_STATE.syncHost = host;
@@ -2860,7 +2920,7 @@
   window.addEventListener("scroll", closeMobContextMenu, { passive: true });
 
   // ==================== MOBILE AUTO-UPDATE CHECK & STATS ====================
-  const MOBILE_VERSION = "1.9.8";
+  const MOBILE_VERSION = "1.9.9";
   let mobLatestRel = null;
   function parseVer(v) {
     return (String(v || "").match(/\d+/g) || ["0"]).slice(0, 4).map(Number);
