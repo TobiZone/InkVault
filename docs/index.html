@@ -13,26 +13,34 @@
 <title>InkVault Mobile</title>
 <style>
   :root, [data-theme="amoled"] {
+    color-scheme: dark;
     --bg: #000000; --surface: #0b0b0e; --surface-2: #14141a; --border: #23232e;
     --text: #e6e6eb; --muted: #8e8ea0; --accent: #7c6cff; --accent-soft: rgba(124,108,255,0.16);
     --topbar-bg: rgba(0,0,0,0.92);
   }
   [data-theme="dark"] {
+    color-scheme: dark;
     --bg: #121318; --surface: #1b1d25; --surface-2: #242733; --border: #2f3344;
     --text: #e4e6ef; --muted: #989db2; --accent: #818cf8; --accent-soft: rgba(129,140,248,0.16);
     --topbar-bg: rgba(18,19,24,0.94);
   }
   [data-theme="sepia"] {
+    color-scheme: light;
     --bg: #f4ecd8; --surface: #ebe1c8; --surface-2: #e2d5b7; --border: #cfc09e;
     --text: #2e2418; --muted: #6f5d47; --accent: #8b5a2b; --accent-soft: rgba(139,90,43,0.14);
     --topbar-bg: rgba(244,236,216,0.95);
   }
   [data-theme="light"] {
+    color-scheme: light;
     --bg: #fafafa; --surface: #ffffff; --surface-2: #f1f2f6; --border: #e0e2eb;
     --text: #1c1e26; --muted: #666b7a; --accent: #5b52e5; --accent-soft: rgba(91,82,229,0.12);
     --topbar-bg: rgba(250,250,250,0.95);
   }
-  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; scrollbar-width: thin; scrollbar-color: rgba(148,163,184,0.28) transparent; }
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.26); border-radius: 999px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(124,108,255,0.55); }
   html, body {
     margin: 0; padding: 0; background: var(--bg); color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -567,7 +575,7 @@
       <div class="info-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <strong>📊 Deine Mobile-Lesestatistik</strong>
-          <span style="font-size:11px;font-family:monospace;">v1.9.6</span>
+          <span style="font-size:11px;font-family:monospace;">v1.9.7</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-books" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Bücher</div></div>
@@ -1814,7 +1822,20 @@
           seenSer.add(s);
           const sbs = [...sMap.get(s)].sort((a, x) => (a.series_index ?? 9999) - (x.series_index ?? 9999));
           const tiles = sbs.slice(0, 4).map(x => x.coverDataUrl ? `<img src="${x.coverDataUrl}" alt="">` : `<div class="folder-tile">${escapeHtml(x.title.slice(0, 20))}</div>`).join("");
-          const avg = Math.round(sbs.reduce((acc, x) => acc + getProgressPct(x), 0) / sbs.length);
+          let totChSum = 0, readChSum = 0, anyStart = false;
+          for (const x of sbs) {
+            const totCh = Number(x.totalChapters || x.chapters?.length || x.progress?.totalChapters || 0) || Math.max(1, Math.round((x.size || 50000) / 15000));
+            const p = getProgressPct(x);
+            let rCh = 0;
+            if (p >= 100) rCh = totCh;
+            else if (x.progress && (x.progress.chapterIndex > 0 || (x.progress.scrollRatio || 0) > 0)) rCh = Math.min(totCh, (x.progress.chapterIndex || 0) + (x.progress.scrollRatio || 0));
+            else if (p > 0) rCh = (p / 100) * totCh;
+            if (rCh > 0 || p > 0) anyStart = true;
+            totChSum += totCh;
+            readChSum += rCh;
+          }
+          let avg = totChSum > 0 ? Math.round((readChSum / totChSum) * 100) : 0;
+          if (avg === 0 && anyStart) avg = 1;
           cards.push(`
             <div class="folder-card" data-open-series="${escapeHtml(s)}">
               <div class="folder-cover-grid ${sbs.length <= 1 ? "single" : ""}">
@@ -2839,7 +2860,7 @@
   window.addEventListener("scroll", closeMobContextMenu, { passive: true });
 
   // ==================== MOBILE AUTO-UPDATE CHECK & STATS ====================
-  const MOBILE_VERSION = "1.9.6";
+  const MOBILE_VERSION = "1.9.7";
   let mobLatestRel = null;
   function parseVer(v) {
     return (String(v || "").match(/\d+/g) || ["0"]).slice(0, 4).map(Number);

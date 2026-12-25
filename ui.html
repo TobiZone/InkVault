@@ -7,6 +7,7 @@
 <link rel="icon" type="image/png" href="/favicon.png">
 <style>
   :root {
+    color-scheme: dark;
     --bg: #121216;
     --surface: #1a1a22;
     --surface-2: #23232e;
@@ -40,6 +41,7 @@
   }
 
   [data-theme="sepia"] {
+    color-scheme: light;
     --bg: #f4ecd8;
     --surface: #ebe0c6;
     --surface-2: #e1d4b5;
@@ -52,6 +54,7 @@
   }
 
   [data-theme="light"] {
+    color-scheme: light;
     --bg: #fafafa;
     --surface: #ffffff;
     --surface-2: #f0f1f6;
@@ -61,6 +64,39 @@
     --accent: #1d6fd6;
     --accent-2: #7c3aed;
     --accent-soft: rgba(29, 111, 214, 0.1);
+  }
+
+  /* Custom sleek dark scrollbars matching InkVault themes (no bright Windows scrollbars) */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(148, 163, 184, 0.28) transparent;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgba(148, 163, 184, 0.24);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgba(56, 189, 248, 0.55);
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
+  [data-theme="light"] ::-webkit-scrollbar-thumb,
+  [data-theme="sepia"] ::-webkit-scrollbar-thumb {
+    background: rgba(60, 50, 40, 0.28);
+    border: 2px solid transparent;
+    background-clip: content-box;
   }
 
   * { box-sizing: border-box; }
@@ -579,7 +615,16 @@
   .import-log {
     background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
     padding: 10px 12px; font-family: Consolas, monospace; font-size: 12px;
-    max-height: 170px; overflow-y: auto; white-space: pre-wrap; color: var(--muted);
+    min-height: 96px; max-height: 175px; flex-shrink: 0;
+    overflow-y: auto; white-space: pre-wrap; color: var(--muted); line-height: 1.45;
+  }
+  @keyframes ivSpin {
+    0% { transform: rotate(0deg); }
+    100% { transform: rotate(360deg); }
+  }
+  .spin-icon {
+    display: inline-block;
+    animation: ivSpin 1.6s linear infinite;
   }
   .toast {
     position: fixed; bottom: 22px; right: 22px; z-index: 120;
@@ -735,7 +780,7 @@
   .tour-desc { font-size: 13px; color: var(--muted); line-height: 1.5; }
   .tour-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
   .tour-interactive-target { position: relative !important; z-index: 955 !important; }
-  .tour-menu-elevated { z-index: 955 !important; }
+  .tour-menu-elevated { z-index: 942 !important; }
 </style>
 </head>
 <body>
@@ -1082,7 +1127,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.9.6</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.9.7</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -1229,7 +1274,7 @@
     </div>
     <div class="modal-body" id="faq-modal-body">
       <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
-        <input id="faq-search-input" class="search-input" type="search" placeholder="🔍 FAQ &amp; Features durchsuchen (z. B. WLAN, Extension, Katalog, TTS, Calibre, Fehler, 429)…" style="flex:1;">
+        <input id="faq-search-input" class="input" type="search" placeholder="🔍 FAQ &amp; Features durchsuchen (z. B. WLAN, Extension, Katalog, TTS, Calibre, Fehler, 429)…" style="flex:1;width:auto;">
         <span id="faq-search-count" style="font-size:12px;color:var(--muted);white-space:nowrap;"></span>
       </div>
       <div id="faq-no-results" class="hidden" style="text-align:center;padding:24px 12px;color:var(--muted);font-size:13px;">
@@ -2054,7 +2099,29 @@
         ? `<img src="/api/cover/${b.id}?v=${coverBust}" alt="" loading="lazy">`
         : `<div class="folder-cover-tile">${escapeHtml(b.title.slice(0, 26))}</div>`
     ).join("");
-    const avgPct = books.length ? Math.round(books.reduce((s, b) => s + getBookPct(b), 0) / books.length) : 0;
+    // Chapter-weighted total progress across all books in the series/folder (not equal book average!)
+    let totalChSum = 0;
+    let readChSum = 0;
+    let anyStarted = false;
+    for (const b of books) {
+      const p = b.progress || {};
+      const totCh = Number(b.totalChapters || p.totalChapters || 0);
+      const weight = totCh > 0 ? totCh : Math.max(1, Math.round((b.file_size || 50000) / 15000));
+      const bPct = getBookPct(b);
+      let readCh = 0;
+      if (bPct >= 100) {
+        readCh = weight;
+      } else if (totCh > 0 && (p.chapterIndex > 0 || (p.scrollRatio || 0) > 0 || p.updatedAt)) {
+        readCh = Math.min(weight, (Number(p.chapterIndex || 0) + Number(p.scrollRatio || 0)));
+      } else if (bPct > 0) {
+        readCh = (bPct / 100) * weight;
+      }
+      if (readCh > 0 || bPct > 0) anyStarted = true;
+      totalChSum += weight;
+      readChSum += readCh;
+    }
+    let avgPct = totalChSum > 0 ? Math.round((readChSum / totalChSum) * 100) : 0;
+    if (avgPct === 0 && anyStarted) avgPct = 1;
     const authors = [...new Set(books.map(b => b.authors).filter(Boolean))].slice(0, 2).join(", ");
     const badgeTxt = type === "series" ? `📚 Serie · ${books.length} Bände` : `📁 Ordner · ${books.length}`;
 
@@ -2230,11 +2297,11 @@
     }
   }
 
-  function closeBook() {
+  async function closeBook() {
     stopTTS();
     stopAutoScroll();
     hideHighlightPopover();
-    saveProgressNow();
+    await saveProgressNow();
     teardownObservers();
     clearSearchHighlights();
     closeDrawers();
@@ -2310,9 +2377,12 @@
     }
   }
 
+  let justJumpedUntil = 0;
+
   async function jumpToChapter(idx, scrollRatio = 0) {
     if (!currentBook) return;
     idx = Math.max(0, Math.min(currentBook.totalChapters - 1, idx));
+    justJumpedUntil = Date.now() + 500;
     chaptersContainer.innerHTML = "";
     loadedIndices = [];
     activeChapterIdx = idx;
@@ -2325,9 +2395,13 @@
     updateUiCounters();
     updateBottomSentinel();
 
-    requestAnimationFrame(() => {
+    const applyScroll = () => {
       const targetY = el.offsetTop - 70 + (el.offsetHeight * scrollRatio);
-      window.scrollTo(0, Math.max(0, targetY));
+      window.scrollTo(0, Math.max(0, Math.round(targetY)));
+    };
+    requestAnimationFrame(() => {
+      applyScroll();
+      requestAnimationFrame(applyScroll);
     });
   }
 
@@ -2360,7 +2434,7 @@
   }
 
   async function loadPrevChapter() {
-    if (!currentBook || loadingPrev || !loadedIndices.length) return;
+    if (!currentBook || loadingPrev || !loadedIndices.length || Date.now() < justJumpedUntil) return;
     const prevIdx = loadedIndices[0] - 1;
     if (prevIdx < 0) return;
     loadingPrev = true;
@@ -2405,6 +2479,7 @@
     const blocks = chaptersContainer.querySelectorAll(".chapter-block");
     if (!blocks.length) return { idx: activeChapterIdx, ratio: 0 };
     const anchorY = 120;
+    const TOP_OFFSET = 70;
     let chosen = blocks[0];
     for (const block of blocks) {
       if (block.getBoundingClientRect().top <= anchorY) chosen = block;
@@ -2412,17 +2487,18 @@
     }
     const idx = parseInt(chosen.dataset.chapterIndex, 10);
     const rect = chosen.getBoundingClientRect();
-    const scrolledInto = Math.max(0, anchorY - rect.top);
+    // Use exact same TOP_OFFSET (70px) as jumpToChapter so restoring lands pixel-exact!
+    const scrolledInto = Math.max(0, TOP_OFFSET - rect.top);
     const ratio = chosen.offsetHeight > 0 ? Math.min(0.99, scrolledInto / chosen.offsetHeight) : 0;
     return { idx, ratio };
   }
 
   function saveProgressNow() {
-    if (!currentBook) return;
+    if (!currentBook) return Promise.resolve();
     const { idx, ratio } = detectActiveChapterAndRatio();
     activeChapterIdx = idx;
     const chMeta = currentBook.chapters[idx];
-    fetch("/api/progress", {
+    return fetch("/api/progress", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -2773,7 +2849,7 @@
     const chosen = scannedItems.filter(it => it.selected !== false);
     if (!chosen.length) return await ivAlert("Bitte mindestens einen Eintrag auswählen.");
     importStartBtn.disabled = true;
-    importStartBtn.textContent = "⏳ Importiere...";
+    importStartBtn.innerHTML = `<span class="spin-icon">⏳</span> Importiere…`;
     importLogBox.classList.remove("hidden");
     importLogBox.textContent = "Starte Import-Job...\n";
     try {
@@ -2811,9 +2887,18 @@
     });
   }
 
+  function formatJobEta(startedAtMs, progressFrac) {
+    const elapsedMs = Date.now() - startedAtMs;
+    if (elapsedMs < 3000 || progressFrac <= 0.04 || progressFrac >= 0.99) return "";
+    const remSec = Math.max(1, Math.round((elapsedMs * (1 - progressFrac)) / progressFrac / 1000));
+    if (remSec > 3600) return "";
+    return remSec >= 60 ? `⏱ ~${Math.floor(remSec / 60)}m ${String(remSec % 60).padStart(2, "0")}s` : `⏱ ~${remSec}s`;
+  }
+
   function pollImportJob(jobId) {
     if (activeJobTimer) clearInterval(activeJobTimer);
     activeImportJobId = jobId;
+    const jobStartedAt = Date.now();
     const progWrap = document.getElementById("import-prog-wrap");
     const progBar = document.getElementById("import-prog-bar");
     const progLabel = document.getElementById("import-prog-label");
@@ -2844,11 +2929,13 @@
           const subFrac = subTot > 0
             ? Math.min(0.96, subDone / subTot)
             : (subDone > 0 ? Math.min(0.86, 0.08 + 0.78 * (1 - 1 / (1 + subDone / 8))) : 0.08);
+          const overallFrac = Math.min(0.98, Math.max(0.05, (done + subFrac) / tot));
           const pct = job.status === "running"
-            ? Math.min(98, Math.max(5, Math.round(((done + subFrac) / tot) * 100)))
-            : (job.status === "cancelled" ? Math.round(((done + subFrac) / tot) * 100) : 100);
+            ? Math.round(overallFrac * 100)
+            : (job.status === "cancelled" ? Math.round(overallFrac * 100) : 100);
           progBar.style.width = pct + "%";
-          progPct.textContent = pct + "%";
+          const etaTxt = job.status === "running" ? formatJobEta(jobStartedAt, overallFrac) : "";
+          progPct.textContent = etaTxt ? `${etaTxt} · ${pct}%` : `${pct}%`;
           const subTxt = job.subLabel ? ` · ${job.subLabel}` : "";
           progLabel.textContent = job.status === "running"
             ? `${Math.min(done + 1, tot)} / ${tot} · ${job.currentTitle || "Lade…"}${subTxt}`
@@ -3890,6 +3977,7 @@
   function pollStoryUpdateJob(jobId, doneLabel) {
     if (suPollTimer) clearInterval(suPollTimer);
     activeSuJobId = jobId;
+    const jobStartedAt = Date.now();
     if (suStopBtn) {
       suStopBtn.classList.remove("hidden");
       suStopBtn.disabled = false;
@@ -3913,11 +4001,13 @@
         const subFrac = subTot > 0
           ? Math.min(0.96, subDone / subTot)
           : (subDone > 0 ? Math.min(0.86, 0.08 + 0.78 * (1 - 1 / (1 + subDone / 8))) : 0.08);
+        const overallFrac = Math.min(0.98, Math.max(0.05, (done + subFrac) / tot));
         const pct = job.status === "running"
-          ? Math.min(98, Math.max(5, Math.round(((done + subFrac) / tot) * 100)))
-          : (job.status === "cancelled" ? Math.round(((done + subFrac) / tot) * 100) : 100);
+          ? Math.round(overallFrac * 100)
+          : (job.status === "cancelled" ? Math.round(overallFrac * 100) : 100);
         suProgBar.style.width = pct + "%";
-        suProgPct.textContent = pct + "%";
+        const etaTxt = job.status === "running" ? formatJobEta(jobStartedAt, overallFrac) : "";
+        suProgPct.textContent = etaTxt ? `${etaTxt} · ${pct}%` : `${pct}%`;
         const subTxt = job.subLabel ? ` · ${job.subLabel}` : "";
         suProgLabel.textContent = job.status === "running"
           ? `${Math.min(done + 1, tot)} / ${tot} · ${job.currentTitle || "Prüfe…"}${subTxt}`
@@ -4111,7 +4201,7 @@
     if (!bookIds.length) return await ivAlert("Bitte mindestens eine Story zum Aktualisieren auswählen.");
     suRunBtn.disabled = true;
     suRunBtn.classList.remove("btn-success");
-    suRunBtn.textContent = "⏳ Aktualisiere…";
+    suRunBtn.innerHTML = `<span class="spin-icon">⏳</span> Aktualisiere…`;
     try {
       const r = await fetch("/api/books/update-all", {
         method: "POST",

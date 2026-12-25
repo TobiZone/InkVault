@@ -474,45 +474,89 @@ def infer_series_name(titles: list[str]) -> str:
     return cleaned[0] if cleaned else titles[0]
 
 
-def scan_ao3(url: str, sess: requests.Session) -> dict[str, Any]:
-    try:
-        resp = sess.get(url, timeout=25, allow_redirects=True)
-        resp.raise_for_status()
-    except Exception as e:
-        return {
-            "seriesName": "",
-            "items": [
-                {
-                    "url": url,
-                    "title": url,
-                    "author": "",
-                    "date": "",
-                    "seriesIndex": 1,
-                    "platform": "AO3",
-                    "selected": True,
-                    "error": str(e),
-                }
-            ],
-            "note": "AO3 hat beim Scan nicht rechtzeitig geantwortet – du kannst den Link trotzdem direkt importieren oder über die Extension senden.",
-        }
-    soup = BeautifulSoup(resp.text, "lxml")
+def scan_ao3(
+    url: str,
+    sess: requests.Session,
+    tab_html_by_url: dict[str, str] | None = None,
+    discover_related: bool = True,
+) -> dict[str, Any]:
+    html_text = ""
+    final_url = url
+    if tab_html_by_url:
+        norm_target = normalize_url(url)
+        for raw_u, raw_h in tab_html_by_url.items():
+            if raw_h and (raw_u == url or normalize_url(raw_u) == norm_target):
+                html_text = raw_h
+                break
+
+    if not html_text:
+        last_err: Exception | None = None
+        for attempt in range(2):
+            try:
+                resp = sess.get(url, timeout=25, allow_redirects=True)
+                if resp.status_code == 429 and attempt == 0:
+                    retry_after = min(8, max(2, int(resp.headers.get("Retry-After") or 4)))
+                    time.sleep(retry_after)
+                    continue
+                resp.raise_for_status()
+                html_text = resp.text
+                final_url = resp.url
+                break
+            except Exception as e:
+                last_err = e
+                break
+        if not html_text:
+            return {
+                "seriesName": "",
+                "items": [
+                    {
+                        "url": url,
+                        "title": url,
+                        "author": "",
+                        "date": "",
+                        "seriesIndex": 1,
+                        "platform": "AO3",
+                        "selected": True,
+                        "error": str(last_err or "AO3 nicht erreichbar"),
+                    }
+                ],
+                "note": "AO3 hat beim Scan Rate-Limit gemeldet (429) – du kannst den Link trotzdem direkt importieren oder über die Browser-Extension senden.",
+            }
+
+    soup = BeautifulSoup(html_text, "lxml")
+
+    dl_link = soup.select_one("li.download a[href$='.epub'], a[href*='/downloads/'][href*='.epub']")
+    direct_epub_url = urllib.parse.urljoin("https://archiveofourown.org", dl_link["href"]) if (dl_link and dl_link.get("href")) else ""
 
     series_url = None
     series_name = ""
-    if "/series/" in resp.url:
-        series_url = resp.url
-    else:
-        series_link = soup.select_one("dd.series a[href*='/series/'], span.series a[href*='/series/']")
-        if series_link:
-            series_url = urllib.parse.urljoin("https://archiveofourown.org", series_link["href"])
-            series_name = series_link.get_text(strip=True)
+    if discover_related:
+        if "/series/" in final_url:
+            series_url = final_url
+        else:
+            series_link = soup.select_one("dd.series a[href*='/series/'], span.series a[href*='/series/']")
+            if series_link:
+                series_url = urllib.parse.urljoin("https://archiveofourown.org", series_link["href"])
+                series_name = series_link.get_text(strip=True)
 
     items: list[dict[str, Any]] = []
     if series_url:
         try:
-            s_resp = resp if series_url == resp.url else sess.get(series_url, timeout=25)
-            s_resp.raise_for_status()
-            s_soup = BeautifulSoup(s_resp.text, "lxml")
+            if series_url == final_url:
+                s_html = html_text
+            else:
+                s_html = ""
+                if tab_html_by_url:
+                    norm_s = normalize_url(series_url)
+                    for raw_u, raw_h in tab_html_by_url.items():
+                        if raw_h and (raw_u == series_url or normalize_url(raw_u) == norm_s):
+                            s_html = raw_h
+                            break
+                if not s_html:
+                    s_resp = sess.get(series_url, timeout=6)
+                    s_resp.raise_for_status()
+                    s_html = s_resp.text
+            s_soup = BeautifulSoup(s_html, "lxml")
             h2 = s_soup.select_one("h2.heading")
             if h2:
                 series_name = h2.get_text(" ", strip=True)
@@ -549,13 +593,14 @@ def scan_ao3(url: str, sess: requests.Session) -> dict[str, Any]:
         w_date = parse_iso_date(date_el.get_text(strip=True)) if date_el else ""
         items.append(
             {
-                "url": resp.url,
+                "url": final_url,
                 "title": title,
                 "author": author,
                 "date": w_date,
                 "seriesIndex": 1,
                 "platform": "AO3",
                 "selected": True,
+                "ao3EpubUrl": direct_epub_url,
             }
         )
 
@@ -721,9 +766,9 @@ def scan_urls(
 
     first_host = (urllib.parse.urlparse(urls[0]).hostname or "").lower()
 
-    if len(urls) == 1 and "archiveofourown.org" in first_host and discover_related:
+    if len(urls) == 1 and "archiveofourown.org" in first_host:
         sess = make_session(cookies_by_domain, urls[0])
-        return scan_ao3(urls[0], sess)
+        return scan_ao3(urls[0], sess, tab_html_by_url=tab_html_by_url, discover_related=discover_related)
 
     if all((urllib.parse.urlparse(u).hostname or "").lower() in XENFORO_HOSTS for u in urls):
         sess = make_session(cookies_by_domain, urls[0])
@@ -1118,28 +1163,49 @@ def download_ao3_official_epub(
     cookies_by_domain: dict[str, str] | None = None,
     on_log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, int, str], None] | None = None,
+    direct_epub_url: str = "",
 ) -> Path | None:
-    """Download official EPUB directly from AO3 (supports logged-in / archive-locked works)."""
+    """Download official EPUB directly from AO3 (supports logged-in / archive-locked works & 429 retry)."""
     try:
         sess = make_session(cookies_by_domain, url)
-        if on_log:
-            on_log("  ↳ Prüfe offiziellen AO3-EPUB-Download (inkl. Login-Session)…")
-        if on_progress:
-            on_progress(1, 3, "AO3-Seite laden…")
-        r = sess.get(url, timeout=25, allow_redirects=True)
-        if not r.ok:
-            return None
-        soup = BeautifulSoup(r.text, "lxml")
-        dl_link = soup.select_one("li.download a[href$='.epub'], a[href*='/downloads/'][href*='.epub']")
-        if not dl_link or not dl_link.get("href"):
-            return None
-        epub_url = urllib.parse.urljoin("https://archiveofourown.org", dl_link["href"])
+        epub_url = (direct_epub_url or "").strip()
+        if not epub_url:
+            if on_log:
+                on_log("  ↳ Prüfe offiziellen AO3-EPUB-Download (inkl. Login-Session)…")
+            if on_progress:
+                on_progress(1, 3, "AO3-Seite laden…")
+            r = None
+            for attempt in range(3):
+                r = sess.get(url, timeout=25, allow_redirects=True)
+                if r.status_code == 429 and attempt < 2:
+                    wait_s = min(12, max(4, int(r.headers.get("Retry-After") or (5 * (attempt + 1)))))
+                    if on_log:
+                        on_log(f"  ↳ AO3 Rate-Limit (429) — warte {wait_s}s…")
+                    time.sleep(wait_s)
+                    continue
+                break
+            if not r or not r.ok:
+                return None
+            soup = BeautifulSoup(r.text, "lxml")
+            dl_link = soup.select_one("li.download a[href$='.epub'], a[href*='/downloads/'][href*='.epub']")
+            if not dl_link or not dl_link.get("href"):
+                return None
+            epub_url = urllib.parse.urljoin("https://archiveofourown.org", dl_link["href"])
         if on_log:
             on_log("  ↳ Lade offizielle AO3-EPUB-Datei…")
         if on_progress:
             on_progress(2, 3, "Lade AO3-EPUB…")
-        er = sess.get(epub_url, timeout=45, allow_redirects=True)
-        if not er.ok or len(er.content) < 1000:
+        er = None
+        for attempt in range(3):
+            er = sess.get(epub_url, timeout=45, allow_redirects=True)
+            if er.status_code == 429 and attempt < 2:
+                wait_s = min(12, max(4, int(er.headers.get("Retry-After") or (5 * (attempt + 1)))))
+                if on_log:
+                    on_log(f"  ↳ AO3 Rate-Limit beim EPUB-Download — warte {wait_s}s…")
+                time.sleep(wait_s)
+                continue
+            break
+        if not er or not er.ok or len(er.content) < 1000:
             return None
         out_epub = out_dir / "ao3_story.epub"
         out_epub.write_bytes(er.content)
@@ -1156,10 +1222,18 @@ def download_with_fanficfare(
     on_log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, int, str], None] | None = None,
     cookies_by_domain: dict[str, str] | None = None,
+    direct_epub_url: str = "",
 ) -> Path:
     host = (urllib.parse.urlparse(url).hostname or "").lower()
     if host == "archiveofourown.org" and "/works/" in url:
-        ao3_epub = download_ao3_official_epub(url, out_dir, cookies_by_domain=cookies_by_domain, on_log=on_log, on_progress=on_progress)
+        ao3_epub = download_ao3_official_epub(
+            url,
+            out_dir,
+            cookies_by_domain=cookies_by_domain,
+            on_log=on_log,
+            on_progress=on_progress,
+            direct_epub_url=direct_epub_url,
+        )
         if ao3_epub and ao3_epub.exists():
             return ao3_epub
     _run_fanficfare_inprocess(
@@ -1600,7 +1674,12 @@ def start_import_job(
                             log(f"[{idx}/{len(items)}] Lade per FanFicFare: {title or u}")
                             set_sub(0, 0, "Verbinde…")
                             epub_file = download_with_fanficfare(
-                                u, item_dir, on_log=log, on_progress=set_sub, cookies_by_domain=cookies_by_domain
+                                u,
+                                item_dir,
+                                on_log=log,
+                                on_progress=set_sub,
+                                cookies_by_domain=cookies_by_domain,
+                                direct_epub_url=str(item.get("ao3EpubUrl") or ""),
                             )
                         else:
                             log(f"[{idx}/{len(items)}] Lade per Universal-Extractor: {title or u}")

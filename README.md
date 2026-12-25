@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.6)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.7)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -109,7 +109,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.6). Sie verbindet deinen Browser nahtlos mit InkVault.
+Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.7). Sie verbindet deinen Browser nahtlos mit InkVault.
 
 Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – mit Live-Verbindungsstatus, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `QQ`, `RR`, `FFN`, `Reddit` u. a.), Quick-Select (*„Nur Story-Tabs“*), Duplikat-Erkennung inkl. 1-Klick-*„↻ Neue Kapitel“*-Button, Live-Fortschritt beim Sofort-Import oder direktem HTML-Capture.
 
@@ -171,6 +171,14 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v1.9.7** (2026-12-25)
+- **Dunkler AMOLED-Fensterrahmen & Custom-Scrollbars:** Unter Windows 10/11 färbt InkVault die native Titelleiste und den Fensterrahmen jetzt tiefdunkel passend zum AMOLED-Design (statt Windows-Akzentfarbe). Alle Scrollbars in Desktop-App, Modals, Inhaltsverzeichnis und Web-App/Android-App sind jetzt schmal und dunkel gestaltet; die Suchleiste in Hilfe & FAQ nutzt ebenfalls das dunkle App-Design.
+- **Freeze-Deadlock behoben:** `bring_to_front()` arbeitet unter Windows jetzt komplett mit nicht-blockierenden Win32-Aufrufen, sodass das Fenster beim wiederholten Senden aus der Browser-Extension nicht mehr einfrieren kann.
+- **Pixelgenaue Leseposition & kapitelgewichteter Serien-Fortschritt:** Beim Zurückkehren aus der Bibliothek landet der Reader jetzt exakt an der verlassenen Stelle (inkl. sauberem Warten auf das Speichern beim Schließen). Serien- und Sammlungs-Ordner berechnen den Gesamtfortschritt jetzt nach tatsächlich gelesenen Kapiteln geteilt durch alle Gesamtkapitel aller Bände (Desktop, Web-App & Android).
+- **AO3 ohne 429-Blockade (Einzelwerke & komplette Serien):** Beim Senden aus dem Browser liest InkVault Titel, Autor, direkten EPUB-Link und auch die zugehörige AO3-Serienseite direkt über deine aktive Browser-Session (egal ob auf Part 1 oder Part 3 gestartet) — inkl. automatischem 429-Retry-Backoff beim Download.
+- **Sauberere Kapitel & Paywall-Seite-3-Fix:** Die Extension bevorzugt jetzt reine Kapitel-Container und entfernt WordPress-Kommentarformulare („Chapter Discussion / Leave a Reply“) sowie fremde „Related Novels“-Links zuverlässig; auch der Reader filtert verbliebene Formular-Reste live aus. Startet man auf einer komplett gesperrten Paywall-Seite (z. B. Seite 3), springt die Extension jetzt automatisch auf Seite 1 zurück.
+- **Stufen-Rate-Limiter, Live-Restzeit-Timer & UI-Feinschliff:** Adaptive Geschwindigkeit in Stufen (500 → 750 → 1000 → 1250 ms mit automatischem Reset nach 20 sauberen Kapiteln), Live-Restzeit-Anzeige (`~Xm YYs`) in Extension und Desktop-App, animierte Lade-Sanduhr, nicht mehr abgeschnittene Log-Box im Import-Modal, 3-Sekunden-Live-Verbindungscheck in der Extension sowie korrigierter Spotlight-Rahmen für das Menü in der interaktiven Tour.
 
 **v1.9.6** (2026-12-25)
 - **Inkrementelles Kapitel-Update (Delta-Fetch):** Beim Kapitel-Prüfen über den Browser-Extension-Fallback werden bereits vorhandene Kapitel jetzt sauber erkannt und übersprungen — es werden nur noch wirklich neue Kapitel nachgeladen (bei 0 neuen Kapiteln in wenigen Sekunden fertig statt komplett neu zu laden).

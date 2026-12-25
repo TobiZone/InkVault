@@ -195,7 +195,12 @@
   button.mini-btn:hover { background: rgba(56,189,248,0.32); }
   button:disabled { opacity: 0.55; cursor: default; }
 
-  .status { margin-top: 9px; font-size: 12px; color: #9494a8; min-height: 16px; line-height: 1.4; }
+  .status-row {
+    margin-top: 9px; display: flex; align-items: center; justify-content: space-between;
+    gap: 8px; min-height: 16px;
+  }
+  .status { font-size: 12px; color: #9494a8; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; }
+  .status-eta { font-size: 11px; font-family: Consolas, monospace; color: #38bdf8; white-space: nowrap; flex-shrink: 0; }
   .status.err { color: #fca5a5; }
   .status.ok { color: #6ee7b7; }
   .prog-track {
@@ -212,7 +217,7 @@
       <img src="icon48.png" alt="InkVault">
       <div>
         <h2>InkVault</h2>
-        <div class="ver">Send Tabs · v1.9.6</div>
+        <div class="ver">Send Tabs · v1.9.7</div>
       </div>
     </div>
     <div style="display:flex;align-items:center;gap:6px;">
@@ -261,7 +266,10 @@
     <button id="stop-job-btn" class="stop-btn hidden" title="Laufenden Download sofort abbrechen">⏹ Stopp</button>
   </div>
 
-  <div id="status" class="status"></div>
+  <div class="status-row">
+    <div id="status" class="status"></div>
+    <div id="status-eta" class="status-eta hidden"></div>
+  </div>
   <div id="prog-track" class="prog-track hidden"><div id="prog-fill" class="prog-fill"></div></div>
   <script src="popup.js"></script>
 </body>

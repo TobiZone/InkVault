@@ -51,7 +51,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "1.9.6"
+APP_VERSION = "1.9.7"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
@@ -479,6 +479,55 @@ def open_calibre_db(lib_path: Path) -> sqlite3.Connection:
     return conn
 
 
+_CHAPTER_COUNT_CACHE: dict[tuple[str, float], int] = {}
+
+
+def _get_book_chapter_count_fast(book_path: Path, prog: dict | None = None) -> int:
+    """Return total chapter count for a book (cached by path+mtime, <1ms per EPUB spine read)."""
+    if prog and int(prog.get("totalChapters") or 0) > 0:
+        return int(prog["totalChapters"])
+    try:
+        st = book_path.stat()
+        key = (str(book_path), st.st_mtime)
+        if key in _CHAPTER_COUNT_CACHE:
+            return _CHAPTER_COUNT_CACHE[key]
+        cnt = 0
+        if book_path.suffix.lower() == ".epub":
+            with zipfile.ZipFile(book_path, "r") as zf:
+                names = set(zf.namelist())
+                if "META-INF/container.xml" in names:
+                    c_root = ET.fromstring(zf.read("META-INF/container.xml"))
+                    opf_path = None
+                    for el in c_root.iter():
+                        if strip_ns(el.tag) == "rootfile" and el.attrib.get("full-path"):
+                            opf_path = el.attrib["full-path"]
+                            break
+                    if opf_path and opf_path in names:
+                        opf_dir = posixpath.dirname(opf_path)
+                        opf_root = ET.fromstring(zf.read(opf_path))
+                        manifest: dict[str, str] = {}
+                        for elem in opf_root:
+                            tag = strip_ns(elem.tag)
+                            if tag == "manifest":
+                                for it in elem:
+                                    if strip_ns(it.tag) == "item":
+                                        iid = it.attrib.get("id", "")
+                                        href = it.attrib.get("href", "")
+                                        if iid and href:
+                                            manifest[iid] = posixpath.normpath(posixpath.join(opf_dir, urllib.parse.unquote(href))).lstrip("/")
+                            elif tag == "spine":
+                                for ref in elem:
+                                    if strip_ns(ref.tag) == "itemref":
+                                        idref = ref.attrib.get("idref", "")
+                                        href = manifest.get(idref, "")
+                                        if href and (href in names or urllib.parse.unquote(href) in names):
+                                            cnt += 1
+        _CHAPTER_COUNT_CACHE[key] = cnt
+        return cnt
+    except Exception:
+        return 0
+
+
 def list_books_standalone(lib_path: Path) -> list[dict]:
     ensure_standalone_dir(lib_path)
     db_file = lib_path / "inkvault_library.json"
@@ -503,6 +552,7 @@ def list_books_standalone(lib_path: Path) -> list[dict]:
         bid_str = str(bid)
         cover_name = b.get("cover", "")
         cover_exists = bool(cover_name) and (covers_dir / cover_name).exists()
+        prog = progress_map.get(bid_str, {})
         books.append(
             {
                 "id": bid,
@@ -513,8 +563,9 @@ def list_books_standalone(lib_path: Path) -> list[dict]:
                 "format": (b.get("format") or epub_path.suffix.lstrip(".") or "EPUB").upper(),
                 "has_cover": cover_exists,
                 "file_size": epub_path.stat().st_size,
+                "totalChapters": _get_book_chapter_count_fast(epub_path, prog),
                 "timestamp": b.get("timestamp") or "",
-                "progress": progress_map.get(bid_str, {}),
+                "progress": prog,
                 "favorite": bid_str in favorites_set,
                 "bookmarkCount": len(bookmarks_map.get(bid_str, [])),
                 "highlightCount": len(highlights_map.get(bid_str, [])),
@@ -634,6 +685,7 @@ def list_books() -> list[dict]:
                     "format": fmt,
                     "has_cover": cover_exists,
                     "file_size": book_path.stat().st_size if book_path.exists() else (r["file_size"] or 0),
+                    "totalChapters": _get_book_chapter_count_fast(book_path, prog),
                     "timestamp": r["timestamp"] or "",
                     "progress": prog,
                     "favorite": bid_str in favorites_set,
@@ -955,6 +1007,10 @@ class EpubBook:
 
         body_html = re.sub(r"<script\b[^>]*>.*?</script>", "", body_html, flags=re.IGNORECASE | re.DOTALL)
         body_html = re.sub(r"<style\b[^>]*>.*?</style>", "", body_html, flags=re.IGNORECASE | re.DOTALL)
+        body_html = re.sub(r"<form\b[^>]*>.*?</form>", "", body_html, flags=re.IGNORECASE | re.DOTALL)
+        body_html = re.sub(r"<textarea\b[^>]*>.*?</textarea>", "", body_html, flags=re.IGNORECASE | re.DOTALL)
+        body_html = re.sub(r"<input\b[^>]*>", "", body_html, flags=re.IGNORECASE)
+        body_html = re.sub(r"<(?:h[1-6]|p|div)[^>]*>\s*(?:Chapter\s+Discussion[^<]*|Leave\s+a\s+Reply[^<]*(?:<a[^>]*>.*?</a>)?)\s*</(?:h[1-6]|p|div)>", "", body_html, flags=re.IGNORECASE | re.DOTALL)
         body_html = re.sub(r'\sstyle\s*=\s*"[^"]*"', "", body_html, flags=re.IGNORECASE)
         body_html = re.sub(r"\sstyle\s*=\s*'[^']*'", "", body_html, flags=re.IGNORECASE)
 

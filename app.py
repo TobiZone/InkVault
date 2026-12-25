@@ -21,6 +21,60 @@ def set_windows_app_id():
             pass
 
 
+def _get_window_hwnd(win=None, title: str = APP_NAME) -> int:
+    if os.name != "nt":
+        return 0
+    try:
+        if win is not None and getattr(win, "native", None) is not None:
+            handle = getattr(win.native, "Handle", None)
+            if handle is not None:
+                h = int(handle.ToInt64()) if hasattr(handle, "ToInt64") else int(handle)
+                if h:
+                    return h
+    except Exception:
+        pass
+    try:
+        return int(ctypes.windll.user32.FindWindowW(None, title) or 0)
+    except Exception:
+        return 0
+
+
+def apply_windows_dark_frame(win=None, title: str = APP_NAME):
+    """Style the native Windows 10/11 titlebar & border in AMOLED dark to match InkVault instead of Windows accent color."""
+    if os.name != "nt":
+        return
+    try:
+        hwnd = _get_window_hwnd(win, title)
+        if not hwnd:
+            return
+        dwmapi = ctypes.windll.dwmapi
+        # DWMWA_USE_IMMERSIVE_DARK_MODE (20) = 1
+        dark = ctypes.c_int(1)
+        dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 20, ctypes.byref(dark), ctypes.sizeof(dark))
+        # DWMWA_BORDER_COLOR (34) = subtle dark border (#1e222e in BGR: 0x002e221e)
+        border = ctypes.c_uint(0x002E221E)
+        dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 34, ctypes.byref(border), ctypes.sizeof(border))
+        # DWMWA_CAPTION_COLOR (35) = deep AMOLED dark (#090a0f in BGR: 0x000f0a09)
+        caption = ctypes.c_uint(0x000F0A09)
+        dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 35, ctypes.byref(caption), ctypes.sizeof(caption))
+        # DWMWA_TEXT_COLOR (36) = clean light text (#e6e8f0 in BGR: 0x00f0e8e6)
+        txt = ctypes.c_uint(0x00F0E8E6)
+        dwmapi.DwmSetWindowAttribute(ctypes.c_void_p(hwnd), 36, ctypes.byref(txt), ctypes.sizeof(txt))
+        # Force non-client frame repaint without blocking or moving
+        SWP_NOMOVE = 0x0002
+        SWP_NOSIZE = 0x0001
+        SWP_NOZORDER = 0x0004
+        SWP_NOACTIVATE = 0x0010
+        SWP_FRAMECHANGED = 0x0020
+        SWP_ASYNCWINDOWPOS = 0x4000
+        ctypes.windll.user32.SetWindowPos(
+            ctypes.c_void_p(hwnd), None, 0, 0, 0, 0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED | SWP_ASYNCWINDOWPOS,
+        )
+    except Exception:
+        pass
+
+
 class DesktopBridge:
     def __init__(self, window_holder: dict):
         self._holder = window_holder
@@ -109,29 +163,29 @@ def main():
     window_holder["window"] = window
 
     def bring_to_front():
+        # IMPORTANT: Never call pywebview win.restore() / win.on_top from a background thread!
+        # Synchronous WinForms Control.Invoke() can deadlock the WebView2 UI thread.
         win = window_holder.get("window")
-        if not win:
-            return
-        try:
-            win.restore()
-        except Exception:
-            pass
-        try:
-            win.on_top = True
-            if os.name == "nt":
-                hwnd = ctypes.windll.user32.FindWindowW(None, APP_NAME)
+        if os.name == "nt":
+            try:
+                hwnd = _get_window_hwnd(win, APP_NAME)
                 if hwnd:
-                    ctypes.windll.user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-                    ctypes.windll.user32.SetForegroundWindow(hwnd)
-            def _unset_top():
-                time.sleep(0.25)
-                try:
-                    win.on_top = False
-                except Exception:
-                    pass
-            threading.Thread(target=_unset_top, daemon=True).start()
-        except Exception:
-            pass
+                    user32 = ctypes.windll.user32
+                    if user32.IsIconic(ctypes.c_void_p(hwnd)):
+                        user32.ShowWindowAsync(ctypes.c_void_p(hwnd), 9)  # SW_RESTORE (non-blocking!)
+                    HWND_TOPMOST = ctypes.c_void_p(-1)
+                    HWND_NOTOPMOST = ctypes.c_void_p(-2)
+                    flags = 0x0001 | 0x0002 | 0x0040 | 0x4000  # NOSIZE | NOMOVE | SHOWWINDOW | ASYNCWINDOWPOS
+                    user32.SetWindowPos(ctypes.c_void_p(hwnd), HWND_TOPMOST, 0, 0, 0, 0, flags)
+                    user32.SetWindowPos(ctypes.c_void_p(hwnd), HWND_NOTOPMOST, 0, 0, 0, 0, flags)
+                    user32.SetForegroundWindow(ctypes.c_void_p(hwnd))
+            except Exception:
+                pass
+        elif win:
+            try:
+                win.restore()
+            except Exception:
+                pass
 
     reader.set_bring_to_front_callback(bring_to_front)
 
@@ -147,6 +201,15 @@ def main():
             except Exception:
                 pass
 
+    def on_shown():
+        apply_windows_dark_frame(window, APP_NAME)
+        def _delayed_dark():
+            for delay in (0.15, 0.6, 1.5):
+                time.sleep(delay)
+                apply_windows_dark_frame(window, APP_NAME)
+        threading.Thread(target=_delayed_dark, daemon=True).start()
+
+    window.events.shown += on_shown
     window.events.closed += on_closed
 
     icon_ico = reader.RESOURCE_DIR / "assets" / "inkvault.ico"

@@ -3,6 +3,7 @@ const READER_URL = "http://127.0.0.1:8765";
 const tabListEl = document.getElementById("tab-list");
 const tabSearchEl = document.getElementById("tab-search");
 const statusEl = document.getElementById("status");
+const statusEtaEl = document.getElementById("status-eta");
 const progTrackEl = document.getElementById("prog-track");
 const progFillEl = document.getElementById("prog-fill");
 const connBadgeEl = document.getElementById("conn-badge");
@@ -89,6 +90,17 @@ function normalizeUrl(u) {
 function setStatus(msg, cls = "") {
   statusEl.textContent = msg;
   statusEl.className = "status " + cls;
+}
+
+function setEta(etaText = "") {
+  if (!statusEtaEl) return;
+  if (etaText) {
+    statusEtaEl.textContent = `⏱ ${etaText}`;
+    statusEtaEl.classList.remove("hidden");
+  } else {
+    statusEtaEl.textContent = "";
+    statusEtaEl.classList.add("hidden");
+  }
 }
 
 function setProgress(pct) {
@@ -364,8 +376,10 @@ chrome.runtime.onMessage.addListener((msg) => {
     setRunningUi(true);
     if (msg.message) setStatus(msg.message);
     if (typeof msg.pct === "number") setProgress(msg.pct);
+    setEta(msg.eta || "");
   } else if (msg.type === "SMART_SEND_DONE") {
     setProgress(null);
+    setEta("");
     setRunningUi(false);
     const data = msg.data || {};
     if (data.instant && data.jobId) {
@@ -378,6 +392,7 @@ chrome.runtime.onMessage.addListener((msg) => {
     }
   } else if (msg.type === "SMART_SEND_ERROR") {
     setProgress(null);
+    setEta("");
     setRunningUi(false);
     setStatus(msg.error || "Fehler beim Übertragen an InkVault.", "err");
   }
@@ -459,11 +474,33 @@ sendUrlsBtn.addEventListener("click", async () => {
 });
 
 initTabs();
+// Live 3s connection heartbeat while popup is open (switches Offline <-> Online automatically!)
+setInterval(async () => {
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 1800);
+    const r = await fetch(`${READER_URL}/api/ping`, { signal: ctrl.signal });
+    clearTimeout(t);
+    if (r.ok) {
+      const d = await r.json();
+      const ver = d.version || "";
+      connBadgeEl.textContent = ver ? `● InkVault v${ver}` : "● Verbunden";
+      connBadgeEl.className = "conn-badge ok";
+      return;
+    }
+    throw new Error("offline");
+  } catch {
+    connBadgeEl.textContent = "● Offline";
+    connBadgeEl.className = "conn-badge err";
+    connBadgeEl.title = "InkVault Desktop läuft gerade nicht";
+  }
+}, 3000);
 // Restore live progress & Stop button if a background download is currently running!
 chrome.runtime.sendMessage({ type: "GET_ACTIVE_STATE" }).then(r => {
   if (r?.ok && r.state?.running) {
     setRunningUi(true);
     if (r.state.message) setStatus(r.state.message);
     if (typeof r.state.pct === "number") setProgress(r.state.pct);
+    if (r.state.eta) setEta(r.state.eta);
   }
 }).catch(() => {});
