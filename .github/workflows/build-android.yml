@@ -39,10 +39,16 @@ jobs:
           npx cap add android
           npx cap sync android
 
-      - name: Configure cleartext LAN sync & InkVault launcher icons
+      - name: Configure cleartext LAN sync, versionCode, signing & InkVault launcher icons
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
           python3 -m pip install --break-system-packages pillow --quiet || python3 -m pip install pillow --quiet
           python3 - << 'EOF'
+          import base64, json, os, re
           from pathlib import Path
           from PIL import Image
 
@@ -53,7 +59,43 @@ jobs:
               txt = txt.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
               manifest.write_text(txt, encoding="utf-8")
 
-          # 2. Replace default Capacitor launcher icons with InkVault icon
+          # 2. Set monotonic versionCode & versionName from android-app/package.json
+          pkg = json.loads(Path("android-app/package.json").read_text(encoding="utf-8"))
+          ver = str(pkg.get("version") or "1.0.0").strip()
+          nums = [int(x) for x in re.findall(r"\d+", ver)[:3]]
+          while len(nums) < 3:
+              nums.append(0)
+          ver_code = nums[0] * 10000 + nums[1] * 100 + nums[2]
+
+          gradle = Path("android-app/android/app/build.gradle")
+          gtxt = gradle.read_text(encoding="utf-8")
+          gtxt = re.sub(r"versionCode\s+\d+", f"versionCode {ver_code}", gtxt, count=1)
+          gtxt = re.sub(r'versionName\s+"[^"]*"', f'versionName "{ver}"', gtxt, count=1)
+
+          # 3. Decode persistent signing keystore so future APKs install cleanly as in-place updates
+          ks_b64 = os.environ.get("ANDROID_KEYSTORE_B64", "").strip()
+          if ks_b64:
+              ks_path = Path("android-app/android/app/inkvault-release.p12")
+              ks_path.write_bytes(base64.b64decode(ks_b64))
+              signing_block = """
+              signingConfigs {
+                  release {
+                      storeFile file("inkvault-release.p12")
+                      storePassword System.getenv("ANDROID_KEYSTORE_PASS")
+                      keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                      keyPassword System.getenv("ANDROID_KEY_PASS")
+                      storeType "PKCS12"
+                  }
+              }
+              """
+              if "signingConfigs {" not in gtxt:
+                  gtxt = gtxt.replace("buildTypes {", signing_block + "\n    buildTypes {", 1)
+              if "signingConfig signingConfigs.release" not in gtxt:
+                  gtxt = gtxt.replace("release {", "release {\n            signingConfig signingConfigs.release", 1)
+
+          gradle.write_text(gtxt, encoding="utf-8")
+
+          # 4. Replace default Capacitor launcher icons with InkVault icon
           src = Image.open("mobile/icon512.png").convert("RGBA")
           sizes = {
               "mipmap-mdpi": 48,
@@ -75,10 +117,20 @@ jobs:
 
       - name: Build InkVault-Android.apk
         working-directory: android-app/android
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../../InkVault-Android.apk
+          if [ -n "$ANDROID_KEYSTORE_B64" ]; then
+            ./gradlew assembleRelease
+            cp app/build/outputs/apk/release/app-release.apk ../../InkVault-Android.apk
+          else
+            ./gradlew assembleDebug
+            cp app/build/outputs/apk/debug/app-debug.apk ../../InkVault-Android.apk
+          fi
 
       - name: Upload Android APK artifact
         uses: actions/upload-artifact@v4
