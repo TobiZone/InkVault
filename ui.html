@@ -1057,7 +1057,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.8.2</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.8.3</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -4579,6 +4579,7 @@
   }
 
   async function runCatalogSearch(append = false) {
+    const isAppend = append === true;
     if (catLoading) return;
     const q = (catSearchInput.value || "").trim();
     const feedUrl = catSource === "opds" ? (catOpdsSelect.value || "") : "";
@@ -4588,9 +4589,10 @@
       catMoreWrap.classList.add("hidden");
       return;
     }
-    if (!append) {
+    if (!isAppend) {
       catPage = 1;
       catTotalLoaded = 0;
+      catResultsEl.scrollTop = 0;
       catResultsEl.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:12px 4px;">Lade Ergebnisse…</div>`;
     } else {
       catPage += 1;
@@ -4599,7 +4601,7 @@
     catSearchBtn.disabled = true;
     catMoreBtn.disabled = true;
     catMoreBtn.textContent = "⏳ Lade weitere Bücher…";
-    catStatusEl.textContent = append
+    catStatusEl.textContent = isAppend
       ? `🔍 Lade Seite ${catPage}…`
       : `🔍 Durchsuche ${catSource === "gutenberg" ? "Project Gutenberg" : catSource === "standard_ebooks" ? "Standard Ebooks" : catSource === "archive_org" ? "Internet Archive" : "OPDS-Katalog"}…`;
     try {
@@ -4609,8 +4611,8 @@
       if (!r.ok || d.error) throw new Error(d.error || "Suche fehlgeschlagen");
       const items = d.items || [];
       catHasMore = !!d.hasMore && items.length > 0;
-      if (!append) catResultsEl.innerHTML = "";
-      if (!items.length && !append) {
+      if (!isAppend) catResultsEl.innerHTML = "";
+      if (!items.length && !isAppend) {
         catStatusEl.textContent = "Keine passenden EPUBs gefunden.";
         catResultsEl.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:12px 4px;">Keine Treffer für „${escapeHtml(q)}“. Probiere einen anderen Suchbegriff oder eine andere Quelle.</div>`;
         catMoreWrap.classList.add("hidden");
@@ -4624,7 +4626,7 @@
       catMoreWrap.classList.toggle("hidden", !catHasMore);
     } catch (e) {
       catStatusEl.textContent = "Fehler: " + e.message;
-      if (!append) catResultsEl.innerHTML = "";
+      if (!isAppend) catResultsEl.innerHTML = "";
     } finally {
       catLoading = false;
       catSearchBtn.disabled = false;
@@ -4649,8 +4651,8 @@
     catSearchInput.focus();
   });
   document.getElementById("close-catalog-btn")?.addEventListener("click", () => catModal.classList.add("hidden"));
-  catSearchBtn?.addEventListener("click", runCatalogSearch);
-  catSearchInput?.addEventListener("keydown", e => { if (e.key === "Enter") runCatalogSearch(); });
+  catSearchBtn?.addEventListener("click", () => runCatalogSearch(false));
+  catSearchInput?.addEventListener("keydown", e => { if (e.key === "Enter") runCatalogSearch(false); });
 
   document.querySelectorAll("#cat-tabs .cat-tab").forEach(btn => {
     btn.addEventListener("click", () => {
