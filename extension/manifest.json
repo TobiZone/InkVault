@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "InkVault — Send Tabs",
-  "version": "1.9.14",
+  "version": "1.9.15",
   "description": "Sendet offene Story-Tabs (inkl. Browser-Session) mit 1 Klick an InkVault, erkennt bestehende Bücher & findet Sequels direkt aus der App oder dem Popup.",
   "background": {
     "service_worker": "background.js"

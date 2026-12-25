@@ -576,15 +576,15 @@
         <div id="sync-pc-badge" class="info-box" style="border-color:#22c55e;"></div>
 
         <div>
-          <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:6px;">Sync-Richtung für Lesestände, Favoriten &amp; Lesezeichen:</label>
+          <label style="font-size:12px;color:var(--muted);display:block;margin-bottom:6px;">Sync-Richtung für Bücher, Lesestände, Favoriten &amp; Lesezeichen:</label>
           <select id="sync-direction" class="select" style="width:100%;">
-            <option value="both">⇄ Beide Richtungen (Smart Merge – neuerer Stand gewinnt)</option>
-            <option value="pc_to_mobile">⬇ Nur PC → Handy (PC-Stand übernehmen)</option>
-            <option value="mobile_to_pc">⬆ Nur Handy → PC (Handy-Stand übernehmen)</option>
+            <option value="both">⇄ Beide Richtungen (Alle fehlenden Bücher + Smart Merge)</option>
+            <option value="pc_to_mobile">⬇ Nur PC → Handy (Alle PC-Bücher &amp; PC-Stände holen)</option>
+            <option value="mobile_to_pc">⬆ Nur Handy → PC (Alle Handy-Bücher &amp; Stände senden)</option>
           </select>
         </div>
 
-        <button id="sync-run-btn" class="btn btn-primary" style="width:100%;padding:12px;">⇄ Lesestände &amp; Lesezeichen jetzt synchronisieren</button>
+        <button id="sync-run-btn" class="btn btn-primary" style="width:100%;padding:12px;">⇄ Alles jetzt synchronisieren (Bücher &amp; Lesestände)</button>
 
         <div id="sync-pc-only-wrap" class="hidden" style="display:flex;flex-direction:column;gap:8px;">
           <div style="font-size:13px;font-weight:700;">⬇ Nur auf dem PC (aufs Handy laden):</div>
@@ -621,7 +621,7 @@
       <div class="info-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <strong>📊 Deine Mobile-Lesestatistik</strong>
-          <span style="font-size:11px;font-family:monospace;">v1.9.14</span>
+          <span style="font-size:11px;font-family:monospace;">v1.9.15</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-books" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Bücher</div></div>
@@ -696,9 +696,16 @@
     </div>
     <div class="modal-body">
       <div id="mob-upd-ver" style="font-size:13.5px;"></div>
-      <div id="mob-upd-notes" class="info-box" style="white-space:pre-wrap;max-height:220px;overflow-y:auto;font-family:monospace;font-size:12px;"></div>
+      <div id="mob-upd-notes" class="info-box" style="white-space:pre-wrap;max-height:200px;overflow-y:auto;font-family:monospace;font-size:12px;"></div>
+      <div class="info-box" style="border-color:#f59e0b;font-size:12px;line-height:1.45;">
+        <strong>Hinweis zu deinen Daten:</strong> Normale APK-Updates einfach <strong>drüberinstallieren</strong> (alle Bücher &amp; Lesestände bleiben erhalten). Falls du die App jemals deinstallierst, löscht Android alle lokalen App-Daten — mache davor unbedingt ein Backup oder WLAN-Sync!
+        <div style="margin-top:8px;">
+          <button id="mob-upd-backup-btn" class="btn btn-sm" style="width:100%;">💾 Vorher JSON-Backup speichern</button>
+        </div>
+      </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;">
         <a id="mob-upd-apk-link" href="#" target="_blank" class="btn btn-primary" style="flex:1;text-decoration:none;">⬇ Neue Android-APK laden</a>
+        <button id="mob-upd-refresh-btn" class="btn hidden" style="flex:0 0 auto;">🔄 Prüfen</button>
         <button id="mob-upd-reload-btn" class="btn" style="flex:1;">↻ Web-App neu laden</button>
       </div>
     </div>
@@ -2665,9 +2672,9 @@
     } else mobWrap.classList.add("hidden");
   }
 
-  async function pullBookFromPc(pcBook, btn) {
+  async function pullBookFromPc(pcBook, btn = null, silent = false) {
     const { host, pin } = getSyncAuth();
-    btn.disabled = true; btn.textContent = "Lädt…";
+    if (btn) { btn.disabled = true; btn.textContent = "Lädt…"; }
     try {
       const fResp = await fetch(`${host}/api/sync/book/${pcBook.id}/file`, { headers: { "X-InkVault-Pin": pin } });
       if (!fResp.ok) throw new Error("Download fehlgeschlagen");
@@ -2705,18 +2712,22 @@
         pcBook.collections.forEach(c => { if (!APP_STATE.custom_collections.includes(c)) APP_STATE.custom_collections.push(c); });
       }
       saveLocalState();
-      await loadLibrary();
-      renderSyncDiff(lastPcManifest.books);
-      showToast(`„${pcBook.title}“ aufs Handy geladen!`);
+      if (!silent) {
+        await loadLibrary();
+        if (lastPcManifest?.books) renderSyncDiff(lastPcManifest.books);
+        showToast(`„${pcBook.title}“ aufs Handy geladen!`);
+      }
+      return true;
     } catch (e) {
-      btn.disabled = false; btn.textContent = "⬇ Laden";
-      showToast("Fehler: " + e.message);
+      if (btn) { btn.disabled = false; btn.textContent = "⬇ Laden"; }
+      if (!silent) showToast("Fehler: " + e.message);
+      return false;
     }
   }
 
-  async function pushBookToPc(mobBook, btn) {
+  async function pushBookToPc(mobBook, btn = null, silent = false) {
     const { host, pin } = getSyncAuth();
-    btn.disabled = true; btn.textContent = "Sendet…";
+    if (btn) { btn.disabled = true; btn.textContent = "Sendet…"; }
     try {
       const resp = await fetch(`${host}/api/sync/book/upload`, {
         method: "POST",
@@ -2730,11 +2741,15 @@
       });
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || "Upload fehlgeschlagen");
-      showToast(`„${mobBook.title}“ auf den PC übertragen!`);
-      await connectToPc();
+      if (!silent) {
+        showToast(`„${mobBook.title}“ auf den PC übertragen!`);
+        await connectToPc();
+      }
+      return true;
     } catch (e) {
-      btn.disabled = false; btn.textContent = "⬆ Senden";
-      showToast("Fehler: " + e.message);
+      if (btn) { btn.disabled = false; btn.textContent = "⬆ Senden"; }
+      if (!silent) showToast("Fehler: " + e.message);
+      return false;
     }
   }
 
@@ -2859,10 +2874,42 @@
 
   document.getElementById("sync-connect-btn").addEventListener("click", connectToPc);
   document.getElementById("sync-run-btn").addEventListener("click", async () => {
+    const runBtn = document.getElementById("sync-run-btn");
     const { host, pin } = getSyncAuth();
     const direction = document.getElementById("sync-direction").value;
-    syncStatusMsg.textContent = "Synchronisiere…";
+    runBtn.disabled = true;
+    runBtn.textContent = "⏳ Synchronisiere…";
+    syncStatusMsg.textContent = "Starte Synchronisierung…";
+    let pulled = 0, pushed = 0, failed = 0;
     try {
+      // 1. Transfer missing books automatically according to direction!
+      if (lastPcManifest && Array.isArray(lastPcManifest.books)) {
+        const pcBooks = lastPcManifest.books;
+        const mobNorms = new Set(allBooks.map(b => normTitle(b.title)));
+        const pcNorms = new Set(pcBooks.map(b => normTitle(b.title)));
+
+        if (direction === "both" || direction === "pc_to_mobile") {
+          const pcOnly = pcBooks.filter(b => !mobNorms.has(normTitle(b.title)));
+          for (let i = 0; i < pcOnly.length; i++) {
+            syncStatusMsg.textContent = `⬇ Lade Buch ${i + 1}/${pcOnly.length}: „${pcOnly[i].title}“…`;
+            const ok = await pullBookFromPc(pcOnly[i], null, true);
+            if (ok) pulled++; else failed++;
+          }
+          if (pulled > 0) await loadLibrary();
+        }
+
+        if (direction === "both" || direction === "mobile_to_pc") {
+          const mobOnly = allBooks.filter(b => !pcNorms.has(normTitle(b.title)) && b.rawFile);
+          for (let i = 0; i < mobOnly.length; i++) {
+            syncStatusMsg.textContent = `⬆ Sende Buch ${i + 1}/${mobOnly.length}: „${mobOnly[i].title}“…`;
+            const ok = await pushBookToPc(mobOnly[i], null, true);
+            if (ok) pushed++; else failed++;
+          }
+        }
+      }
+
+      // 2. Merge reading progress, favorites, bookmarks, highlights & collections for ALL books
+      syncStatusMsg.textContent = "⇄ Gleiche Lesestände, Favoriten & Lesezeichen ab…";
       const payload = {
         direction,
         books: allBooks.map(b => ({
@@ -2900,10 +2947,23 @@
         renderMobCollections();
         renderLibrary();
       }
-      syncStatusMsg.textContent = `✅ Sync erfolgreich! (${data.updatedOnPc} Updates am PC übernommen)`;
-      showToast("2-Wege-WLAN-Sync abgeschlossen!");
+      if (pushed > 0) {
+        await connectToPc();
+      } else if (lastPcManifest?.books) {
+        renderSyncDiff(lastPcManifest.books);
+      }
+      const parts = [];
+      if (pulled > 0) parts.push(`${pulled} geladen`);
+      if (pushed > 0) parts.push(`${pushed} gesendet`);
+      parts.push(`${data.updatedOnPc || 0} PC-Stände aktualisiert`);
+      if (failed > 0) parts.push(`${failed} fehlgeschlagen`);
+      syncStatusMsg.textContent = `✅ Sync erfolgreich! (${parts.join(" · ")})`;
+      showToast("WLAN-Sync abgeschlossen!");
     } catch (e) {
       syncStatusMsg.textContent = "Sync-Fehler: " + e.message;
+    } finally {
+      runBtn.disabled = false;
+      runBtn.textContent = "⇄ Alles jetzt synchronisieren (Bücher & Lesestände)";
     }
   });
 
@@ -3467,7 +3527,7 @@
   window.addEventListener("scroll", closeMobContextMenu, { passive: true });
 
   // ==================== MOBILE AUTO-UPDATE CHECK & STATS ====================
-  const MOBILE_VERSION = "1.9.14";
+  const MOBILE_VERSION = "1.9.15";
   let mobLatestRel = null;
   function parseVer(v) {
     return (String(v || "").match(/\d+/g) || ["0"]).slice(0, 4).map(Number);
@@ -3513,17 +3573,45 @@
   setInterval(() => {
     if (!document.hidden) checkMobUpdate(false);
   }, 180_000);
-  function openMobUpdateModal() {
+  async function openMobUpdateModal() {
+    // Always fetch the latest release fresh so the APK link is never stale!
+    try {
+      const r = await fetch(`https://api.github.com/repos/TobiZone/InkVault/releases/latest?t=${Date.now()}`, {
+        headers: { Accept: "application/vnd.github+json" },
+        cache: "no-store"
+      });
+      if (r.ok) mobLatestRel = await r.json();
+    } catch {}
     if (!mobLatestRel) return;
     const latest = String(mobLatestRel.tag_name || "").replace(/^v/i, "").trim();
     document.getElementById("mob-upd-title").textContent = `✨ Update v${latest} verfügbar`;
     document.getElementById("mob-upd-ver").innerHTML = `Installiert: <strong>v${MOBILE_VERSION}</strong> → Neu: <strong style="color:var(--accent);">v${escapeHtml(latest)}</strong>`;
     document.getElementById("mob-upd-notes").textContent = mobLatestRel.body || "Neue Version auf GitHub verfügbar.";
     const apk = (mobLatestRel.assets || []).find(a => /inkvault-android\.apk/i.test(a.name || ""));
-    document.getElementById("mob-upd-apk-link").href = (apk && apk.browser_download_url) || mobLatestRel.html_url || "https://github.com/TobiZone/InkVault/releases/latest";
+    const apkLink = document.getElementById("mob-upd-apk-link");
+    const refBtn = document.getElementById("mob-upd-refresh-btn");
+    if (apk && apk.browser_download_url) {
+      apkLink.href = apk.browser_download_url + (apk.browser_download_url.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(latest);
+      apkLink.textContent = `⬇ InkVault-Android.apk (v${latest}) laden`;
+      apkLink.style.opacity = "";
+      apkLink.style.pointerEvents = "";
+      refBtn?.classList.add("hidden");
+    } else {
+      apkLink.href = mobLatestRel.html_url || "https://github.com/TobiZone/InkVault/releases/latest";
+      apkLink.textContent = `⏳ APK v${latest} wird gerade gebaut (GitHub öffnen)`;
+      apkLink.style.opacity = "0.85";
+      refBtn?.classList.remove("hidden");
+    }
     document.getElementById("mob-update-modal").classList.remove("hidden");
   }
   document.getElementById("mob-update-btn").addEventListener("click", openMobUpdateModal);
+  document.getElementById("mob-upd-refresh-btn")?.addEventListener("click", () => {
+    showToast("Prüfe ob neue APK fertig ist…");
+    openMobUpdateModal();
+  });
+  document.getElementById("mob-upd-backup-btn")?.addEventListener("click", () => {
+    document.getElementById("backup-export-btn")?.click();
+  });
   document.getElementById("mob-check-update-btn").addEventListener("click", () => checkMobUpdate(true));
   document.getElementById("mob-upd-reload-btn").addEventListener("click", async () => {
     try {

@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.14)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.15)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -110,7 +110,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.14). Sie verbindet deinen Browser nahtlos mit InkVault.
+Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.15). Sie verbindet deinen Browser nahtlos mit InkVault.
 
 Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – mit Live-Verbindungsstatus, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `QQ`, `RR`, `FFN`, `Reddit` u. a.), Quick-Select (*„Nur Story-Tabs“*), Duplikat-Erkennung inkl. 1-Klick-*„↻ Neue Kapitel“*-Button, Live-Fortschritt beim Sofort-Import oder direktem HTML-Capture.
 
@@ -172,6 +172,11 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v1.9.15** (2026-12-25)
+- **1-Klick-WLAN-Voll-Sync (Bücher & Lesestände):** Der Haupt-Sync-Button in InkVault Mobile überträgt jetzt je nach gewählter Richtung (Beide Richtungen, PC → Handy oder Handy → PC) automatisch alle fehlenden Bücher inklusive Fortschrittsanzeige und gleicht danach alle Lesestände, Favoriten, Lesezeichen, Highlights und Sammlungen in einem Durchgang ab.
+- **Immer aktuelle Android-APK im Update-Dialog:** Beim Öffnen des Update-Dialogs wird das neueste Release jetzt frisch ohne Cache geladen, zeigt die genaue Zielversion direkt auf dem Download-Button an und weist klar darauf hin, falls die neue Android-APK gerade noch erstellt wird.
+- **Backup-Hinweis & 1-Klick-Sicherung im Update-Dialog:** Direkter Hinweis vor dem Update, dass normale APK-Updates einfach drüberinstalliert werden können und ein Deinstallieren unter Android lokale Daten entfernt – inklusive 1-Klick-Button zum vorherigen JSON-Backup.
 
 **v1.9.14** (2026-12-25)
 - **Zweite Leseansicht – Buch-Blättern mit 1 oder 2 Seiten (Desktop, Mobile & Web-App):** In den Lese-Einstellungen lässt sich ab sofort jederzeit zwischen Endlos-Scrollen, Einzel-Seite und 2-Seiten-Buchansicht (inkl. dezenter Mittelachse, Pfeiltasten, Rand-Klick, Navigations-Buttons und Wischgeste auf Mobile) wechseln. Die Leseposition bleibt beim Modus-Wechsel erhalten.

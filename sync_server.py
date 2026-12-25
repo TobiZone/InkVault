@@ -376,7 +376,7 @@ class LanSyncManager:
                                         # Smart 2-way merge: newer updatedAt wins for progress; union for bookmarks, highlights, collections & favorites
                                         pc_ts = int(pc_p.get("updatedAt") or 0)
                                         mob_ts = int(mob_p.get("updatedAt") or 0)
-                                        if mob_ts > pc_ts and mob_p:
+                                        if mob_p and (not pc_p or mob_ts > pc_ts):
                                             final_p = mob_p
                                             pc_prog_map[bid] = final_p
                                             updated_pc += 1
