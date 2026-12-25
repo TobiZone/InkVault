@@ -51,7 +51,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "1.9.3"
+APP_VERSION = "1.9.4"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
@@ -62,6 +62,60 @@ UPDATE_STATE: dict[str, Any] = {"status": "idle", "percent": 0, "message": "", "
 
 EXT_TASKS_LOCK = threading.Lock()
 EXT_TASKS: dict[str, dict[str, Any]] = {}
+
+
+def run_browser_extension_book_fetch(source_url: str, on_log=None, on_progress=None, port: int = DEFAULT_PORT) -> dict[str, Any]:
+    """Opens 1 temporary /ext-bridge tab in the user's browser (safe for saved tabs!) so the extension updates a book."""
+    import webbrowser
+
+    tid = str(uuid.uuid4())[:10]
+    ev = threading.Event()
+    with EXT_TASKS_LOCK:
+        EXT_TASKS[tid] = {
+            "id": tid,
+            "action": "update_book",
+            "urls": [source_url],
+            "status": "waiting",
+            "progress": 5,
+            "message": "Öffne Browser-Extension…",
+            "event": ev,
+            "browserBook": None,
+            "error": "",
+            "createdAt": time.time(),
+        }
+
+    try:
+        webbrowser.open(f"http://127.0.0.1:{port}/ext-bridge?scanId={tid}")
+    except Exception as e:
+        raise RuntimeError(f"Browser konnte nicht geöffnet werden: {e}")
+
+    deadline = time.time() + 420  # up to 7 min for very large webnovels
+    last_msg = ""
+    while time.time() < deadline:
+        if ev.wait(timeout=0.5):
+            break
+        with EXT_TASKS_LOCK:
+            t = EXT_TASKS.get(tid) or {}
+            msg = str(t.get("message") or "")
+            prog = int(t.get("progress") or 0)
+        if msg and msg != last_msg:
+            last_msg = msg
+            if on_log:
+                on_log(f"↳ {msg}")
+        if on_progress and prog > 0:
+            on_progress(prog, 100, msg)
+
+    with EXT_TASKS_LOCK:
+        task = EXT_TASKS.pop(tid, None) or {}
+
+    if not ev.is_set():
+        raise RuntimeError("Zeitüberschreitung beim Warten auf die Browser-Extension (ist die InkVault-Extension im Standard-Browser installiert & aktiviert?).")
+    if task.get("error"):
+        raise RuntimeError(str(task["error"]))
+    book = task.get("browserBook")
+    if not book or not book.get("chapters"):
+        raise RuntimeError("Browser-Extension hat keine Kapitel zurückgeliefert.")
+    return book
 
 
 def _discover_new_sequels(
@@ -1721,9 +1775,9 @@ class ReaderHandler(BaseHTTPRequestHandler):
   .warn {{ color:#fbbf24; margin-top:14px; display:none; }}
 </style></head><body>
 <div class="card">
-  <h1>✨ InkVault Sequel-Scan aktiv</h1>
-  <p id="msg">Verbinde mit der InkVault Browser-Extension…<br>Dieser Tab schließt sich automatisch, sobald der Scan fertig ist.</p>
-  <p id="warn" class="warn">⚠ InkVault Browser-Extension nicht erkannt.<br>Bitte unter <code>chrome://extensions</code> die InkVault-Extension neu laden (v1.6.1+).</p>
+  <h1>✨ InkVault Extension-Brücke aktiv</h1>
+  <p id="msg">Verbinde mit der InkVault Browser-Extension…<br>Dieser Tab schließt sich automatisch, sobald der Vorgang fertig ist.</p>
+  <p id="warn" class="warn">⚠ InkVault Browser-Extension nicht erkannt.<br>Bitte unter <code>opera://extensions</code> / <code>chrome://extensions</code> die InkVault-Extension neu laden.</p>
 </div>
 <script>
   const sid = "{scan_id}";
@@ -1745,7 +1799,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                 tid = m_ext_task.group(1)
                 with EXT_TASKS_LOCK:
                     task = EXT_TASKS.get(tid)
-                    snap = dict(task) if task else None
+                    snap = {k: v for k, v in task.items() if k not in ("event", "browserBook")} if task else None
                 if not snap:
                     self._send_json({"error": "Extension-Task nicht gefunden"}, status=404)
                 else:
@@ -1925,6 +1979,9 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     targets=targets,
                     lib_path=get_library_path(),
                     library_mode=get_library_mode(),
+                    browser_fetch_fn=lambda url, on_log=None, on_progress=None: run_browser_extension_book_fetch(
+                        url, on_log=on_log, on_progress=on_progress, port=self.server.server_port
+                    ),
                 )
                 self._send_json({"ok": True, "jobId": job_id, "count": len(targets)})
                 return
@@ -2007,7 +2064,22 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     if not task:
                         self._send_json({"error": "Task nicht gefunden"}, status=404)
                         return
+                    action = task.get("action") or "sequel_scan"
                     targets = list(task.get("targets") or [])
+                if action == "update_book":
+                    with EXT_TASKS_LOCK:
+                        task = EXT_TASKS.get(tid)
+                        if task:
+                            task["browserBook"] = body.get("browserBook")
+                            task["error"] = str(body.get("error") or "")
+                            task["status"] = "error" if task["error"] else "done"
+                            task["progress"] = 100
+                            ev = task.get("event")
+                            if ev:
+                                ev.set()
+                    bring_app_to_front()
+                    self._send_json({"ok": True})
+                    return
                 tab_html = body.get("tabHtmlByUrl") or {}
                 cookies = body.get("cookiesByDomain") or {}
                 sequels = _discover_new_sequels(targets, tab_html_by_url=tab_html, cookies_by_domain=cookies)
@@ -2490,6 +2562,9 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     source_url=src_url,
                     book_title=book_title,
                     library_mode=get_library_mode(),
+                    browser_fetch_fn=lambda url, on_log=None, on_progress=None: run_browser_extension_book_fetch(
+                        url, on_log=on_log, on_progress=on_progress, port=self.server.server_port
+                    ),
                 )
                 self._send_json({"ok": True, "jobId": job_id})
                 return

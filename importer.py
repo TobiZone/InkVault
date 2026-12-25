@@ -1460,6 +1460,79 @@ def start_import_job(
     return job_id
 
 
+NATIVE_FFF_HOSTS = {
+    "forums.spacebattles.com",
+    "forums.sufficientvelocity.com",
+    "forum.questionablequesting.com",
+    "www.royalroad.com",
+    "royalroad.com",
+    "archiveofourown.org",
+    "www.scribblehub.com",
+    "scribblehub.com",
+    "www.wattpad.com",
+    "wattpad.com",
+    "fiction.live",
+}
+
+
+def _is_native_fff_url(url: str) -> bool:
+    try:
+        host = (urllib.parse.urlparse(url).hostname or "").lower()
+        return host in NATIVE_FFF_HOSTS
+    except Exception:
+        return False
+
+
+def _update_single_book_with_fallback(
+    epub_path: Path,
+    tmp_dir: Path,
+    source_url: str,
+    book_title: str,
+    on_log=None,
+    on_progress=None,
+    browser_fetch_fn=None,
+) -> tuple[Path, bytes | None]:
+    """Update a book via FanFicFare, automatically falling back to the Browser-Extension bridge when needed."""
+    def _do_browser_update() -> tuple[Path, bytes | None]:
+        if not browser_fetch_fn or not source_url:
+            raise RuntimeError("Kein Browser-Extension-Fallback verfügbar.")
+        if on_log:
+            on_log("🌐 Starte sicheren Browser-Extension-Fallback (öffnet nur 1 Hintergrund-Tab, bestehende Tabs bleiben unberührt)…")
+        b = browser_fetch_fn(source_url, on_log=on_log, on_progress=on_progress)
+        chapters_raw = b.get("chapters") or []
+        if not chapters_raw:
+            raise RuntimeError("Browser-Extension konnte keine Kapitel laden.")
+        ch_tuples = [(str(c.get("title") or f"Kapitel {i+1}"), str(c.get("html") or "")) for i, c in enumerate(chapters_raw)]
+        cov_bytes = _decode_data_url_bytes(str(b.get("coverDataUrl") or ""))
+        out_epub = tmp_dir / "browser_updated.epub"
+        _build_epub_from_chapters(
+            out_path=out_epub,
+            title=str(b.get("title") or book_title or epub_path.stem),
+            author=str(b.get("author") or ""),
+            chapters=ch_tuples,
+            source_url=source_url,
+            cover_bytes=cov_bytes,
+        )
+        if on_log:
+            on_log(f"✅ {len(ch_tuples)} Kapitel über Browser-Extension geladen.")
+        return out_epub, cov_bytes
+
+    if source_url and not _is_native_fff_url(source_url) and browser_fetch_fn:
+        return _do_browser_update()
+
+    try:
+        if on_log:
+            on_log("Aktualisiere bestehende EPUB per FanFicFare (-u)...")
+        updated = update_epub_with_fanficfare(epub_path, tmp_dir, source_url=source_url, on_log=on_log, on_progress=on_progress)
+        return updated, None
+    except Exception as fff_err:
+        if source_url and browser_fetch_fn:
+            if on_log:
+                on_log(f"⚠ FanFicFare blockiert/nicht unterstützt ({fff_err}) — wechsle automatisch auf Browser-Extension…")
+            return _do_browser_update()
+        raise
+
+
 def start_update_book_job(
     book_id: int,
     epub_path: Path,
@@ -1467,6 +1540,7 @@ def start_update_book_job(
     source_url: str = "",
     book_title: str = "",
     library_mode: str = "calibre",
+    browser_fetch_fn=None,
 ) -> str:
     job_id = str(uuid.uuid4())[:8]
     job = {
@@ -1501,14 +1575,26 @@ def start_update_book_job(
     def worker():
         tmp_root = Path(tempfile.mkdtemp(prefix="inkvault_update_"))
         try:
-            log("Aktualisiere bestehende EPUB per FanFicFare (-u)...")
-            updated_epub = update_epub_with_fanficfare(epub_path, tmp_root, source_url=source_url, on_log=log, on_progress=set_sub)
+            updated_epub, new_cover_bytes = _update_single_book_with_fallback(
+                epub_path=epub_path,
+                tmp_dir=tmp_root,
+                source_url=source_url,
+                book_title=book_title,
+                on_log=log,
+                on_progress=set_sub,
+                browser_fetch_fn=browser_fetch_fn,
+            )
             if library_mode == "standalone":
                 log("Ersetze EPUB in-place in der eigenständigen InkVault-Bibliothek...")
                 import_epub_into_standalone(updated_epub, lib_path, replace_book_id=book_id)
             else:
                 log("Ersetze EPUB in-place in Calibre (Leseposition bleibt erhalten)...")
                 import_epub_into_calibre(updated_epub, lib_path, replace_book_id=book_id)
+                if new_cover_bytes and len(new_cover_bytes) >= 400:
+                    try:
+                        (epub_path.parent / "cover.jpg").write_bytes(new_cover_bytes)
+                    except Exception:
+                        pass
             with JOBS_LOCK:
                 job["updatedBookIds"].append(book_id)
                 job["completed"] = 1
@@ -1538,6 +1624,7 @@ def start_update_all_job(
     targets: list[dict[str, Any]],
     lib_path: Path,
     library_mode: str = "calibre",
+    browser_fetch_fn=None,
 ) -> str:
     job_id = str(uuid.uuid4())[:8]
     job = {
@@ -1586,11 +1673,24 @@ def start_update_all_job(
                 try:
                     item_dir = tmp_root / f"item_{idx}"
                     item_dir.mkdir(parents=True, exist_ok=True)
-                    updated_epub = update_epub_with_fanficfare(epub_path, item_dir, source_url=src_url, on_log=log, on_progress=set_sub)
+                    updated_epub, new_cover_bytes = _update_single_book_with_fallback(
+                        epub_path=epub_path,
+                        tmp_dir=item_dir,
+                        source_url=src_url,
+                        book_title=title,
+                        on_log=log,
+                        on_progress=set_sub,
+                        browser_fetch_fn=browser_fetch_fn,
+                    )
                     if library_mode == "standalone":
                         import_epub_into_standalone(updated_epub, lib_path, replace_book_id=bid)
                     else:
                         import_epub_into_calibre(updated_epub, lib_path, replace_book_id=bid)
+                        if new_cover_bytes and len(new_cover_bytes) >= 400:
+                            try:
+                                (epub_path.parent / "cover.jpg").write_bytes(new_cover_bytes)
+                            except Exception:
+                                pass
                     with JOBS_LOCK:
                         job["updatedBookIds"].append(bid)
                     log(f"[{idx}/{len(targets)}] ✅ „{title}“ aktualisiert.")

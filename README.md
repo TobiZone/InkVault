@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.3)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.4)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -51,7 +51,7 @@ Ich wollte einen Reader, der bei langen Webnovels (1.000+ Kapitel) nicht laggt, 
 - **Online-Katalog („🌐 Entdecken“) & EPUB-Sicherheitscheck:** Durchsuche direkt in InkVault über 70.000 kostenlose, gemeinfreie E-Books (**Project Gutenberg**, **Standard Ebooks**, **Internet Archive**) sowie **eigene OPDS-Feeds** und importiere sie mit 1 Klick – inklusive automatischem EPUB-Sicherheitscheck (ZIP-Bomb-, Pfad-, Datei- & Script-Bereinigung).
 - **Web-Importer & All-in-One Browser-Extension:** Links von SpaceBattles, Sufficient Velocity, AO3 (inkl. Login-geschützter Storys & ganzer Reihen), Questionable Questing (inkl. Login-Threads), RoyalRoad, ScribbleHub u. a. werden direkt als EPUB geladen. Über den zentralen Button der Browser-Extension greift bei Seiten wie FanFiction.net, Reddit (`r/HFY`), Webnovel oder beliebigen anderen Webseiten automatisch ein eingebauter Browser-Kapitel-Fallback über deine aktive Browser-Session.
 - **Lokaler Datei-Import & Drag & Drop:** Über *+ Importieren → Dateien wählen…* oder einfach per **Drag & Drop** ins App-Fenster lassen sich lokale E-Books aller unterstützten Formate direkt hinzufügen.
-- **In-Place Kapitel- & Sequel-Updates (Popup):** Über den `↻`-Button an einem Buch – oder per **„↻ Alle Kapitel prüfen“** im eigenen Update-Popup mit Live-Fortschrittsbalken – werden neue Kapitel direkt in die bestehenden EPUBs geschrieben. Über **„✨ Nach neuen Sequels suchen“** stößt die Desktop-App direkt die InkVault Browser-Extension im Hintergrund an, findet neue Folgebände (auch hinter Cloudflare-geschützten Foren wie SpaceBattles) und importiert ausgewählte Sequels per 1-Klick direkt in die passende Serie.
+- **In-Place Kapitel- & Sequel-Updates (Popup):** Über den `↻`-Button an einem Buch – oder per **„↻ Alle Kapitel prüfen“** im eigenen Update-Popup mit Live-Fortschrittsbalken – werden neue Kapitel direkt in die bestehenden EPUBs geschrieben. Bei Seiten ohne direkten FanFicFare-Support (oder wenn ein Server blockiert) öffnet InkVault automatisch einen einzelnen Hintergrund-Tab über die Browser-Extension (ohne gespeicherte Browser-Tabs anzufassen), lädt die aktuellen Kapitel inkl. Cover und schließt den Hilfs-Tab danach wieder. Über **„Nach neuen Sequels suchen“** findet die Extension zudem neue Folgebände und importiert sie direkt in die passende Serie.
 
 ---
 

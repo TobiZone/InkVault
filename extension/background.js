@@ -1221,7 +1221,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   if (msg.type === "SMART_SEND_TABS") {
     activeJobState = { running: true, cancelled: false, pct: 5, message: "Starte Analyse…" };
-    extLog(`=== NEW RUN (v1.9.3) tabs=${(msg.tabs || []).length} ===`, true);
+    extLog(`=== NEW RUN (v1.9.4) tabs=${(msg.tabs || []).length} ===`, true);
     sendResponse({ ok: true, started: true });
 
     (async () => {
@@ -1403,6 +1403,55 @@ async function handleDesktopBridgeTab(tabId, url) {
     const task = await r.json();
     if (!task || !Array.isArray(task.urls) || !task.urls.length) return;
 
+    // Mode 1: Chapter-Update fallback (opens 1 temporary background tab, never touches saved/existing tabs!)
+    if (task.action === "update_book") {
+      let tempTab = null;
+      try {
+        await postProgress(8, "🌐 Öffne Story-Seite im Hintergrund-Tab (gespeicherte Tabs bleiben unberührt)…", "scanning");
+        tempTab = await chrome.tabs.create({ url: task.urls[0], active: false });
+        // Wait for page load + brief settle for AJAX chapter lists (e.g. Madara/BcatNovel)
+        for (let w = 0; w < 48; w++) {
+          await new Promise(res => setTimeout(res, 250));
+          try {
+            const tInfo = await chrome.tabs.get(tempTab.id);
+            if (tInfo && tInfo.status === "complete") break;
+          } catch { break; }
+        }
+        await new Promise(res => setTimeout(res, 1800));
+        const liveTab = await chrome.tabs.get(tempTab.id);
+        await postProgress(12, "📖 Lese aktualisierte Kapitel über Browser-Extension…", "scanning");
+        const book = await fetchBrowserBookFromTab(liveTab, async (pct, message) => {
+          await postProgress(pct, message, "scanning");
+        });
+        if (!book || !book.chapters || !book.chapters.length) {
+          await fetch(`${READER_URL}/api/ext/task/${encodeURIComponent(scanId)}/complete`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ error: "Konnte keine Kapitel auf der Seite finden." })
+          });
+        } else {
+          await postProgress(96, `📦 Sende ${book.chapters.length} Kapitel an InkVault…`, "scanning");
+          await fetch(`${READER_URL}/api/ext/task/${encodeURIComponent(scanId)}/complete`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ browserBook: book })
+          });
+        }
+      } catch (err) {
+        await fetch(`${READER_URL}/api/ext/task/${encodeURIComponent(scanId)}/complete`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ error: String(err?.message || err) })
+        }).catch(() => {});
+      } finally {
+        if (tempTab?.id) {
+          try { await chrome.tabs.remove(tempTab.id).catch(() => {}); } catch {}
+        }
+      }
+      return;
+    }
+
+    // Mode 2: XenForo Sequel Scan
     await postProgress(10, "🔗 Browser-Extension verbunden — starte Sequel-Scan…", "scanning");
 
     const { tabHtmlByUrl, cookiesByDomain } = await scanXenforoSequels(
