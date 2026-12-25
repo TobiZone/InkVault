@@ -78,7 +78,7 @@ def register_windows_uninstaller(install_dir: Path, exe_path: Path, uninst_bat: 
     key_path = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\InkVault"
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, key_path) as key:
         winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, "InkVault")
-        winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, "1.8.4")
+        winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, "1.9.0")
         winreg.SetValueEx(key, "Publisher", 0, winreg.REG_SZ, "InkVault")
         winreg.SetValueEx(key, "InstallLocation", 0, winreg.REG_SZ, str(install_dir))
         winreg.SetValueEx(key, "DisplayIcon", 0, winreg.REG_SZ, str(exe_path))
@@ -250,7 +250,7 @@ def run_silent_update(install_dir: Path):
             shutil.copytree(inner_ext, top_ext)
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Uninstall\InkVault", 0, winreg.KEY_SET_VALUE) as key:
-                winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, "1.8.4")
+                winreg.SetValueEx(key, "DisplayVersion", 0, winreg.REG_SZ, "1.9.0")
         except Exception:
             pass
 

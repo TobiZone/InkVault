@@ -331,6 +331,23 @@
     box-shadow: 0 10px 30px rgba(0,0,0,0.5);
   }
   body:has(.modal-backdrop:not(.hidden)) { overflow: hidden !important; }
+  .tour-shade { position: fixed; inset: 0; z-index: 940; background: transparent; }
+  .tour-ring {
+    position: fixed; z-index: 945; border-radius: 10px; pointer-events: none;
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.76), 0 0 0 2px #38bdf8, 0 0 22px rgba(56, 189, 248, 0.55);
+    transition: top .22s ease, left .22s ease, width .22s ease, height .22s ease;
+  }
+  .tour-card {
+    position: fixed; z-index: 960; width: 320px; max-width: calc(100vw - 24px);
+    background: var(--surface); border: 1px solid var(--accent); border-radius: 14px;
+    padding: 14px 15px; box-shadow: 0 20px 55px rgba(0,0,0,0.9);
+    display: flex; flex-direction: column; gap: 9px;
+  }
+  .tour-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .tour-step-badge { font-size: 11px; font-weight: 700; color: var(--accent); background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.35); padding: 2px 8px; border-radius: 999px; }
+  .tour-title { font-size: 14.5px; font-weight: 700; color: var(--text); }
+  .tour-desc { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+  .tour-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
 </style>
 </head>
 <body>
@@ -550,7 +567,7 @@
       <div class="info-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <strong>📊 Deine Mobile-Lesestatistik</strong>
-          <span style="font-size:11px;font-family:monospace;">v1.8.4</span>
+          <span style="font-size:11px;font-family:monospace;">v1.9.0</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-books" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Bücher</div></div>
@@ -828,6 +845,22 @@
 <div id="mob-ctx-menu" class="ctx-menu hidden"></div>
 
 <div id="toast" class="toast hidden"></div>
+
+<!-- ==================== INTERACTIVE MOBILE SPOTLIGHT TOUR ==================== -->
+<div id="mob-tour-shade" class="tour-shade hidden"></div>
+<div id="mob-tour-ring" class="tour-ring hidden"></div>
+<div id="mob-tour-card" class="tour-card hidden">
+  <div class="tour-head">
+    <span id="mob-tour-badge" class="tour-step-badge">Schritt 1 / 6</span>
+    <button id="mob-tour-close" class="btn btn-sm">✕</button>
+  </div>
+  <div id="mob-tour-title" class="tour-title"></div>
+  <div id="mob-tour-desc" class="tour-desc"></div>
+  <div class="tour-foot">
+    <button id="mob-tour-prev" class="btn btn-sm">← Zurück</button>
+    <button id="mob-tour-next" class="btn btn-primary btn-sm">Weiter →</button>
+  </div>
+</div>
 
 <script>
 (() => {
@@ -2777,7 +2810,7 @@
   window.addEventListener("scroll", closeMobContextMenu, { passive: true });
 
   // ==================== MOBILE AUTO-UPDATE CHECK & STATS ====================
-  const MOBILE_VERSION = "1.8.4";
+  const MOBILE_VERSION = "1.9.0";
   let mobLatestRel = null;
   function parseVer(v) {
     return (String(v || "").match(/\d+/g) || ["0"]).slice(0, 4).map(Number);
@@ -2866,58 +2899,121 @@
     });
   });
 
-  // ==================== FIRST-START TUTORIAL ====================
-  const MOB_TUT_SLIDES = [
+  // ==================== INTERACTIVE MOBILE SPOTLIGHT TOUR ====================
+  const MOB_TOUR_STEPS = [
     {
-      icon: "📚",
-      title: "Willkommen in InkVault!",
-      desc: "Dein schneller AMOLED-Reader für Webnovels & E-Books. Alle Bücher bleiben zu 100 % privat und offline direkt auf deinem Gerät gespeichert.",
-      chips: ["100 % Privat & Offline", "AMOLED Schwarz", "EPUB · FB2 · PDF · TXT · HTML · MD"]
+      sel: "#book-grid",
+      fallbackSel: "#empty-box",
+      title: "📚 Dein Bücherregal",
+      desc: "Hier werden alle deine Bücher und automatischen Serien-Ordner angezeigt – 100 % privat & offline auf deinem Gerät. Tippe auf ein Buch zum Lesen oder nutze ✎ zum Bearbeiten."
     },
     {
-      icon: "🎨",
-      title: "Volle Typografie-Freiheit",
-      desc: "Tippe im Buch auf ⚙, um Schriftart (auch eigene System-Fonts), Größe, Zeilen-/Absatz-/Buchstaben- & Wortabstand, Blocksatz und Bionic Reading frei einzustellen.",
-      chips: ["Eigene Schriftarten", "Alle Abstände frei", "Bionic Reading"]
+      sel: "#lib-search",
+      title: "🔍 Suche & Sortierung",
+      desc: "Durchsuche deine Bibliothek blitzschnell nach Titel oder Autor und sortiere nach Zuletzt gelesen, Fortschritt oder A–Z."
     },
     {
-      icon: "🔊",
-      title: "Vorlesen, Auto-Scroll & Markierungen",
-      desc: "Lass dir Kapitel per TTS (🔊) inkl. Schlaf-Timer vorlesen, nutze Auto-Scroll (⏬) oder markiere Textstellen in 5 Farben inkl. Notizen.",
-      chips: ["🔊 Offline-Vorleser", "⏱ Schlaf-Timer", "🖍 5 Highlight-Farben"]
+      sel: "#filter-pills",
+      title: "📁 Filter & Sammlungen",
+      desc: "Filtere nach Am Lesen, Ungelesen, Fertig oder Favoriten und organisiere deine Bücher in eigenen Sammlungs- & Serien-Ordnern."
     },
     {
-      icon: "📁",
-      title: "Sammlungen & Buch-Verwaltung",
-      desc: "Organisiere deine Bibliothek in eigenen Regalen (Leseliste, Pausiert, Re-Read …) und bearbeite Titel, Autor oder Cover direkt über ✎.",
-      chips: ["Eigene Regale", "✎ Cover & Metadaten", "★ Favoriten & Filter"]
+      sel: "#open-import-btn",
+      title: "➕ E-Books importieren",
+      desc: "Importiere EPUB-, PDF-, FB2-, TXT-, HTML- oder Markdown-Dateien direkt von deinem Handy oder Tablet."
     },
     {
-      icon: "⇄",
-      title: "2-Wege-WLAN-Sync mit PC/Mac",
-      desc: "Synchronisiere Lesestände, Lesezeichen, Markierungen, Sammlungen und komplette E-Books kabellos im eigenen WLAN mit InkVault Desktop – oder per JSON-Backup.",
-      chips: ["QR-Code + PIN", "Smart Merge", "JSON-Backup v2"]
+      sel: "#open-sync-btn",
+      title: "⇄ 2-Wege-WLAN-Sync & Backup",
+      desc: "Synchronisiere Bücher, Lesestände, Lesezeichen und Markierungen per QR-Code + PIN kabellos mit InkVault Desktop – oder nutze JSON-Backups."
+    },
+    {
+      sel: "#nav-info-btn",
+      title: "❓ Anleitung, Statistik & Tour",
+      desc: "Hier findest du deine Lesestatistik, App-Updates, Reader-Tipps (Typografie, Vorleser, Markierungen) und kannst diese Tour jederzeit wiederholen!"
     }
   ];
-  let mobTutStep = 0;
-  function renderMobTut() {
-    const s = MOB_TUT_SLIDES[mobTutStep];
+
+  let mobTourActive = false;
+  let mobTourIdx = 0;
+  const mobTourShade = document.getElementById("mob-tour-shade");
+  const mobTourRing = document.getElementById("mob-tour-ring");
+  const mobTourCard = document.getElementById("mob-tour-card");
+
+  function positionMobTour() {
+    if (!mobTourActive) return;
+    const step = MOB_TOUR_STEPS[mobTourIdx];
+    let target = document.querySelector(step.sel);
+    if ((!target || target.classList.contains("hidden") || target.getBoundingClientRect().height < 8) && step.fallbackSel) {
+      target = document.querySelector(step.fallbackSel) || target;
+    }
+    if (!target) return;
+    const r = target.getBoundingClientRect();
+    const pad = 5;
+    const top = Math.max(4, r.top - pad);
+    const left = Math.max(4, r.left - pad);
+    const width = Math.min(window.innerWidth - left - 4, Math.max(36, r.width + pad * 2));
+    const height = Math.min(window.innerHeight - top - 4, Math.min(Math.max(36, r.height + pad * 2), window.innerHeight * 0.42));
+    mobTourRing.style.top = `${top}px`;
+    mobTourRing.style.left = `${left}px`;
+    mobTourRing.style.width = `${width}px`;
+    mobTourRing.style.height = `${height}px`;
+
+    const cardW = Math.min(320, window.innerWidth - 24);
+    mobTourCard.style.width = `${cardW}px`;
+    const cardH = mobTourCard.offsetHeight || 170;
+    let cTop = top + height + 12;
+    if (cTop + cardH > window.innerHeight - 14) cTop = Math.max(12, top - cardH - 12);
+    const cLeft = Math.max(12, Math.min(window.innerWidth - cardW - 12, left));
+    mobTourCard.style.top = `${cTop}px`;
+    mobTourCard.style.left = `${cLeft}px`;
+  }
+
+  function renderMobTourStep() {
+    const step = MOB_TOUR_STEPS[mobTourIdx];
+    document.getElementById("mob-tour-badge").textContent = `Schritt ${mobTourIdx + 1} / ${MOB_TOUR_STEPS.length}`;
+    document.getElementById("mob-tour-title").textContent = step.title;
+    document.getElementById("mob-tour-desc").textContent = step.desc;
+    document.getElementById("mob-tour-prev").classList.toggle("hidden", mobTourIdx === 0);
+    document.getElementById("mob-tour-next").textContent = mobTourIdx === MOB_TOUR_STEPS.length - 1 ? "✅ Fertig!" : "Weiter →";
+    requestAnimationFrame(positionMobTour);
+    setTimeout(positionMobTour, 150);
+  }
+
+  function startMobTour(idx = 0) {
+    document.getElementById("mob-tut-modal").classList.add("hidden");
+    mobTourActive = true;
+    mobTourIdx = idx;
+    mobTourShade.classList.remove("hidden");
+    mobTourRing.classList.remove("hidden");
+    mobTourCard.classList.remove("hidden");
+    renderMobTourStep();
+  }
+
+  function stopMobTour() {
+    mobTourActive = false;
+    mobTourShade.classList.add("hidden");
+    mobTourRing.classList.add("hidden");
+    mobTourCard.classList.add("hidden");
+    APP_STATE.tutorial_dismissed = true;
+    saveLocalState();
+  }
+
+  function openMobTut(directTour = false) {
+    if (directTour) { startMobTour(0); return; }
     document.getElementById("mob-tut-host").innerHTML = `
       <div class="tut-stage">
-        <div class="tut-hero">${s.icon}</div>
-        <div class="tut-title">${escapeHtml(s.title)}</div>
-        <div class="tut-desc">${escapeHtml(s.desc)}</div>
-        <div class="tut-chips">${s.chips.map(c => `<span>${escapeHtml(c)}</span>`).join("")}</div>
+        <div class="tut-hero">🚀</div>
+        <div class="tut-title">Willkommen in InkVault!</div>
+        <div class="tut-desc">Möchtest du eine kurze, interaktive Führung durch alle Funktionen von InkVault Mobile machen?</div>
+        <div class="tut-chips"><span>Interaktive Tour</span><span>100 % Offline</span><span>Jederzeit wiederholbar</span></div>
       </div>
     `;
-    document.getElementById("mob-tut-dots").innerHTML = MOB_TUT_SLIDES.map((_, i) => `<div class="tut-dot ${i === mobTutStep ? "active" : ""}"></div>`).join("");
-    document.getElementById("mob-tut-prev").classList.toggle("hidden", mobTutStep === 0);
-    document.getElementById("mob-tut-next").textContent = mobTutStep === MOB_TUT_SLIDES.length - 1 ? "✅ Loslegen" : "Weiter →";
-  }
-  function openMobTut(step = 0) {
-    mobTutStep = step;
+    document.getElementById("mob-tut-dots").innerHTML = "";
+    document.getElementById("mob-tut-prev").classList.remove("hidden");
+    document.getElementById("mob-tut-prev").textContent = "Überspringen";
+    document.getElementById("mob-tut-next").textContent = "🚀 Tour starten";
     document.getElementById("mob-tut-dont-show").checked = true;
-    renderMobTut();
     document.getElementById("mob-tut-modal").classList.remove("hidden");
   }
   function closeMobTut() {
@@ -2928,14 +3024,18 @@
     document.getElementById("mob-tut-modal").classList.add("hidden");
   }
   document.getElementById("mob-tut-close").addEventListener("click", closeMobTut);
-  document.getElementById("mob-tut-prev").addEventListener("click", () => { if (mobTutStep > 0) { mobTutStep--; renderMobTut(); } });
-  document.getElementById("mob-tut-next").addEventListener("click", () => {
-    if (mobTutStep < MOB_TUT_SLIDES.length - 1) { mobTutStep++; renderMobTut(); }
-    else closeMobTut();
+  document.getElementById("mob-tut-prev").addEventListener("click", closeMobTut);
+  document.getElementById("mob-tut-next").addEventListener("click", () => startMobTour(0));
+  document.getElementById("mob-tour-close").addEventListener("click", stopMobTour);
+  document.getElementById("mob-tour-prev").addEventListener("click", () => { if (mobTourIdx > 0) { mobTourIdx--; renderMobTourStep(); } });
+  document.getElementById("mob-tour-next").addEventListener("click", () => {
+    if (mobTourIdx < MOB_TOUR_STEPS.length - 1) { mobTourIdx++; renderMobTourStep(); }
+    else stopMobTour();
   });
+  window.addEventListener("resize", positionMobTour);
   document.getElementById("mob-open-tut-btn").addEventListener("click", () => {
     document.getElementById("info-modal").classList.add("hidden");
-    openMobTut(0);
+    openMobTut(true);
   });
   document.getElementById("mob-sort-dir-btn").addEventListener("click", () => {
     mobSortDesc = !mobSortDesc;
@@ -2947,7 +3047,7 @@
   initSyncParams();
   loadLibrary();
   if (!APP_STATE.tutorial_dismissed && !new URLSearchParams(location.search).get("pin")) {
-    setTimeout(() => openMobTut(0), 250);
+    setTimeout(() => openMobTut(false), 250);
   }
   setTimeout(() => checkMobUpdate(false), 2000);
   // Auto-open sync modal if launched straight from PC QR code (?pin=XXXX)

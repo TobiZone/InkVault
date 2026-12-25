@@ -717,6 +717,25 @@
   .top-menu-item-title { font-size: 13px; font-weight: 600; }
   .top-menu-item-sub { font-size: 11px; color: var(--muted); }
   .top-menu-sep { height: 1px; background: var(--border); margin: 4px 6px; }
+  .tour-shade { position: fixed; inset: 0; z-index: 940; background: transparent; }
+  .tour-ring {
+    position: fixed; z-index: 945; border-radius: 10px; pointer-events: none;
+    box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.74), 0 0 0 2px #38bdf8, 0 0 26px rgba(56, 189, 248, 0.55);
+    transition: top .22s ease, left .22s ease, width .22s ease, height .22s ease;
+  }
+  .tour-card {
+    position: fixed; z-index: 960; width: 350px; max-width: calc(100vw - 24px);
+    background: var(--surface); border: 1px solid var(--accent); border-radius: 14px;
+    padding: 16px 17px; box-shadow: 0 22px 60px rgba(0,0,0,0.88);
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .tour-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .tour-step-badge { font-size: 11px; font-weight: 700; color: var(--accent); background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.35); padding: 2px 8px; border-radius: 999px; }
+  .tour-title { font-size: 15px; font-weight: 700; color: var(--text); }
+  .tour-desc { font-size: 13px; color: var(--muted); line-height: 1.5; }
+  .tour-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 2px; }
+  .tour-interactive-target { position: relative !important; z-index: 955 !important; }
+  .tour-menu-elevated { z-index: 955 !important; }
 </style>
 </head>
 <body>
@@ -1060,7 +1079,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.8.4</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.9.0</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -1143,6 +1162,22 @@
         <button id="cat-more-btn" class="btn">⬇ Mehr Bücher laden…</button>
       </div>
     </div>
+  </div>
+</div>
+
+<!-- ==================== INTERACTIVE SPOTLIGHT TOUR ==================== -->
+<div id="tour-shade" class="tour-shade hidden"></div>
+<div id="tour-ring" class="tour-ring hidden"></div>
+<div id="tour-card" class="tour-card hidden">
+  <div class="tour-head">
+    <span id="tour-step-badge" class="tour-step-badge">Schritt 1 / 13</span>
+    <button id="tour-close-btn" class="btn" style="padding:3px 8px;font-size:12px;">✕</button>
+  </div>
+  <div id="tour-title" class="tour-title"></div>
+  <div id="tour-desc" class="tour-desc"></div>
+  <div class="tour-foot">
+    <button id="tour-prev-btn" class="btn" style="padding:6px 11px;font-size:12.5px;">← Zurück</button>
+    <button id="tour-next-btn" class="btn btn-primary" style="padding:6px 13px;font-size:12.5px;">Weiter →</button>
   </div>
 </div>
 
@@ -3065,7 +3100,7 @@
     else if (currentBook && e.key.toLowerCase() === "v") toggleTTSBar();
   });
 
-  // ==================== ANIMATED BASICS TUTORIAL & FAQ ====================
+  // ==================== INTERACTIVE SPOTLIGHT TOUR & WELCOME POPUP ====================
   const tutorialModal = document.getElementById("tutorial-modal");
   const tutStageHost = document.getElementById("tut-stage-host");
   const tutDots = document.getElementById("tut-dots");
@@ -3074,67 +3109,235 @@
   const tutNextBtn = document.getElementById("tut-next-btn");
   const faqModal = document.getElementById("faq-modal");
 
-  let tutorialShownThisSession = false;
-  let tutStep = 0;
+  const tourShade = document.getElementById("tour-shade");
+  const tourRing = document.getElementById("tour-ring");
+  const tourCard = document.getElementById("tour-card");
+  const tourStepBadge = document.getElementById("tour-step-badge");
+  const tourTitleEl = document.getElementById("tour-title");
+  const tourDescEl = document.getElementById("tour-desc");
+  const tourPrevBtn = document.getElementById("tour-prev-btn");
+  const tourNextBtn = document.getElementById("tour-next-btn");
+  const tourCloseBtn = document.getElementById("tour-close-btn");
 
-  const TUT_SLIDES = [
+  let tutorialShownThisSession = false;
+  let tourActive = false;
+  let tourIdx = 0;
+  let activeInteractiveEl = null;
+
+  const TOUR_STEPS = [
     {
-      icon: "📚",
-      title: "Willkommen in InkVault!",
-      desc: "Dein schneller AMOLED-Reader für Webnovels & E-Books (EPUB, FB2, PDF, TXT, HTML, MD). Kein Hintergrunddienst — sobald du das Fenster schließt, ist alles sofort aus.",
-      chips: ["AMOLED Darkmode", "Multi-Format", "0 % Hintergrundlast"]
+      sel: "#books-grid",
+      title: "📚 Dein Bücherregal",
+      desc: "Hier werden alle deine Bücher und automatischen Serien-Ordner angezeigt. Ein Klick öffnet das Buch im AMOLED-Reader – ein Rechtsklick öffnet alle Buch-Aktionen (Bearbeiten, Cover, Update & Löschen)."
     },
     {
-      icon: "🎨",
-      title: "Volle Typografie-Freiheit & Vorleser",
-      desc: "Im Buch kannst du unter ⚙ (S) Schriftart (auch eigene System-Fonts), Größe, alle Abstände, Blocksatz & Bionic Reading frei einstellen – dazu Offline-TTS (V) mit Schlaf-Timer & Auto-Scroll (A).",
-      chips: ["Eigene Schriftarten", "🔊 Vorlesen (V)", "⏬ Auto-Scroll (A)", "Bionic Reading"]
+      sel: "#collection-bar",
+      title: "📁 Filter, Serien-Ordner & Sammlungen",
+      desc: "Hier filterst du nach Status (Am Lesen, Favoriten), schaltest automatische Serien-Ordner ein oder aus und verwaltest deine eigenen Sammlungs-Ordner."
     },
     {
-      icon: "🖍",
-      title: "Markierungen, Lesezeichen & Volltextsuche",
-      desc: "Markiere Textstellen in 5 Farben inkl. Notizen, setze Lesezeichen (B), durchsuche das ganze Buch (Strg+K) und wechsle im Zen-Vollbild (F) nahtlos zu Band #2.",
-      chips: ["🖍 5 Highlight-Farben", "Strg+K Suche", "🔖 Lesezeichen (B)", "→ Smooth Band #2"]
+      sel: "#book-search",
+      title: "🔍 Suchleiste",
+      desc: "Tippe hier einfach einen Buchtitel, Autor oder Seriennamen ein, um deine Bibliothek sofort zu filtern."
     },
     {
-      icon: "📁",
-      title: "Sammlungen, Buch-Verwaltung & Story-Import",
-      desc: "Organisiere Bücher in eigenen Regalen, bearbeite Titel/Autor/Cover direkt über ✎, ziehe E-Books per Drag & Drop ins Fenster oder importiere ganze Reihen per Link / Browser-Extension.",
-      chips: ["Eigene Regale", "✎ Bearbeiten & Löschen", "Drag & Drop", "↻ Alle Kapitel prüfen"]
+      sel: "#open-import-btn",
+      title: "➕ Bücher & Webnovels importieren",
+      desc: "Importiere lokale E-Books (EPUB, PDF, FB2, TXT, HTML, MD – auch per Drag & Drop) oder Webnovels per Link & Browser-Extension. Tipp: Nach einem InkVault-Update einfach den Browser einmal neu starten (oder unter chrome://extensions / opera://extensions kurz auf ↻ klicken), damit die Extension ebenfalls aktualisiert wird."
     },
     {
-      icon: "🧩",
-      title: "Browser-Extension (Webnovels mit 1 Klick)",
-      desc: "Öffne eine Story oder ein Kapitelverzeichnis im Browser (SpaceBattles, AO3, QQ, RoyalRoad, FanFiction.net, Reddit, Webnovel) und klicke im InkVault-Extension-Popup auf „⬇ An InkVault senden“ – inkl. Login-Session, Sequels & automatischem Fallback. Nach einem InkVault-Update einfach den Browser einmal komplett schließen & neu starten (oder unter chrome://extensions bzw. opera://extensions kurz auf ↻ klicken), damit die Extension ebenfalls neu geladen wird.",
-      chips: ["1-Klick-Import", "Login-Sessions (AO3/QQ)", "✨ Sequel-Suche", "↻ Update per Browser-Neustart"]
+      sel: "#open-lansync-btn",
+      title: "📱 WLAN-Sync für alle Geräte",
+      desc: "Synchronisiere Bücher, Lesestände, Lesezeichen und Markierungen per QR-Code + PIN in beide Richtungen zwischen PC, Handy & Tablet – komplett lokal im WLAN ohne Cloud."
     },
     {
-      icon: "📱",
-      title: "2-Wege-WLAN-Sync, Calibre & Backup",
-      desc: "Synchronisiere Bücher, Lesestände, Markierungen & Sammlungen per QR-Code + PIN mit InkVault Mobile (Android/iOS), wechsle jederzeit zwischen Calibre & Eigenständig und sichere alles per JSON-Backup.",
-      chips: ["📱 2-Wege-WLAN-Sync", "Calibre ↔ Eigenständig", "JSON-Backup v2"]
+      sel: "#open-backup-btn",
+      title: "⚙ Einstellungen, Bibliothek & Backup",
+      desc: "Hier wechselst du jederzeit zwischen Calibre und eigenständiger Bibliothek, erstellst JSON-Backups und siehst deine persönliche Lesestatistik."
+    },
+    {
+      sel: "#top-menu-btn",
+      title: "☰ Hauptmenü — jetzt anklicken!",
+      desc: "Klicke jetzt direkt auf „☰ Menü ▾“ (oder unten auf „Weiter“), um die weiteren Funktionen kennenzulernen!",
+      interactiveClick: true
+    },
+    {
+      sel: "#open-catalog-btn",
+      title: "🌐 Online-Katalog (Entdecken)",
+      desc: "Durchsuche über 70.000 kostenlose E-Books bei Project Gutenberg, Standard Ebooks, Internet Archive (inkl. aufklappbarer Multi-EPUB-Sammlungen) sowie eigene OPDS-Feeds – jedes Buch wird vor dem Import automatisch auf Sicherheit geprüft.",
+      keepMenuOpen: true,
+      preferSide: "left"
+    },
+    {
+      sel: "#menu-updates-btn",
+      title: "↻ Kapitel & Sequels prüfen",
+      desc: "Prüft alle laufenden Storys (sobald eine Quell-URL hinterlegt ist) auf neue Kapitel – und sucht über die Browser-Extension direkt nach neu erschienenen Fortsetzungen / Sequels.",
+      keepMenuOpen: true,
+      preferSide: "left"
+    },
+    {
+      sel: "#refresh-lib-btn",
+      title: "🔄 Bibliothek neu einlesen",
+      desc: "Lädt deinen Bibliotheksordner und alle Cover jederzeit frisch neu ein.",
+      keepMenuOpen: true,
+      preferSide: "left"
+    },
+    {
+      sel: "#menu-tutorial-btn",
+      title: "🎓 Basis-Tutorial wiederholen",
+      desc: "Falls du später nochmal etwas nachschauen möchtest, kannst du diese geführte Tour hier jederzeit erneut starten.",
+      keepMenuOpen: true,
+      preferSide: "left"
+    },
+    {
+      sel: "#open-faq-btn",
+      title: "❓ Hilfe & FAQ",
+      desc: "Alle Tastenkürzel, unterstützten Formate, Reader-Features (Typografie, Vorleser, Markierungen) und Antworten auf häufige Fragen auf einen Blick.",
+      keepMenuOpen: true,
+      preferSide: "left"
+    },
+    {
+      sel: "#menu-app-update-btn",
+      title: "✨ Manuell nach App-Updates suchen",
+      desc: "InkVault prüft zwar schon automatisch im Hintergrund auf neue Versionen – hier kannst du aber jederzeit auch manuell nachsehen. Viel Spaß beim Lesen!",
+      keepMenuOpen: true,
+      preferSide: "left"
     }
   ];
 
-  function renderTutSlide() {
-    const s = TUT_SLIDES[tutStep];
-    tutStageHost.innerHTML = `
-      <div class="tut-stage" key="${tutStep}">
-        <div class="tut-hero">${s.icon}</div>
-        <div class="tut-title">${escapeHtml(s.title)}</div>
-        <div class="tut-desc">${escapeHtml(s.desc)}</div>
-        <div class="tut-demo">${s.chips.map(c => `<span>• ${escapeHtml(c)}</span>`).join("")}</div>
-      </div>
-    `;
-    tutDots.innerHTML = TUT_SLIDES.map((_, i) => `<div class="tut-dot ${i === tutStep ? "active" : ""}"></div>`).join("");
-    tutPrevBtn.classList.toggle("hidden", tutStep === 0);
-    tutNextBtn.textContent = tutStep === TUT_SLIDES.length - 1 ? "✅ Abschließen" : "Weiter →";
+  function clearInteractiveHighlight() {
+    if (activeInteractiveEl) {
+      activeInteractiveEl.classList.remove("tour-interactive-target");
+      activeInteractiveEl = null;
+    }
   }
 
-  function openTutorial(startIdx = 0) {
-    tutStep = startIdx;
-    tutDontShow.checked = false;
-    renderTutSlide();
+  function positionSpotlight() {
+    if (!tourActive) return;
+    const step = TOUR_STEPS[tourIdx];
+    const target = document.querySelector(step.sel);
+    if (!target) return;
+
+    const r = target.getBoundingClientRect();
+    const pad = 6;
+    const top = Math.max(4, r.top - pad);
+    const left = Math.max(4, r.left - pad);
+    const width = Math.min(window.innerWidth - left - 4, r.width + pad * 2);
+    const height = Math.min(window.innerHeight - top - 4, Math.min(r.height + pad * 2, window.innerHeight * 0.55));
+
+    tourRing.style.top = `${top}px`;
+    tourRing.style.left = `${left}px`;
+    tourRing.style.width = `${Math.max(24, width)}px`;
+    tourRing.style.height = `${Math.max(24, height)}px`;
+
+    // Position floating explanation card without overlapping target or clipping off-screen
+    const cardW = Math.min(350, window.innerWidth - 24);
+    tourCard.style.width = `${cardW}px`;
+    const cardH = tourCard.offsetHeight || 190;
+    let cTop = top + height + 14;
+    let cLeft = left;
+
+    if (step.preferSide === "left") {
+      cLeft = left - cardW - 18;
+      cTop = Math.max(14, Math.min(window.innerHeight - cardH - 14, top - 10));
+      if (cLeft < 12) {
+        cLeft = Math.max(12, Math.min(window.innerWidth - cardW - 12, left));
+        cTop = Math.min(window.innerHeight - cardH - 14, top + height + 14);
+      }
+    } else {
+      if (cTop + cardH > window.innerHeight - 14) {
+        cTop = Math.max(14, top - cardH - 14);
+      }
+      cLeft = Math.max(12, Math.min(window.innerWidth - cardW - 12, cLeft));
+    }
+
+    tourCard.style.top = `${Math.max(12, cTop)}px`;
+    tourCard.style.left = `${Math.max(12, cLeft)}px`;
+  }
+
+  function renderTourStep() {
+    if (!tourActive) return;
+    clearInteractiveHighlight();
+    const step = TOUR_STEPS[tourIdx];
+    const menuDd = document.getElementById("top-menu-dropdown");
+
+    if (step.keepMenuOpen) {
+      menuDd?.classList.remove("hidden");
+      menuDd?.classList.add("tour-menu-elevated");
+    } else {
+      menuDd?.classList.add("hidden");
+      menuDd?.classList.remove("tour-menu-elevated");
+    }
+
+    const target = document.querySelector(step.sel);
+    if (target) {
+      target.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      if (step.interactiveClick) {
+        activeInteractiveEl = target;
+        target.classList.add("tour-interactive-target");
+      }
+    }
+
+    tourStepBadge.textContent = `Schritt ${tourIdx + 1} / ${TOUR_STEPS.length}`;
+    tourTitleEl.textContent = step.title;
+    tourDescEl.textContent = step.desc;
+    tourPrevBtn.classList.toggle("hidden", tourIdx === 0);
+    tourNextBtn.textContent = tourIdx === TOUR_STEPS.length - 1 ? "✅ Fertig!" : "Weiter →";
+
+    requestAnimationFrame(() => positionSpotlight());
+    setTimeout(positionSpotlight, 180);
+  }
+
+  function startSpotlightTour(startIndex = 0) {
+    tutorialModal.classList.add("hidden");
+    tourActive = true;
+    tourIdx = startIndex;
+    tourShade.classList.remove("hidden");
+    tourRing.classList.remove("hidden");
+    tourCard.classList.remove("hidden");
+    renderTourStep();
+  }
+
+  async function stopSpotlightTour(markDismissed = true) {
+    tourActive = false;
+    clearInteractiveHighlight();
+    const menuDd = document.getElementById("top-menu-dropdown");
+    menuDd?.classList.add("hidden");
+    menuDd?.classList.remove("tour-menu-elevated");
+    tourShade.classList.add("hidden");
+    tourRing.classList.add("hidden");
+    tourCard.classList.add("hidden");
+    if (markDismissed) {
+      await fetch("/api/settings", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tutorial_dismissed: true })
+      }).catch(() => {});
+    }
+  }
+
+  function openTutorial(startIdx = 0, directTour = false) {
+    if (directTour) {
+      startSpotlightTour(startIdx);
+      return;
+    }
+    tutDontShow.checked = true;
+    tutStageHost.innerHTML = `
+      <div class="tut-stage">
+        <div class="tut-hero">🚀</div>
+        <div class="tut-title">Willkommen in InkVault!</div>
+        <div class="tut-desc">Möchtest du eine kurze, interaktive Führung durch alle Funktionen der App machen (Bücherregal, Import, WLAN-Sync, Online-Katalog &amp; Menü)?</div>
+        <div class="tut-demo">
+          <span>• Interaktive Spotlight-Tour</span>
+          <span>• Alle Funktionen in 30 Sek.</span>
+          <span>• Jederzeit wiederholbar</span>
+        </div>
+      </div>
+    `;
+    tutDots.innerHTML = "";
+    tutPrevBtn.classList.remove("hidden");
+    tutPrevBtn.textContent = "Überspringen";
+    tutNextBtn.textContent = "🚀 Geführte Tour starten";
     tutorialModal.classList.remove("hidden");
   }
 
@@ -3149,12 +3352,17 @@
     }
   }
 
-  tutPrevBtn.addEventListener("click", () => { if (tutStep > 0) { tutStep--; renderTutSlide(); } });
-  tutNextBtn.addEventListener("click", () => {
-    if (tutStep < TUT_SLIDES.length - 1) { tutStep++; renderTutSlide(); }
-    else closeTutorial(true);
-  });
+  tutPrevBtn.addEventListener("click", () => closeTutorial(false));
+  tutNextBtn.addEventListener("click", () => startSpotlightTour(0));
   document.getElementById("tut-close-x").addEventListener("click", () => closeTutorial(false));
+
+  tourPrevBtn.addEventListener("click", () => { if (tourIdx > 0) { tourIdx--; renderTourStep(); } });
+  tourNextBtn.addEventListener("click", () => {
+    if (tourIdx < TOUR_STEPS.length - 1) { tourIdx++; renderTourStep(); }
+    else stopSpotlightTour(true);
+  });
+  tourCloseBtn.addEventListener("click", () => stopSpotlightTour(true));
+  window.addEventListener("resize", positionSpotlight);
 
   document.getElementById("open-faq-btn").addEventListener("click", () => faqModal.classList.remove("hidden"));
   document.getElementById("close-faq-btn").addEventListener("click", () => faqModal.classList.add("hidden"));
@@ -3164,11 +3372,11 @@
   });
   document.getElementById("replay-tutorial-from-settings").addEventListener("click", () => {
     backupModal.classList.add("hidden");
-    openTutorial(0);
+    openTutorial(0, true);
   });
   document.getElementById("replay-tutorial-from-faq").addEventListener("click", () => {
     faqModal.classList.add("hidden");
-    openTutorial(0);
+    openTutorial(0, true);
   });
 
   // ==================== LOCAL MULTI-FORMAT FILE IMPORT ====================
@@ -4699,19 +4907,25 @@
   // ==================== TOP MENU DROPDOWN ====================
   const topMenuBtn = document.getElementById("top-menu-btn");
   const topMenuDropdown = document.getElementById("top-menu-dropdown");
-  const closeTopMenu = () => topMenuDropdown?.classList.add("hidden");
+  const closeTopMenu = () => { if (!tourActive) topMenuDropdown?.classList.add("hidden"); };
   topMenuBtn?.addEventListener("click", (e) => {
     e.stopPropagation();
+    if (tourActive && TOUR_STEPS[tourIdx]?.interactiveClick) {
+      tourIdx++;
+      renderTourStep();
+      return;
+    }
     topMenuDropdown?.classList.toggle("hidden");
   });
   document.addEventListener("click", (e) => {
+    if (tourActive) return;
     if (topMenuDropdown && !topMenuDropdown.classList.contains("hidden") && !topMenuDropdown.contains(e.target) && e.target !== topMenuBtn) {
       closeTopMenu();
     }
   });
   topMenuDropdown?.querySelectorAll(".top-menu-item").forEach(btn => btn.addEventListener("click", closeTopMenu));
   document.getElementById("menu-updates-btn")?.addEventListener("click", openStoryUpdatesModal);
-  document.getElementById("menu-tutorial-btn")?.addEventListener("click", () => openTutorial(0));
+  document.getElementById("menu-tutorial-btn")?.addEventListener("click", () => openTutorial(0, true));
   document.getElementById("menu-app-update-btn")?.addEventListener("click", () => checkForAppUpdate(true));
 
   // Poll gently for Opera GX extension pushes ONLY when window is focused
