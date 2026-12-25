@@ -5,7 +5,6 @@ build/
 dist/
 *.spec
 InkVault-Setup.exe
-AGENT_NOTES.md
 installer/build/
 installer/dist/
 installer/*.spec
