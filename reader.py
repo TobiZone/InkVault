@@ -51,7 +51,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "1.9.7"
+APP_VERSION = "1.9.8"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")

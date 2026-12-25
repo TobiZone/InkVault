@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.7)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.8)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -109,7 +109,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.7). Sie verbindet deinen Browser nahtlos mit InkVault.
+Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.8). Sie verbindet deinen Browser nahtlos mit InkVault.
 
 Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – mit Live-Verbindungsstatus, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `QQ`, `RR`, `FFN`, `Reddit` u. a.), Quick-Select (*„Nur Story-Tabs“*), Duplikat-Erkennung inkl. 1-Klick-*„↻ Neue Kapitel“*-Button, Live-Fortschritt beim Sofort-Import oder direktem HTML-Capture.
 
@@ -171,6 +171,9 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v1.9.8** (2026-12-25)
+- **Klick zum Ein-/Ausblenden der Reader-Leiste (Desktop):** Im Buch öffnet sich die obere Reader-Leiste jetzt nicht mehr nur beim Hochscrollen, sondern auch ganz bequem per einfachem Klick irgendwo in den Lesetext (und blendet sich beim erneuten Klick wieder aus). Links, Buttons, Highlights und Text-Markierungen bleiben davon unberührt.
 
 **v1.9.7** (2026-12-25)
 - **Dunkler AMOLED-Fensterrahmen & Custom-Scrollbars:** Unter Windows 10/11 färbt InkVault die native Titelleiste und den Fensterrahmen jetzt tiefdunkel passend zum AMOLED-Design (statt Windows-Akzentfarbe). Alle Scrollbars in Desktop-App, Modals, Inhaltsverzeichnis und Web-App/Android-App sind jetzt schmal und dunkel gestaltet; die Suchleiste in Hilfe & FAQ nutzt ebenfalls das dunkle App-Design.

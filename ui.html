@@ -1127,7 +1127,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.9.7</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.9.8</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -2526,6 +2526,19 @@
     clearTimeout(saveTimer);
     saveTimer = setTimeout(saveProgressNow, 900);
   }, { passive: true });
+
+  // Click/tap anywhere in the reader text to toggle the topbar (in addition to scroll-up)
+  readerView.addEventListener("click", (e) => {
+    if (!currentBook) return;
+    if (e.target.closest("#reader-topbar, .drawer, .modal-backdrop, #highlight-popover, #tts-bar, a, button, input, select, textarea, mark")) return;
+    const sel = window.getSelection();
+    if (sel && sel.toString().trim().length > 0) return;
+    if (readerTopbar.classList.contains("bar-hidden")) {
+      readerTopbar.classList.remove("bar-hidden");
+    } else if (window.scrollY > 100) {
+      readerTopbar.classList.add("bar-hidden");
+    }
+  });
 
   // ==================== FULL-BOOK SEARCH & HIGHLIGHTING ====================
   function highlightElementText(rootEl, query) {
