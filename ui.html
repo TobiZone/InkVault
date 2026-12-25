@@ -1079,7 +1079,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.9.0</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.9.1</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -3089,6 +3089,7 @@
       return;
     }
     if (e.key === "Escape") {
+      if (typeof tourActive !== "undefined" && tourActive) { stopSpotlightTour(true); return; }
       closeDrawers(false);
       hideHighlightPopover();
       if (window.pywebview?.api) window.pywebview.api.exit_fullscreen();
@@ -3126,7 +3127,7 @@
 
   const TOUR_STEPS = [
     {
-      sel: "#books-grid",
+      sel: "#book-grid",
       title: "📚 Dein Bücherregal",
       desc: "Hier werden alle deine Bücher und automatischen Serien-Ordner angezeigt. Ein Klick öffnet das Buch im AMOLED-Reader – ein Rechtsklick öffnet alle Buch-Aktionen (Bearbeiten, Cover, Update & Löschen)."
     },
@@ -3216,7 +3217,15 @@
     if (!tourActive) return;
     const step = TOUR_STEPS[tourIdx];
     const target = document.querySelector(step.sel);
-    if (!target) return;
+    const cardW = Math.min(350, window.innerWidth - 24);
+    tourCard.style.width = `${cardW}px`;
+    if (!target) {
+      tourRing.style.width = "0px";
+      tourRing.style.height = "0px";
+      tourCard.style.top = "50%";
+      tourCard.style.left = `${Math.max(12, Math.round((window.innerWidth - cardW) / 2))}px`;
+      return;
+    }
 
     const r = target.getBoundingClientRect();
     const pad = 6;
@@ -3231,8 +3240,6 @@
     tourRing.style.height = `${Math.max(24, height)}px`;
 
     // Position floating explanation card without overlapping target or clipping off-screen
-    const cardW = Math.min(350, window.innerWidth - 24);
-    tourCard.style.width = `${cardW}px`;
     const cardH = tourCard.offsetHeight || 190;
     let cTop = top + height + 14;
     let cLeft = left;

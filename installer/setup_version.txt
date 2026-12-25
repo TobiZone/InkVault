@@ -17,11 +17,11 @@ VSVersionInfo(
           [
             StringStruct(u'CompanyName', u'InkVault'),
             StringStruct(u'FileDescription', u'InkVault Setup Installer'),
-            StringStruct(u'FileVersion', u'1.9.0.0'),
+            StringStruct(u'FileVersion', u'1.9.1.0'),
             StringStruct(u'InternalName', u'InkVault-Setup'),
             StringStruct(u'OriginalFilename', u'InkVault-Setup.exe'),
             StringStruct(u'ProductName', u'InkVault Installer'),
-            StringStruct(u'ProductVersion', u'1.9.0.0')
+            StringStruct(u'ProductVersion', u'1.9.1.0')
           ]
         )
       ]
