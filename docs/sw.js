@@ -1,4 +1,4 @@
-const CACHE_NAME = "inkvault-mobile-v1.7.2";
+const CACHE_NAME = "inkvault-mobile-v1.8.0";
 const ASSETS = [
   "./",
   "./index.html",

@@ -681,6 +681,37 @@
     background: var(--bg); border: 1px solid var(--border); border-radius: 4px;
     padding: 1px 5px; font-family: Consolas, monospace; font-size: 11px; color: var(--text);
   }
+  .cat-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .cat-tab { background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); border-radius: 999px; padding: 5px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+  .cat-tab:hover { border-color: var(--accent); color: var(--text); }
+  .cat-tab.active { border-color: var(--accent); color: var(--accent); background: rgba(56,189,248,0.12); }
+  .cat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; max-height: 410px; overflow-y: auto; padding-right: 4px; }
+  .cat-card { display: flex; gap: 11px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 11px; padding: 10px; align-items: flex-start; transition: border-color .15s; }
+  .cat-card:hover { border-color: var(--accent); }
+  .cat-cover { width: 54px; height: 78px; object-fit: cover; border-radius: 6px; background: #14141d; flex-shrink: 0; border: 1px solid var(--border); }
+  .cat-info { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 4px; }
+  .cat-title { font-weight: 700; font-size: 13px; color: var(--text); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .cat-author { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cat-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: auto; padding-top: 4px; }
+  .cat-badge { font-size: 10px; padding: 2px 6px; border-radius: 5px; background: rgba(139,92,246,0.16); color: #c4b5fd; border: 1px solid rgba(139,92,246,0.35); }
+  .top-menu-wrap { position: relative; display: inline-flex; }
+  .top-menu-dropdown {
+    position: absolute; top: calc(100% + 7px); right: 0; min-width: 265px;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    padding: 6px; box-shadow: 0 18px 46px rgba(0,0,0,0.75); z-index: 250;
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .top-menu-item {
+    display: flex; align-items: center; gap: 10px; width: 100%; text-align: left;
+    background: transparent; border: none; color: var(--text); border-radius: 8px;
+    padding: 8px 10px; cursor: pointer; font-family: inherit;
+  }
+  .top-menu-item:hover { background: var(--surface-2); color: var(--accent); }
+  .top-menu-item-icon { font-size: 16px; width: 20px; text-align: center; flex-shrink: 0; }
+  .top-menu-item-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .top-menu-item-title { font-size: 13px; font-weight: 600; }
+  .top-menu-item-sub { font-size: 11px; color: var(--muted); }
+  .top-menu-sep { height: 1px; background: var(--border); margin: 4px 6px; }
 </style>
 </head>
 <body>
@@ -701,11 +732,57 @@
     <div class="lib-controls">
       <input type="text" id="book-search" class="input" placeholder="Buch, Autor oder Serie suchen...">
       <button id="open-update-btn" class="btn btn-update-glow hidden" title="Neues InkVault-Update auf GitHub verfügbar!">✨ Update verfügbar</button>
-      <button id="open-import-btn" class="btn btn-primary">+ Importieren</button>
+      <button id="open-import-btn" class="btn btn-primary" title="Webnovels per Link oder lokale E-Books importieren">+ Importieren</button>
       <button id="open-lansync-btn" class="btn" title="2-Wege-WLAN-Sync mit Handy & Tablet">📱 WLAN-Sync</button>
-      <button id="open-backup-btn" class="btn" title="Bibliothek, Statistik, Updates & Backup">⚙ Bibliothek &amp; Backup</button>
-      <button id="open-faq-btn" class="btn" title="Alle Features, Shortcuts, FAQ & Tutorial">❓ Hilfe &amp; FAQ</button>
-      <button id="refresh-lib-btn" class="btn" title="Bibliothek neu einlesen">↻</button>
+      <button id="open-backup-btn" class="btn" title="Bibliothek, Statistik, Updates & Backup">⚙ Einstellungen</button>
+      <div class="top-menu-wrap">
+        <button id="top-menu-btn" class="btn" title="Online-Katalog, Kapitel-Updates, Hilfe & mehr">☰ Menü ▾</button>
+        <div id="top-menu-dropdown" class="top-menu-dropdown hidden">
+          <button id="open-catalog-btn" class="top-menu-item">
+            <span class="top-menu-item-icon">🌐</span>
+            <span class="top-menu-item-text">
+              <span class="top-menu-item-title">Online-Katalog (Entdecken)</span>
+              <span class="top-menu-item-sub">70.000+ kostenlose E-Books &amp; OPDS</span>
+            </span>
+          </button>
+          <button id="menu-updates-btn" class="top-menu-item">
+            <span class="top-menu-item-icon">↻</span>
+            <span class="top-menu-item-text">
+              <span class="top-menu-item-title">Kapitel &amp; Sequels prüfen</span>
+              <span class="top-menu-item-sub">Laufende Storys &amp; neue Bände suchen</span>
+            </span>
+          </button>
+          <button id="refresh-lib-btn" class="top-menu-item">
+            <span class="top-menu-item-icon">🔄</span>
+            <span class="top-menu-item-text">
+              <span class="top-menu-item-title">Bibliothek neu einlesen</span>
+              <span class="top-menu-item-sub">Ordner &amp; Cover frisch laden</span>
+            </span>
+          </button>
+          <div class="top-menu-sep"></div>
+          <button id="menu-tutorial-btn" class="top-menu-item">
+            <span class="top-menu-item-icon">🎓</span>
+            <span class="top-menu-item-text">
+              <span class="top-menu-item-title">Basis-Tutorial</span>
+              <span class="top-menu-item-sub">Kurze Einführung in alle Funktionen</span>
+            </span>
+          </button>
+          <button id="open-faq-btn" class="top-menu-item">
+            <span class="top-menu-item-icon">❓</span>
+            <span class="top-menu-item-text">
+              <span class="top-menu-item-title">Hilfe &amp; FAQ</span>
+              <span class="top-menu-item-sub">Shortcuts, Formate &amp; Tipps</span>
+            </span>
+          </button>
+          <button id="menu-app-update-btn" class="top-menu-item">
+            <span class="top-menu-item-icon">✨</span>
+            <span class="top-menu-item-text">
+              <span class="top-menu-item-title">Nach App-Updates suchen</span>
+              <span class="top-menu-item-sub">Prüft auf neue InkVault-Versionen</span>
+            </span>
+          </button>
+        </div>
+      </div>
     </div>
   </div>
 
@@ -978,7 +1055,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.7.2</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.8.0</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -1021,6 +1098,42 @@
         <a id="update-github-link" href="#" target="_blank" class="btn" style="text-decoration:none;">Auf GitHub ansehen</a>
         <button id="update-install-btn" class="btn btn-primary">⬇ Jetzt automatisch updaten</button>
       </div>
+    </div>
+  </div>
+</div>
+
+<!-- ==================== ONLINE CATALOG MODAL ==================== -->
+<div id="catalog-modal" class="modal-backdrop hidden">
+  <div class="modal-card" style="max-width:780px;">
+    <div class="modal-header">
+      <span>🌐 Online-Katalog — Kostenlose E-Books entdecken</span>
+      <button class="btn" id="close-catalog-btn">✕</button>
+    </div>
+    <div class="modal-body">
+      <div class="cat-tabs" id="cat-tabs">
+        <button class="cat-tab active" data-src="gutenberg">📚 Project Gutenberg (70.000+)</button>
+        <button class="cat-tab" data-src="standard_ebooks">✨ Standard Ebooks</button>
+        <button class="cat-tab" data-src="archive_org">🏛 Internet Archive</button>
+        <button class="cat-tab" data-src="opds">🔗 Eigene OPDS-Feeds</button>
+      </div>
+
+      <div id="cat-opds-bar" class="hidden" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;background:var(--surface-2);border:1px solid var(--border);border-radius:9px;padding:8px 10px;">
+        <select id="cat-opds-select" class="input" style="flex:1;min-width:180px;"></select>
+        <button id="cat-opds-add-btn" class="btn">+ OPDS hinzufügen</button>
+        <button id="cat-opds-del-btn" class="btn" title="Ausgewählten OPDS-Feed entfernen">🗑</button>
+      </div>
+
+      <div class="modal-row" style="gap:8px;">
+        <input type="text" id="cat-search-input" class="input" style="flex:1;" placeholder="Buchtitel, Autor oder Thema suchen (z. B. Frankenstein, Sherlock, Verne)…">
+        <button id="cat-search-btn" class="btn btn-primary">🔍 Suchen</button>
+      </div>
+
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);">
+        <span id="cat-status">Wähle einen Katalog oder suche nach einem Buch.</span>
+        <span style="color:#6ee7b7;">🛡️ Automatischer EPUB-Sicherheitscheck (ZIP-Bomb-, Pfad- &amp; Script-Schutz)</span>
+      </div>
+
+      <div id="cat-results" class="cat-grid"></div>
     </div>
   </div>
 </div>
@@ -4321,6 +4434,170 @@
     }
   }
   document.getElementById("open-backup-btn").addEventListener("click", updateReadingStats);
+
+  // ==================== ONLINE CATALOG (GUTENBERG / STANDARD EBOOKS / ARCHIVE / OPDS) ====================
+  const catModal = document.getElementById("catalog-modal");
+  const catSearchInput = document.getElementById("cat-search-input");
+  const catSearchBtn = document.getElementById("cat-search-btn");
+  const catResultsEl = document.getElementById("cat-results");
+  const catStatusEl = document.getElementById("cat-status");
+  const catOpdsBar = document.getElementById("cat-opds-bar");
+  const catOpdsSelect = document.getElementById("cat-opds-select");
+  let catSource = "gutenberg";
+  let catOpdsFeeds = [];
+
+  async function loadOpdsFeeds() {
+    try {
+      const r = await fetch("/api/catalog/opds");
+      const d = await r.json();
+      catOpdsFeeds = d.feeds || [];
+      catOpdsSelect.innerHTML = catOpdsFeeds.length
+        ? catOpdsFeeds.map(f => `<option value="${escapeHtml(f.url)}" data-id="${escapeHtml(f.id)}">${escapeHtml(f.name)} (${escapeHtml(f.url)})</option>`).join("")
+        : `<option value="">Noch kein OPDS-Feed hinterlegt — klicke auf „+ OPDS hinzufügen“</option>`;
+    } catch {}
+  }
+
+  async function runCatalogSearch() {
+    const q = (catSearchInput.value || "").trim();
+    const feedUrl = catSource === "opds" ? (catOpdsSelect.value || "") : "";
+    if (catSource === "opds" && !feedUrl) {
+      catStatusEl.textContent = "Bitte zuerst einen OPDS-Feed über „+ OPDS hinzufügen“ eintragen.";
+      catResultsEl.innerHTML = "";
+      return;
+    }
+    catSearchBtn.disabled = true;
+    catStatusEl.textContent = `🔍 Durchsuche ${catSource === "gutenberg" ? "Project Gutenberg" : catSource === "standard_ebooks" ? "Standard Ebooks" : catSource === "archive_org" ? "Internet Archive" : "OPDS-Katalog"}…`;
+    catResultsEl.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:12px 4px;">Lade Ergebnisse…</div>`;
+    try {
+      const url = `/api/catalog/search?source=${encodeURIComponent(catSource)}&q=${encodeURIComponent(q)}&feedUrl=${encodeURIComponent(feedUrl)}`;
+      const r = await fetch(url);
+      const d = await r.json();
+      if (!r.ok || d.error) throw new Error(d.error || "Suche fehlgeschlagen");
+      const items = d.items || [];
+      catStatusEl.textContent = items.length ? `${items.length} kostenlose EPUB(s) gefunden.` : "Keine passenden EPUBs gefunden.";
+      if (!items.length) {
+        catResultsEl.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:12px 4px;">Keine Treffer für „${escapeHtml(q)}“. Probiere einen anderen Suchbegriff oder eine andere Quelle.</div>`;
+        return;
+      }
+      catResultsEl.innerHTML = "";
+      for (const it of items) {
+        const card = document.createElement("div");
+        card.className = "cat-card";
+        card.innerHTML = `
+          <img class="cat-cover" src="${escapeHtml(it.coverUrl || "")}" alt="" onerror="this.style.visibility='hidden'">
+          <div class="cat-info">
+            <div class="cat-title" title="${escapeHtml(it.title)}">${escapeHtml(it.title)}</div>
+            <div class="cat-author" title="${escapeHtml(it.author)}">${escapeHtml(it.author)}</div>
+            <div class="cat-foot">
+              <span class="cat-badge">${escapeHtml(it.badge || "EPUB")}</span>
+              <button class="btn btn-primary" style="padding:4px 9px;font-size:11.5px;">⬇ Laden</button>
+            </div>
+          </div>
+        `;
+        const dlBtn = card.querySelector("button");
+        dlBtn.addEventListener("click", async () => {
+          dlBtn.disabled = true;
+          dlBtn.textContent = "🛡️ Prüfe…";
+          try {
+            const ir = await fetch("/api/catalog/import", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                downloadUrl: it.downloadUrl,
+                fallbackUrl: it.fallbackUrl || "",
+                title: it.title,
+                author: it.author
+              })
+            });
+            const idata = await ir.json();
+            if (!ir.ok || idata.error) throw new Error(idata.error || "Import fehlgeschlagen");
+            dlBtn.classList.add("btn-success");
+            dlBtn.textContent = "✅ Importiert";
+            const sc = idata.security || {};
+            showToast(`🛡️ Geprüft (${sc.filesChecked || 0} Dateien) & importiert: ${it.title}`);
+            await loadLibrary();
+          } catch (e) {
+            dlBtn.disabled = false;
+            dlBtn.textContent = "⬇ Laden";
+            showToast("Fehler: " + e.message);
+          }
+        });
+        catResultsEl.appendChild(card);
+      }
+    } catch (e) {
+      catStatusEl.textContent = "Fehler: " + e.message;
+      catResultsEl.innerHTML = "";
+    } finally {
+      catSearchBtn.disabled = false;
+    }
+  }
+
+  document.getElementById("open-catalog-btn")?.addEventListener("click", async () => {
+    catModal.classList.remove("hidden");
+    await loadOpdsFeeds();
+    if (!catResultsEl.children.length) runCatalogSearch();
+    catSearchInput.focus();
+  });
+  document.getElementById("close-catalog-btn")?.addEventListener("click", () => catModal.classList.add("hidden"));
+  catSearchBtn?.addEventListener("click", runCatalogSearch);
+  catSearchInput?.addEventListener("keydown", e => { if (e.key === "Enter") runCatalogSearch(); });
+
+  document.querySelectorAll("#cat-tabs .cat-tab").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#cat-tabs .cat-tab").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      catSource = btn.dataset.src || "gutenberg";
+      catOpdsBar.classList.toggle("hidden", catSource !== "opds");
+      runCatalogSearch();
+    });
+  });
+
+  document.getElementById("cat-opds-add-btn")?.addEventListener("click", async () => {
+    const url = await ivPrompt("OPDS-Feed-URL (z. B. http://192.168.1.10:8080/opds):", "", "🔗 OPDS-Katalog hinzufügen");
+    if (!url || !url.trim()) return;
+    const name = await ivPrompt("Name für den OPDS-Katalog (optional):", "", "🔗 OPDS-Name");
+    const r = await fetch("/api/catalog/opds/add", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: url.trim(), name: (name || "").trim() })
+    });
+    const d = await r.json();
+    if (!r.ok || d.error) return showToast("Fehler: " + (d.error || "Ungültige URL"));
+    await loadOpdsFeeds();
+    catOpdsSelect.value = url.trim();
+    runCatalogSearch();
+  });
+
+  document.getElementById("cat-opds-del-btn")?.addEventListener("click", async () => {
+    const opt = catOpdsSelect.selectedOptions?.[0];
+    const id = opt?.dataset?.id;
+    if (!id) return;
+    await fetch("/api/catalog/opds/delete", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id })
+    });
+    await loadOpdsFeeds();
+    runCatalogSearch();
+  });
+
+  // ==================== TOP MENU DROPDOWN ====================
+  const topMenuBtn = document.getElementById("top-menu-btn");
+  const topMenuDropdown = document.getElementById("top-menu-dropdown");
+  const closeTopMenu = () => topMenuDropdown?.classList.add("hidden");
+  topMenuBtn?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    topMenuDropdown?.classList.toggle("hidden");
+  });
+  document.addEventListener("click", (e) => {
+    if (topMenuDropdown && !topMenuDropdown.classList.contains("hidden") && !topMenuDropdown.contains(e.target) && e.target !== topMenuBtn) {
+      closeTopMenu();
+    }
+  });
+  topMenuDropdown?.querySelectorAll(".top-menu-item").forEach(btn => btn.addEventListener("click", closeTopMenu));
+  document.getElementById("menu-updates-btn")?.addEventListener("click", openStoryUpdatesModal);
+  document.getElementById("menu-tutorial-btn")?.addEventListener("click", () => openTutorial(0));
+  document.getElementById("menu-app-update-btn")?.addEventListener("click", () => checkForAppUpdate(true));
 
   // Poll gently for Opera GX extension pushes ONLY when window is focused
   window.addEventListener("focus", checkExtensionPending);

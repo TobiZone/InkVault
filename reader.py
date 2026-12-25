@@ -18,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+import catalog
 import importer
 import sync_server
 
@@ -48,7 +49,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "1.7.2"
+APP_VERSION = "1.8.0"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
@@ -1692,6 +1693,29 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     self._send_json(snap)
                 return
 
+            if path == "/api/catalog/search":
+                source = (qs.get("source") or ["gutenberg"])[0].strip()
+                q = (qs.get("q") or [""])[0].strip()
+                feed_url = (qs.get("feedUrl") or [""])[0].strip()
+                if source == "gutenberg":
+                    items = catalog.search_gutenberg(q)
+                elif source == "standard_ebooks":
+                    items = catalog.search_standard_ebooks(q)
+                elif source == "archive_org":
+                    items = catalog.search_archive_org(q)
+                elif source == "opds":
+                    items = catalog.search_opds_feed(feed_url, q)
+                else:
+                    items = catalog.search_gutenberg(q)
+                self._send_json({"ok": True, "source": source, "items": items})
+                return
+
+            if path == "/api/catalog/opds":
+                with STATE_LOCK:
+                    feeds = list(APP_STATE.get("opds_feeds") or [])
+                self._send_json({"ok": True, "feeds": feeds})
+                return
+
             m_cover = re.fullmatch(r"/api/cover/(\d+)", path)
             if m_cover:
                 book_id = int(m_cover.group(1))
@@ -2278,6 +2302,66 @@ class ReaderHandler(BaseHTTPRequestHandler):
             if path == "/api/sync/lan/stop":
                 st = sync_server.LAN_SYNC.stop()
                 self._send_json(st)
+                return
+
+            if path == "/api/catalog/opds/add":
+                name = str(body.get("name") or "").strip()
+                url = str(body.get("url") or "").strip()
+                if not url.startswith(("http://", "https://")):
+                    self._send_json({"error": "Bitte eine gültige http(s):// OPDS-URL eingeben."}, status=400)
+                    return
+                if not name:
+                    name = urllib.parse.urlparse(url).hostname or "OPDS-Katalog"
+                with STATE_LOCK:
+                    feeds = list(APP_STATE.get("opds_feeds") or [])
+                    if not any(f.get("url") == url for f in feeds):
+                        feeds.append({"id": uuid.uuid4().hex[:8], "name": name, "url": url})
+                    APP_STATE["opds_feeds"] = feeds
+                save_state()
+                self._send_json({"ok": True, "feeds": feeds})
+                return
+
+            if path == "/api/catalog/opds/delete":
+                fid = str(body.get("id") or "").strip()
+                with STATE_LOCK:
+                    feeds = [f for f in (APP_STATE.get("opds_feeds") or []) if f.get("id") != fid]
+                    APP_STATE["opds_feeds"] = feeds
+                save_state()
+                self._send_json({"ok": True, "feeds": feeds})
+                return
+
+            if path == "/api/catalog/import":
+                import tempfile
+
+                dl_url = str(body.get("downloadUrl") or "").strip()
+                fb_url = str(body.get("fallbackUrl") or "").strip()
+                title = str(body.get("title") or "").strip()
+                author = str(body.get("author") or "").strip()
+                if not dl_url:
+                    self._send_json({"error": "Kein Download-Link vorhanden."}, status=400)
+                    return
+                tmp_dir = Path(tempfile.mkdtemp(prefix="inkvault_cat_"))
+                try:
+                    epub_file, report = catalog.download_and_verify_catalog_epub(
+                        dl_url, tmp_dir, fallback_url=fb_url, title=title or "book"
+                    )
+                    if get_library_mode() == "standalone":
+                        bid = importer.import_epub_into_standalone(
+                            epub_file,
+                            get_library_path(),
+                            title_override=title,
+                            author_override=author,
+                        )
+                    else:
+                        bid = importer.import_epub_into_calibre(
+                            epub_file,
+                            get_library_path(),
+                            title_override=title,
+                            author_override=author,
+                        )
+                    self._send_json({"ok": True, "bookId": bid, "security": report})
+                finally:
+                    shutil.rmtree(tmp_dir, ignore_errors=True)
                 return
 
             if path == "/api/import/local-files":
