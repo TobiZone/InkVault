@@ -209,6 +209,31 @@ def _extract_existing_epub_chapters(epub_path: Path) -> tuple[list[tuple[str, st
     return chapters, cover_bytes
 
 
+def _normalize_cover_to_jpeg(raw_bytes: bytes) -> bytes:
+    """Convert any image format (WebP, PNG, GIF, RGBA, etc.) into clean RGB JPEG bytes."""
+    if not raw_bytes:
+        return raw_bytes
+    try:
+        import io
+        from PIL import Image
+
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+                bg = Image.new("RGB", img.size, (255, 255, 255))
+                rgba = img.convert("RGBA")
+                bg.paste(rgba, mask=rgba.split()[3])
+                rgb = bg
+            elif img.mode != "RGB":
+                rgb = img.convert("RGB")
+            else:
+                rgb = img
+            out = io.BytesIO()
+            rgb.save(out, format="JPEG", quality=92, optimize=True)
+            return out.getvalue()
+    except Exception:
+        return raw_bytes
+
+
 def _update_book_cover_in_library(
     book_id: int,
     epub_path: Path,
@@ -219,6 +244,7 @@ def _update_book_cover_in_library(
     """Write updated cover to Calibre or Standalone library. Returns True if cover was newly written/changed."""
     if not cover_bytes or len(cover_bytes) < 400:
         return False
+    cover_bytes = _normalize_cover_to_jpeg(cover_bytes)
     try:
         if library_mode == "standalone":
             covers_dir = lib_path / "covers"
@@ -1900,6 +1926,7 @@ def start_update_book_job(
     book_title: str = "",
     library_mode: str = "calibre",
     browser_fetch_fn=None,
+    before_replace_fn=None,
 ) -> str:
     job_id = str(uuid.uuid4())[:8]
     cancel_ev = threading.Event()
@@ -1948,12 +1975,22 @@ def start_update_book_job(
                 cancel_event=cancel_ev,
             )
             if updated_epub is not None:
+                if before_replace_fn:
+                    try:
+                        before_replace_fn(book_id)
+                    except Exception:
+                        pass
                 if library_mode == "standalone":
                     log("Ersetze EPUB in-place in der eigenständigen InkVault-Bibliothek...")
                     import_epub_into_standalone(updated_epub, lib_path, replace_book_id=book_id)
                 else:
                     log("Ersetze EPUB in-place in Calibre (Leseposition bleibt erhalten)...")
                     import_epub_into_calibre(updated_epub, lib_path, replace_book_id=book_id)
+            if before_replace_fn and new_cover_bytes:
+                try:
+                    before_replace_fn(book_id)
+                except Exception:
+                    pass
             cov_updated = _update_book_cover_in_library(book_id, epub_path, lib_path, library_mode, new_cover_bytes)
             with JOBS_LOCK:
                 job["updatedBookIds"].append(book_id)
@@ -1997,6 +2034,7 @@ def start_update_all_job(
     lib_path: Path,
     library_mode: str = "calibre",
     browser_fetch_fn=None,
+    before_replace_fn=None,
 ) -> str:
     job_id = str(uuid.uuid4())[:8]
     cancel_ev = threading.Event()
@@ -2065,10 +2103,20 @@ def start_update_all_job(
                         cancel_event=cancel_ev,
                     )
                     if updated_epub is not None:
+                        if before_replace_fn:
+                            try:
+                                before_replace_fn(bid)
+                            except Exception:
+                                pass
                         if library_mode == "standalone":
                             import_epub_into_standalone(updated_epub, lib_path, replace_book_id=bid)
                         else:
                             import_epub_into_calibre(updated_epub, lib_path, replace_book_id=bid)
+                    if before_replace_fn and new_cover_bytes:
+                        try:
+                            before_replace_fn(bid)
+                        except Exception:
+                            pass
                     cov_updated = _update_book_cover_in_library(bid, epub_path, lib_path, library_mode, new_cover_bytes)
                     with JOBS_LOCK:
                         job["updatedBookIds"].append(bid)

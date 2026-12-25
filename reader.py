@@ -51,7 +51,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "1.9.12"
+APP_VERSION = "1.9.13"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
@@ -1427,6 +1427,31 @@ class EpubCache:
 EPUB_CACHE = EpubCache(max_open=3)
 
 
+def _normalize_cover_to_jpeg(raw_bytes: bytes) -> bytes:
+    """Convert any uploaded image (WebP, PNG, GIF, RGBA, etc.) into clean RGB JPEG bytes."""
+    if not raw_bytes:
+        return raw_bytes
+    try:
+        import io
+        from PIL import Image
+
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            if img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info):
+                bg = Image.new("RGB", img.size, (255, 255, 255))
+                rgba = img.convert("RGBA")
+                bg.paste(rgba, mask=rgba.split()[3])
+                rgb = bg
+            elif img.mode != "RGB":
+                rgb = img.convert("RGB")
+            else:
+                rgb = img
+            out = io.BytesIO()
+            rgb.save(out, format="JPEG", quality=92, optimize=True)
+            return out.getvalue()
+    except Exception:
+        return raw_bytes
+
+
 def resolve_cover_file(book_id: int) -> Path | None:
     lib_path = get_library_path()
     if get_library_mode() == "standalone":
@@ -2070,6 +2095,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     targets=targets,
                     lib_path=get_library_path(),
                     library_mode=get_library_mode(),
+                    before_replace_fn=EPUB_CACHE.invalidate,
                     browser_fetch_fn=lambda url, on_log=None, on_progress=None, existing_count=0, existing_titles=None, cancel_event=None: run_browser_extension_book_fetch(
                         url,
                         on_log=on_log,
@@ -2414,6 +2440,9 @@ class ReaderHandler(BaseHTTPRequestHandler):
                 cover_b64 = str(body.get("coverBase64") or "").strip()
                 remove_cover = bool(body.get("removeCover", False))
 
+                # Release any open ZipFile handle in EPUB_CACHE BEFORE Calibre/file operations (prevents WinError 32 on Windows)
+                EPUB_CACHE.invalidate(book_id)
+
                 lib_path = get_library_path()
                 if get_library_mode() == "standalone":
                     db_file = lib_path / "inkvault_library.json"
@@ -2440,7 +2469,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     elif cover_b64:
                         if "," in cover_b64:
                             cover_b64 = cover_b64.split(",", 1)[1]
-                        cov_bytes = base64.b64decode(cover_b64)
+                        cov_bytes = _normalize_cover_to_jpeg(base64.b64decode(cover_b64))
                         cov_name = f"cover_{book_id}.jpg"
                         (covers_dir / cov_name).write_bytes(cov_bytes)
                         entry["cover"] = cov_name
@@ -2470,13 +2499,29 @@ class ReaderHandler(BaseHTTPRequestHandler):
                         if cover_b64:
                             if "," in cover_b64:
                                 cover_b64 = cover_b64.split(",", 1)[1]
+                            cov_bytes = _normalize_cover_to_jpeg(base64.b64decode(cover_b64))
                             tmp_cov = Path(tempfile.gettempdir()) / f"inkvault_cov_{book_id}_{int(time.time())}.jpg"
-                            tmp_cov.write_bytes(base64.b64decode(cover_b64))
+                            tmp_cov.write_bytes(cov_bytes)
                             cmd += ["-f", f"cover:{tmp_cov}"]
                         no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-                        res = subprocess.run(cmd, capture_output=True, text=True, creationflags=no_win, timeout=30)
-                        if res.returncode != 0:
-                            raise RuntimeError(res.stderr.strip() or res.stdout.strip() or "calibredb set_metadata fehlgeschlagen")
+                        res = None
+                        for attempt in range(2):
+                            EPUB_CACHE.invalidate(book_id)
+                            res = subprocess.run(cmd, capture_output=True, text=True, creationflags=no_win, timeout=30)
+                            if res.returncode == 0:
+                                break
+                            err_out = (res.stderr or "") + "\n" + (res.stdout or "")
+                            if ("WinError 32" in err_out or "in use" in err_out.lower()) and attempt == 0:
+                                time.sleep(0.35)
+                                continue
+                            break
+                        if res is None or res.returncode != 0:
+                            err_out = ((res.stderr if res else "") + "\n" + (res.stdout if res else "")).strip()
+                            if "another calibre program" in err_out.lower() or "calibre-server" in err_out.lower():
+                                raise RuntimeError("Calibre-Desktop-App blockiert die Datenbank. Bitte Calibre kurz schließen und erneut versuchen.")
+                            if "WinError 32" in err_out or "verwendet wird" in err_out.lower():
+                                raise RuntimeError("Die Buchdatei wird gerade von einem anderen Programm verwendet (z. B. Calibre-Viewer). Bitte kurz schließen und erneut versuchen.")
+                            raise RuntimeError(err_out[-400:] if err_out else "calibredb set_metadata fehlgeschlagen")
                     finally:
                         if tmp_cov and tmp_cov.exists():
                             tmp_cov.unlink(missing_ok=True)
@@ -2694,6 +2739,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     source_url=src_url,
                     book_title=book_title,
                     library_mode=get_library_mode(),
+                    before_replace_fn=EPUB_CACHE.invalidate,
                     browser_fetch_fn=lambda url, on_log=None, on_progress=None, existing_count=0, existing_titles=None, cancel_event=None: run_browser_extension_book_fetch(
                         url,
                         on_log=on_log,

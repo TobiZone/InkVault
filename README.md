@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.12)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.13)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -41,7 +41,7 @@ Ich wollte einen Reader, der bei langen Webnovels (1.000+ Kapitel) nicht laggt, 
 
 **Bibliothek & Verwaltung**
 - **Automatische Serien-Ordner & eigene Sammlungs-Ordner:** Zusammengehörige Buchreihen (z. B. Band #1, #2, #3) werden automatisch als übersichtlicher **Serien-Ordner** mit Cover-Collage gebündelt – ein Klick öffnet den Ordner und zeigt nur die Bände dieser Reihe chronologisch sortiert. Eigene Sammlungen lassen sich über **„⚙ Ordner verwalten“** frei anlegen, umbenennen und löschen.
-- **Bücher bearbeiten & löschen:** Über `✎` direkt Titel, Autor, Serie, Band-Nummer, Quell-URL, Cover und Sammlungen ändern oder Bücher sauber aus der Bibliothek entfernen (Desktop & Mobile).
+- **Bücher bearbeiten & löschen:** Über `✎` direkt Titel, Autor, Serie, Band-Nummer, Quell-URL, Cover (JPG, PNG, WebP) und Sammlungen ändern oder Bücher sauber aus der Bibliothek entfernen (Desktop & Mobile).
 - **Calibre oder Eigenständig:** Funktioniert direkt auf einer bestehenden Calibre-Bibliothek (Calibre muss dafür nicht laufen) oder komplett ohne Calibre in `Dokumente\InkVault-Bibliothek`. In der App lässt sich jederzeit per Klick zwischen beiden wechseln – beim Trennen werden alle Bücher, Cover und Lesestände kopiert, beim Zusammenführen alles sauber nach Calibre importiert.
 - **JSON-Backup & Lesestatistik:** Ein-Klick-Export/Import (`inkvault-backup.json`) für Lesefortschritt, Favoriten, Lesezeichen, Markierungen, Sammlungen, Quell-URLs und Einstellungen – 100 % kompatibel zwischen Desktop und InkVault Mobile. Dazu eine kompakte Lesestatistik (gelesene Bücher, Kapitel & geschätzte Lesezeit).
 - **Integrierter Auto-Updater:** Prüft beim Start unauffällig auf neue GitHub-Releases und blendet bei einem Update einen auffälligen Button im Hauptmenü ein. Auf Windows aktualisiert InkVault per **1-Klick vollautomatisch in-place** (ohne Neuinstallation; Bibliothek & Lesestände bleiben erhalten). Auf macOS, Android & iOS gibt es direkt das Changelog mit Download- bzw. Reload-Button.
@@ -109,7 +109,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.12). Sie verbindet deinen Browser nahtlos mit InkVault.
+Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.13). Sie verbindet deinen Browser nahtlos mit InkVault.
 
 Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – mit Live-Verbindungsstatus, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `QQ`, `RR`, `FFN`, `Reddit` u. a.), Quick-Select (*„Nur Story-Tabs“*), Duplikat-Erkennung inkl. 1-Klick-*„↻ Neue Kapitel“*-Button, Live-Fortschritt beim Sofort-Import oder direktem HTML-Capture.
 
@@ -171,6 +171,10 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v1.9.13** (2026-12-25)
+- **Fix für Windows-Dateisperre beim Bearbeiten & Aktualisieren (`WinError 32`):** InkVault gibt geöffnete EPUB-Datei-Handles im internen Cache jetzt vor `calibredb`-Metadatenänderungen und In-Place-Kapitel-Updates sauber frei. Dadurch lassen sich Titel, Autor, Serie, Quell-URL und Cover auch bei gerade geöffneten Büchern unter Windows fehlerfrei speichern.
+- **WebP- & PNG-Cover-Unterstützung:** Hochgeladene oder automatisch aktualisierte Cover im WebP-, PNG- oder RGBA-Format werden jetzt automatisch als saubere RGB-JPEGs konvertiert und gespeichert.
 
 **v1.9.12** (2026-12-25)
 - **Standard-Sortierung „Hinzugefügt am“ (Desktop, Mobile & Web-App):** Die Bibliothek sortiert ab sofort standardmäßig nach „Hinzugefügt am“ (neueste Bücher zuerst).
