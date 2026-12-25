@@ -965,7 +965,10 @@
       <div id="import-prog-wrap" class="prog-wrap hidden">
         <div class="prog-head">
           <span id="import-prog-label">Starte Import…</span>
-          <span id="import-prog-pct" style="font-family:Consolas,monospace;color:var(--accent);">0%</span>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span id="import-prog-pct" style="font-family:Consolas,monospace;color:var(--accent);">0%</span>
+            <button type="button" id="import-stop-btn" class="btn btn-mini btn-danger hidden">⏹ Stopp</button>
+          </div>
         </div>
         <div class="prog-bar-track"><div id="import-prog-bar" class="prog-bar-fill"></div></div>
       </div>
@@ -1079,7 +1082,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.9.5</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.9.6</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -1406,6 +1409,7 @@
 
       <div style="display:flex;justify-content:flex-end;gap:8px;">
         <button type="button" class="btn" id="su-cancel-btn">Schließen</button>
+        <button type="button" class="btn btn-danger hidden" id="su-stop-btn">⏹ Stopp</button>
         <button type="button" class="btn btn-primary" id="su-run-btn">↻ Ausgewählte aktualisieren</button>
       </div>
     </div>
@@ -1898,6 +1902,7 @@
         customCollections = data.custom_collections;
       }
       allBooks = data.books || [];
+      coverBust = Date.now();
       renderCollectionBar();
       renderContinueBanner();
       renderLibrary();
@@ -2793,12 +2798,31 @@
     }
   }
 
+  let activeImportJobId = null;
+  const importStopBtn = document.getElementById("import-stop-btn");
+  if (importStopBtn) {
+    importStopBtn.addEventListener("click", async () => {
+      if (!activeImportJobId) return;
+      importStopBtn.disabled = true;
+      importStopBtn.textContent = "⏹ Stoppe…";
+      try {
+        await fetch(`/api/import/cancel/${encodeURIComponent(activeImportJobId)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+      } catch {}
+    });
+  }
+
   function pollImportJob(jobId) {
     if (activeJobTimer) clearInterval(activeJobTimer);
+    activeImportJobId = jobId;
     const progWrap = document.getElementById("import-prog-wrap");
     const progBar = document.getElementById("import-prog-bar");
     const progLabel = document.getElementById("import-prog-label");
     const progPct = document.getElementById("import-prog-pct");
+    if (importStopBtn) {
+      importStopBtn.classList.remove("hidden");
+      importStopBtn.disabled = false;
+      importStopBtn.textContent = "⏹ Stopp";
+    }
     if (progWrap) {
       progWrap.classList.remove("hidden");
       progBar.classList.remove("done");
@@ -2822,17 +2846,26 @@
             : (subDone > 0 ? Math.min(0.86, 0.08 + 0.78 * (1 - 1 / (1 + subDone / 8))) : 0.08);
           const pct = job.status === "running"
             ? Math.min(98, Math.max(5, Math.round(((done + subFrac) / tot) * 100)))
-            : 100;
+            : (job.status === "cancelled" ? Math.round(((done + subFrac) / tot) * 100) : 100);
           progBar.style.width = pct + "%";
           progPct.textContent = pct + "%";
           const subTxt = job.subLabel ? ` · ${job.subLabel}` : "";
           progLabel.textContent = job.status === "running"
             ? `${Math.min(done + 1, tot)} / ${tot} · ${job.currentTitle || "Lade…"}${subTxt}`
-            : "Abgeschlossen";
+            : (job.status === "cancelled" ? "⏹ Abgebrochen" : "Abgeschlossen");
         }
-        if (["done", "partial", "error"].includes(job.status)) {
+        if (["done", "partial", "error", "cancelled"].includes(job.status)) {
           clearInterval(activeJobTimer);
           activeJobTimer = null;
+          activeImportJobId = null;
+          if (importStopBtn) importStopBtn.classList.add("hidden");
+          if (job.status === "cancelled") {
+            importStartBtn.disabled = false;
+            importStartBtn.classList.remove("btn-success");
+            importStartBtn.textContent = "⬇ Importieren";
+            showToast("⏹ Vorgang gestoppt & Browser-Tabs geschlossen.");
+            return;
+          }
           const totalOk = (job.addedBookIds?.length || 0) + (job.updatedBookIds?.length || 0);
           if (totalOk > 0 || job.status === "done") {
             if (progBar) progBar.classList.add("done");
@@ -2861,6 +2894,8 @@
       } catch (e) {
         clearInterval(activeJobTimer);
         activeJobTimer = null;
+        activeImportJobId = null;
+        if (importStopBtn) importStopBtn.classList.add("hidden");
       }
     }, 900);
   }
@@ -3773,12 +3808,37 @@
   const suProgPct = document.getElementById("su-prog-pct");
   const suLogBox = document.getElementById("su-log-box");
   const suRunBtn = document.getElementById("su-run-btn");
+  const suStopBtn = document.getElementById("su-stop-btn");
   const suScanSeqBtn = document.getElementById("su-scan-sequels-btn");
   const suImportSeqBtn = document.getElementById("su-import-sequels-btn");
   let suFoundSequels = [];
   let suCookiesByDomain = {};
   let suPollTimer = null;
   let suExtPollTimer = null;
+  let activeSuJobId = null;
+  let activeSuScanId = null;
+
+  if (suStopBtn) {
+    suStopBtn.addEventListener("click", async () => {
+      suStopBtn.disabled = true;
+      suStopBtn.textContent = "⏹ Stoppe…";
+      try {
+        if (activeSuJobId) {
+          await fetch(`/api/import/cancel/${encodeURIComponent(activeSuJobId)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+        }
+        if (activeSuScanId) {
+          await fetch(`/api/ext/task/${encodeURIComponent(activeSuScanId)}/cancel`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+          if (suExtPollTimer) { clearInterval(suExtPollTimer); suExtPollTimer = null; }
+          activeSuScanId = null;
+          suScanSeqBtn.disabled = false;
+          suProgLabel.textContent = "⏹ Abgebrochen";
+          suSequelsStatus.textContent = "⏹ Sequel-Scan gestoppt & Browser-Tabs geschlossen.";
+          suStopBtn.classList.add("hidden");
+          showToast("⏹ Scan gestoppt & Browser-Tabs geschlossen.");
+        }
+      } catch {}
+    });
+  }
 
   function openStoryUpdatesModal() {
     const withUrl = allBooks.filter(b => b.sourceUrl && b.sourceUrl.trim());
@@ -3793,6 +3853,9 @@
     suRunBtn.disabled = withUrl.length === 0;
     suRunBtn.classList.remove("btn-success");
     suRunBtn.textContent = "↻ Ausgewählte aktualisieren";
+    if (suStopBtn) suStopBtn.classList.add("hidden");
+    activeSuJobId = null;
+    activeSuScanId = null;
     suFoundSequels = [];
     suCookiesByDomain = {};
 
@@ -3826,6 +3889,12 @@
 
   function pollStoryUpdateJob(jobId, doneLabel) {
     if (suPollTimer) clearInterval(suPollTimer);
+    activeSuJobId = jobId;
+    if (suStopBtn) {
+      suStopBtn.classList.remove("hidden");
+      suStopBtn.disabled = false;
+      suStopBtn.textContent = "⏹ Stopp";
+    }
     suProgWrap.classList.remove("hidden");
     suProgBar.classList.remove("done");
     suProgBar.style.width = "8%";
@@ -3846,18 +3915,26 @@
           : (subDone > 0 ? Math.min(0.86, 0.08 + 0.78 * (1 - 1 / (1 + subDone / 8))) : 0.08);
         const pct = job.status === "running"
           ? Math.min(98, Math.max(5, Math.round(((done + subFrac) / tot) * 100)))
-          : 100;
+          : (job.status === "cancelled" ? Math.round(((done + subFrac) / tot) * 100) : 100);
         suProgBar.style.width = pct + "%";
         suProgPct.textContent = pct + "%";
         const subTxt = job.subLabel ? ` · ${job.subLabel}` : "";
         suProgLabel.textContent = job.status === "running"
           ? `${Math.min(done + 1, tot)} / ${tot} · ${job.currentTitle || "Prüfe…"}${subTxt}`
-          : "Abgeschlossen";
+          : (job.status === "cancelled" ? "⏹ Abgebrochen" : "Abgeschlossen");
         if (job.status !== "running") {
           clearInterval(suPollTimer);
           suPollTimer = null;
+          activeSuJobId = null;
+          if (suStopBtn) suStopBtn.classList.add("hidden");
           suRunBtn.disabled = false;
           suImportSeqBtn.disabled = false;
+          if (job.status === "cancelled") {
+            suRunBtn.classList.remove("btn-success");
+            suRunBtn.textContent = "↻ Ausgewählte aktualisieren";
+            showToast("⏹ Update gestoppt & Browser-Tabs geschlossen.");
+            return;
+          }
           const okCnt = (job.updatedBookIds || []).length + (job.addedBookIds || []).length;
           if (okCnt > 0 || job.status === "done") {
             suProgBar.classList.add("done");
@@ -3876,6 +3953,8 @@
       } catch {
         clearInterval(suPollTimer);
         suPollTimer = null;
+        activeSuJobId = null;
+        if (suStopBtn) suStopBtn.classList.add("hidden");
         suRunBtn.disabled = false;
       }
     }, 500);
@@ -3924,6 +4003,12 @@
       if (!r.ok || !d.scanId) throw new Error(d.error || "Extension-Scan konnte nicht gestartet werden");
 
       const scanId = d.scanId;
+      activeSuScanId = scanId;
+      if (suStopBtn) {
+        suStopBtn.classList.remove("hidden");
+        suStopBtn.disabled = false;
+        suStopBtn.textContent = "⏹ Stopp";
+      }
       const startedAt = Date.now();
       let extPickedUp = false;
 
@@ -3959,10 +4044,17 @@
             return;
           }
 
-          if (task.status === "done" || task.status === "error") {
+          if (task.status === "done" || task.status === "error" || task.status === "cancelled") {
             clearInterval(suExtPollTimer);
             suExtPollTimer = null;
+            activeSuScanId = null;
+            if (suStopBtn) suStopBtn.classList.add("hidden");
             suScanSeqBtn.disabled = false;
+            if (task.status === "cancelled") {
+              suProgLabel.textContent = "⏹ Abgebrochen";
+              suSequelsStatus.textContent = "⏹ Sequel-Scan gestoppt & Browser-Tabs geschlossen.";
+              return;
+            }
             suProgBar.style.width = "100%";
             suProgPct.textContent = "100%";
             if (task.status === "done") {

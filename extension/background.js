@@ -386,7 +386,7 @@ function extractBrowserBookPlanInPage() {
   if (host.includes("webnovel.com")) {
     const title = (document.querySelector("h1, .g_h1, .book-name, .cha-tit h1")?.textContent || document.title || "").replace(/\s*-\s*WebNovel.*$/i, "").trim();
     const author = (document.querySelector("a[href*='/profile/'], .c_s a")?.textContent || "Webnovel").trim();
-    const covEl = document.querySelector(".g_thumb img, img.book-cover, meta[property='og:image']");
+    const covEl = document.querySelector(".g_thumb img, img.book-cover") || document.querySelector("meta[property='og:image']");
     let coverUrl = "";
     if (covEl) {
       const raw = covEl.getAttribute("src") || covEl.getAttribute("content") || "";
@@ -426,15 +426,39 @@ function extractBrowserBookPlanInPage() {
   const authEl = document.querySelector("[rel='author'], .author a, .author-name, a[href*='/author/'], meta[name='author']");
   const author = (authEl?.getAttribute?.("content") || authEl?.textContent || host.replace(/^www\./, "")).trim();
 
-  // Universal cover detection
+  // Universal cover detection — ALWAYS search body <img> BEFORE <head> meta[property='og:image'] (querySelector uses DOM order!)
   let coverUrl = "";
-  // Prefer actual portrait book cover <img> over landscape og:image social banners!
-  const covCand = document.querySelector(".summary_image img, .book-cover img, .novel-cover img, .fic-header img, .cover img, img[class*='cover' i], img[alt*='cover' i], meta[property='og:image']");
-  if (covCand) {
-    const rawCov = covCand.getAttribute("data-src") || covCand.getAttribute("data-lazy-src") || covCand.getAttribute("src") || covCand.getAttribute("content") || "";
-    if (rawCov && !rawCov.startsWith("data:")) {
-      try { coverUrl = new URL(rawCov, location.href).href; } catch {}
-    }
+  const extractImgSrc = (el) => {
+    if (!el) return "";
+    const raw = el.getAttribute("data-src") || el.getAttribute("data-lazy-src") || el.getAttribute("src") || el.getAttribute("content") || "";
+    if (!raw || raw.startsWith("data:")) return "";
+    try { return new URL(raw, location.href).href; } catch { return ""; }
+  };
+  // 1. Explicit book-cover containers (never combined with <head> meta!)
+  const explicitCov = document.querySelector(".summary_image img, .book-cover img, .novel-cover img, .fic-header img, .cover img, img[class*='cover' i], img[alt*='cover' i]");
+  coverUrl = extractImgSrc(explicitCov);
+  // 2. Portrait / title-matching <img> in body (excluding logos, avatars, sliders & related carousels)
+  if (!coverUrl) {
+    const titleLow = (title || "").toLowerCase().trim();
+    const bodyImgs = Array.from(document.querySelectorAll("body img")).filter(img => {
+      if (img.closest("header, nav, footer, .logo, [class*='logo' i], [class*='slider' i], [class*='carousel' i], [class*='related' i], [class*='avatar' i]")) return false;
+      const src = extractImgSrc(img);
+      if (!src || /logo|icon|avatar|badge|emoji/i.test(src)) return false;
+      return true;
+    });
+    const titleMatch = titleLow.length >= 3
+      ? bodyImgs.find(img => (img.getAttribute("alt") || "").toLowerCase().includes(titleLow))
+      : null;
+    const portraitMatch = bodyImgs.find(img => {
+      const w = img.naturalWidth || Number(img.getAttribute("width") || 0);
+      const h = img.naturalHeight || Number(img.getAttribute("height") || 0);
+      return w >= 120 && h > w * 1.05;
+    });
+    coverUrl = extractImgSrc(titleMatch || portraitMatch);
+  }
+  // 3. Last-resort fallback: og:image (often landscape social banner)
+  if (!coverUrl) {
+    coverUrl = extractImgSrc(document.querySelector("meta[property='og:image']"));
   }
 
   // Helper: check if a chapter card/link is locked/paid (never bypass paywalls)
@@ -938,7 +962,9 @@ async function fetchSingleChapterSafe(tabId, chapterUrl, site) {
   }
 }
 
-async function fetchBrowserBookFromTab(tab, onProgress = null) {
+async function fetchBrowserBookFromTab(tab, onProgress = null, options = {}) {
+  const isCancelled = () => !!activeJobState.cancelled || (typeof options?.isCancelled === "function" && !!options.isCancelled());
+  if (isCancelled()) return null;
   const planRes = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
     func: extractBrowserBookPlanInPage
@@ -960,7 +986,7 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
     if (Array.isArray(plan.tocPageUrls) && plan.tocPageUrls.length) {
       // SSR URL-based pagination (?page=1, ?page=2, /page/2, ...)
       for (let pi = 0; pi < plan.tocPageUrls.length; pi++) {
-        if (activeJobState.cancelled) break;
+        if (isCancelled()) break;
         if (onProgress) await onProgress(6, `🔎 Prüfe Inhaltsverzeichnis (${pi + 1}/${plan.tocPageUrls.length})…`);
         try {
           const pr = await chrome.scripting.executeScript({
@@ -984,7 +1010,7 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
       // Always try Page 1 first if user might have started on Page 2, 3, ...
       let consecutiveEmpty = 0;
       for (let pageNum = 1; pageNum <= 15; pageNum++) {
-        if (activeJobState.cancelled) break;
+        if (isCancelled()) break;
         if (onProgress) await onProgress(6, `🔎 Prüfe Inhaltsverzeichnis Seite ${pageNum}…`);
         try {
           const pr = await chrome.scripting.executeScript({
@@ -1066,11 +1092,54 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
     }
   }
 
+  if (isCancelled()) return null;
+
+  // Always fetch the latest cover (even when there are 0 new chapters!)
   const coverDataUrl = plan.coverUrl ? await fetchCoverAsDataUrl(plan.coverUrl) : "";
+  const existingCount = Number(options?.existingCount || 0);
+  const existingTitles = Array.isArray(options?.existingTitles) ? options.existingTitles : [];
+  const totalRemoteChapters = plan.chapters.length;
+  const isIncremental = existingCount > 0 && plan.site !== "generic_next";
+
+  // Incremental delta update: skip already-imported chapters, fetch only genuinely new ones!
+  let chaptersToFetch = plan.chapters;
+  if (isIncremental) {
+    const normTitle = (t) => String(t || "").toLowerCase().replace(/\bfree\b/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+    const existingTitleSet = new Set(existingTitles.map(normTitle).filter(Boolean));
+    if (totalRemoteChapters <= existingCount) {
+      chaptersToFetch = [];
+    } else {
+      chaptersToFetch = plan.chapters.slice(existingCount).filter(c => {
+        const nt = normTitle(c.title);
+        return !nt || !existingTitleSet.has(nt);
+      });
+    }
+    extLog(`INCREMENTAL existing=${existingCount} remote=${totalRemoteChapters} toFetch=${chaptersToFetch.length} cover=${coverDataUrl ? "yes" : "no"}`);
+    if (chaptersToFetch.length === 0) {
+      if (onProgress) {
+        await onProgress(94, `✓ Keine neuen Kapitel (${totalRemoteChapters}/${totalRemoteChapters}) — prüfe Cover…`);
+      }
+      return {
+        url: plan.url,
+        title: plan.title || tab.title || plan.url,
+        author: plan.author || "",
+        coverDataUrl,
+        chapters: [],
+        incremental: true,
+        totalRemoteChapters,
+        newChaptersCount: 0,
+        note: ""
+      };
+    }
+    if (onProgress) {
+      await onProgress(12, `✨ ${chaptersToFetch.length} neue Kapitel gefunden (überspringe ${existingCount} vorhandene)…`);
+    }
+  }
+
   const chaptersOut = [];
   let author = plan.author || "";
   let realAuthorFound = false;
-  const total = plan.chapters.length;
+  const total = chaptersToFetch.length;
   // Adaptive speed: start fast, slow down for 30s if rate-limited (429/503), then smoothly speed back up!
   const fastDelayMs = plan.site === "ffn" ? 650 : (plan.site === "reddit" ? 300 : 150);
   const slowDelayMs = plan.site === "ffn" ? 1800 : 1200;
@@ -1088,7 +1157,7 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
     let nextUrl = plan.nextUrl;
     const MAX_CHAIN = 200;
     while (nextUrl && chaptersOut.length < MAX_CHAIN) {
-      if (activeJobState.cancelled) { stoppedReason = `Abgebrochen (${chaptersOut.length} Kapitel).`; break; }
+      if (isCancelled()) { stoppedReason = `Abgebrochen (${chaptersOut.length} Kapitel).`; break; }
       const cleanNext = nextUrl.split("#")[0];
       if (visited.has(cleanNext)) break;
       visited.add(cleanNext);
@@ -1120,14 +1189,15 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
   }
 
   for (let i = 0; i < total; i++) {
-    if (activeJobState.cancelled) {
+    if (isCancelled()) {
       stoppedReason = `⏹ Gestoppt bei Kapitel ${i}/${total}.`;
       break;
     }
-    const ch = plan.chapters[i];
+    const ch = chaptersToFetch[i];
     const pct = Math.min(94, Math.max(8, Math.round(((i + 1) / total) * 92)));
     if (onProgress) {
-      await onProgress(pct, `📖 Lade Kapitel ${i + 1}/${total}: ${(ch.title || "").slice(0, 32)}…`);
+      const prefix = isIncremental ? "📖 Lade neues Kapitel" : "📖 Lade Kapitel";
+      await onProgress(pct, `${prefix} ${i + 1}/${total}: ${(ch.title || "").slice(0, 32)}…`);
     }
     if (ch.html) {
       chaptersOut.push({ title: ch.title || `Kapitel ${i + 1}`, html: ch.html });
@@ -1137,7 +1207,7 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
     let d = null;
     let attempts = 0;
     while (attempts < 5) {
-      if (activeJobState.cancelled) break;
+      if (isCancelled()) break;
       attempts++;
       d = await fetchSingleChapterSafe(tab.id, ch.url, plan.site);
       if (d && (d.status === 429 || d.status === 503) && attempts < 5) {
@@ -1147,7 +1217,7 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
         const waitSec = attempts === 1 ? 8 : (attempts === 2 ? 15 : 25);
         extLog(`RATE_LIMIT status=${d.status} ch=${i + 1}/${total} wait=${waitSec}s cooldown=30s`);
         for (let s = waitSec; s > 0; s--) {
-          if (activeJobState.cancelled) break;
+          if (isCancelled()) break;
           if (onProgress) {
             await onProgress(pct, `⏳ Rate-Limit (${d.status}) bei Kap. ${i + 1}/${total} — weiter in ${s}s…`);
           }
@@ -1158,7 +1228,7 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
       break;
     }
 
-    if (activeJobState.cancelled) {
+    if (isCancelled()) {
       stoppedReason = `⏹ Gestoppt bei Kapitel ${i}/${total}.`;
       break;
     }
@@ -1191,13 +1261,16 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
   if (skippedLocked > 0 && !stoppedReason) {
     stoppedReason = `(${skippedLocked} gesperrte/Paid-Kapitel sauber übersprungen)`;
   }
-  if (!chaptersOut.length) return null;
+  if (!chaptersOut.length && !isIncremental) return null;
   return {
     url: plan.url,
     title: plan.title || tab.title || plan.url,
     author: author || plan.author || "",
     coverDataUrl,
     chapters: chaptersOut,
+    incremental: isIncremental,
+    totalRemoteChapters,
+    newChaptersCount: chaptersOut.length,
     note: stoppedReason
   };
 }
@@ -1221,7 +1294,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   if (msg.type === "SMART_SEND_TABS") {
     activeJobState = { running: true, cancelled: false, pct: 5, message: "Starte Analyse…" };
-    extLog(`=== NEW RUN (v1.9.5) tabs=${(msg.tabs || []).length} ===`, true);
+    extLog(`=== NEW RUN (v1.9.6) tabs=${(msg.tabs || []).length} ===`, true);
     sendResponse({ ok: true, started: true });
 
     (async () => {
@@ -1387,13 +1460,27 @@ async function handleDesktopBridgeTab(tabId, url) {
   if (!scanId || activeBridgeScans.has(scanId)) return;
   activeBridgeScans.add(scanId);
 
+  let bridgeCancelled = false;
+  const checkCancelled = () => bridgeCancelled || !!activeJobState.cancelled;
+  const cancelPoll = setInterval(async () => {
+    try {
+      const cr = await fetch(`${READER_URL}/api/ext/task/${encodeURIComponent(scanId)}`);
+      if (!cr.ok) { bridgeCancelled = true; return; }
+      const cd = await cr.json();
+      if (cd && (cd.cancelled || cd.status === "cancelled")) bridgeCancelled = true;
+    } catch {}
+  }, 900);
+
   const postProgress = async (pct, message, status = "scanning") => {
     try {
-      await fetch(`${READER_URL}/api/ext/task/${encodeURIComponent(scanId)}/progress`, {
+      const pr = await fetch(`${READER_URL}/api/ext/task/${encodeURIComponent(scanId)}/progress`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status, progress: pct, message })
       });
+      if (!pr.ok) { bridgeCancelled = true; return; }
+      const pd = await pr.json().catch(() => null);
+      if (pd && pd.cancelled) bridgeCancelled = true;
     } catch {}
   };
 
@@ -1401,36 +1488,58 @@ async function handleDesktopBridgeTab(tabId, url) {
     const r = await fetch(`${READER_URL}/api/ext/task/${encodeURIComponent(scanId)}`);
     if (!r.ok) return;
     const task = await r.json();
-    if (!task || !Array.isArray(task.urls) || !task.urls.length) return;
+    if (!task || task.cancelled || !Array.isArray(task.urls) || !task.urls.length) return;
 
     // Mode 1: Chapter-Update fallback (opens 1 temporary background tab, never touches saved/existing tabs!)
     if (task.action === "update_book") {
       let tempTab = null;
+      activeJobState = { running: true, cancelled: false, pct: 8, message: "Prüfe Story auf neue Kapitel…" };
+      extLog(`=== UPDATE_BOOK (v1.9.6) existing=${task.existingCount || 0} url=${task.urls[0]} ===`, true);
       try {
         await postProgress(8, "🌐 Öffne Story-Seite im Hintergrund-Tab (gespeicherte Tabs bleiben unberührt)…", "scanning");
+        if (checkCancelled()) return;
         tempTab = await chrome.tabs.create({ url: task.urls[0], active: false });
         // Wait for page load + brief settle for AJAX chapter lists (e.g. Madara/BcatNovel)
         for (let w = 0; w < 48; w++) {
+          if (checkCancelled()) return;
           await new Promise(res => setTimeout(res, 250));
           try {
             const tInfo = await chrome.tabs.get(tempTab.id);
             if (tInfo && tInfo.status === "complete") break;
           } catch { break; }
         }
-        await new Promise(res => setTimeout(res, 1800));
+        for (let s = 0; s < 9; s++) {
+          if (checkCancelled()) return;
+          await new Promise(res => setTimeout(res, 200));
+        }
+        if (checkCancelled()) return;
         const liveTab = await chrome.tabs.get(tempTab.id);
-        await postProgress(12, "📖 Lese aktualisierte Kapitel über Browser-Extension…", "scanning");
-        const book = await fetchBrowserBookFromTab(liveTab, async (pct, message) => {
-          await postProgress(pct, message, "scanning");
-        });
-        if (!book || !book.chapters || !book.chapters.length) {
+        await postProgress(12, "📖 Prüfe Kapitelverzeichnis & Cover über Browser-Extension…", "scanning");
+        const book = await fetchBrowserBookFromTab(
+          liveTab,
+          async (pct, message) => {
+            activeJobState.pct = pct;
+            activeJobState.message = message;
+            await postProgress(pct, message, "scanning");
+          },
+          {
+            existingCount: Number(task.existingCount || 0),
+            existingTitles: Array.isArray(task.existingTitles) ? task.existingTitles : [],
+            isCancelled: checkCancelled
+          }
+        );
+        if (checkCancelled()) return;
+        if (!book || (!book.incremental && (!book.chapters || !book.chapters.length))) {
           await fetch(`${READER_URL}/api/ext/task/${encodeURIComponent(scanId)}/complete`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ error: "Konnte keine Kapitel auf der Seite finden." })
           });
         } else {
-          await postProgress(96, `📦 Sende ${book.chapters.length} Kapitel an InkVault…`, "scanning");
+          const msgDone = book.incremental && (!book.chapters || !book.chapters.length)
+            ? "📦 Keine neuen Kapitel — sende Cover-Check an InkVault…"
+            : `📦 Sende ${book.chapters.length} ${book.incremental ? "neue " : ""}Kapitel an InkVault…`;
+          await postProgress(96, msgDone, "scanning");
           await fetch(`${READER_URL}/api/ext/task/${encodeURIComponent(scanId)}/complete`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -1438,12 +1547,15 @@ async function handleDesktopBridgeTab(tabId, url) {
           });
         }
       } catch (err) {
-        await fetch(`${READER_URL}/api/ext/task/${encodeURIComponent(scanId)}/complete`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ error: String(err?.message || err) })
-        }).catch(() => {});
+        if (!checkCancelled()) {
+          await fetch(`${READER_URL}/api/ext/task/${encodeURIComponent(scanId)}/complete`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ error: String(err?.message || err) })
+          }).catch(() => {});
+        }
       } finally {
+        activeJobState = { running: false, cancelled: false, pct: 0, message: "" };
         if (tempTab?.id) {
           try { await chrome.tabs.remove(tempTab.id).catch(() => {}); } catch {}
         }
@@ -1462,6 +1574,7 @@ async function handleDesktopBridgeTab(tabId, url) {
       }
     );
 
+    if (checkCancelled()) return;
     await postProgress(92, "🔎 Werte gefundene Sequels in InkVault aus…", "scanning");
     await fetch(`${READER_URL}/api/ext/task/${encodeURIComponent(scanId)}/complete`, {
       method: "POST",
@@ -1469,12 +1582,14 @@ async function handleDesktopBridgeTab(tabId, url) {
       body: JSON.stringify({ tabHtmlByUrl, cookiesByDomain })
     });
   } catch (e) {
-    await postProgress(100, `Fehler: ${e?.message || e}`, "error");
+    if (!checkCancelled()) await postProgress(100, `Fehler: ${e?.message || e}`, "error");
   } finally {
+    clearInterval(cancelPoll);
     activeBridgeScans.delete(scanId);
+    const closeDelay = checkCancelled() ? 50 : 600;
     setTimeout(() => {
       try { chrome.tabs.remove(tabId).catch(() => {}); } catch {}
-    }, 600);
+    }, closeDelay);
   }
 }
 

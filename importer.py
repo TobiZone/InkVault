@@ -52,6 +52,218 @@ FFF_SUPPORTED_HOSTS = {
 
 JOBS_LOCK = threading.Lock()
 JOBS: dict[str, dict[str, Any]] = {}
+JOB_CANCEL_EVENTS: dict[str, threading.Event] = {}
+
+
+class JobCancelledError(RuntimeError):
+    pass
+
+
+def cancel_job(job_id: str) -> bool:
+    with JOBS_LOCK:
+        ev = JOB_CANCEL_EVENTS.get(job_id)
+        job = JOBS.get(job_id)
+        if ev:
+            ev.set()
+        if job and job.get("status") == "running":
+            job["cancelled"] = True
+            job["logs"].append("⏹ Stopp angefordert — breche laufenden Vorgang ab…")
+            return True
+    return False
+
+
+def _decode_data_url_bytes(data_url: str) -> bytes | None:
+    if not data_url or not isinstance(data_url, str):
+        return None
+    try:
+        import base64
+
+        raw = data_url.strip()
+        if "," in raw:
+            raw = raw.split(",", 1)[1]
+        data = base64.b64decode(raw)
+        return data if len(data) >= 400 else None
+    except Exception:
+        return None
+
+
+def _extract_epub_cover_bytes(epub_path: Path) -> bytes | None:
+    import posixpath
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(epub_path, "r") as zf:
+            names = set(zf.namelist())
+            opf_path = None
+            if "META-INF/container.xml" in names:
+                c_root = ET.fromstring(zf.read("META-INF/container.xml"))
+                for el in c_root.iter():
+                    if el.tag.endswith("rootfile") and el.attrib.get("full-path"):
+                        opf_path = el.attrib["full-path"]
+                        break
+            if opf_path and opf_path in names:
+                opf_dir = posixpath.dirname(opf_path)
+                opf_root = ET.fromstring(zf.read(opf_path))
+                cover_id = ""
+                manifest_hrefs: dict[str, str] = {}
+                for el in opf_root.iter():
+                    tag = el.tag.split("}", 1)[-1]
+                    if tag == "meta" and (el.attrib.get("name") or "").lower() == "cover":
+                        cover_id = el.attrib.get("content") or ""
+                    elif tag == "item":
+                        iid = el.attrib.get("id") or ""
+                        href = el.attrib.get("href") or ""
+                        props = (el.attrib.get("properties") or "").split()
+                        if iid and href:
+                            full = posixpath.normpath(posixpath.join(opf_dir, urllib.parse.unquote(href))).lstrip("/")
+                            manifest_hrefs[iid] = full
+                            if "cover-image" in props and full in names:
+                                data = zf.read(full)
+                                if len(data) >= 400:
+                                    return data
+                if cover_id and cover_id in manifest_hrefs and manifest_hrefs[cover_id] in names:
+                    data = zf.read(manifest_hrefs[cover_id])
+                    if len(data) >= 400:
+                        return data
+            for n in zf.namelist():
+                low = n.lower()
+                if "cover" in low and low.endswith((".jpg", ".jpeg", ".png", ".webp")):
+                    data = zf.read(n)
+                    if len(data) >= 400:
+                        return data
+    except Exception:
+        pass
+    return None
+
+
+def _extract_existing_epub_chapters(epub_path: Path) -> tuple[list[tuple[str, str]], bytes | None]:
+    """Read existing chapters [(title, body_html), ...] and embedded cover from an EPUB for incremental updates."""
+    import posixpath
+    import xml.etree.ElementTree as ET
+    import zipfile
+
+    chapters: list[tuple[str, str]] = []
+    cover_bytes = _extract_epub_cover_bytes(epub_path)
+    try:
+        with zipfile.ZipFile(epub_path, "r") as zf:
+            names = set(zf.namelist())
+            if "META-INF/container.xml" not in names:
+                return [], cover_bytes
+            c_root = ET.fromstring(zf.read("META-INF/container.xml"))
+            opf_path = None
+            for el in c_root.iter():
+                if el.tag.endswith("rootfile") and el.attrib.get("full-path"):
+                    opf_path = el.attrib["full-path"]
+                    break
+            if not opf_path or opf_path not in names:
+                return [], cover_bytes
+            opf_dir = posixpath.dirname(opf_path)
+            opf_root = ET.fromstring(zf.read(opf_path))
+
+            manifest: dict[str, tuple[str, str]] = {}
+            spine_ids: list[str] = []
+            for elem in opf_root:
+                tag = elem.tag.split("}", 1)[-1]
+                if tag == "manifest":
+                    for it in elem:
+                        if it.tag.split("}", 1)[-1] == "item":
+                            iid = it.attrib.get("id", "")
+                            href = it.attrib.get("href", "")
+                            props = it.attrib.get("properties", "")
+                            if iid and href:
+                                full = posixpath.normpath(posixpath.join(opf_dir, urllib.parse.unquote(href))).lstrip("/")
+                                manifest[iid] = (full, props)
+                elif tag == "spine":
+                    for ref in elem:
+                        if ref.tag.split("}", 1)[-1] == "itemref":
+                            idref = ref.attrib.get("idref", "")
+                            if idref and idref in manifest:
+                                spine_ids.append(idref)
+
+            for iid in spine_ids:
+                full_href, props = manifest[iid]
+                if "nav" in props.split():
+                    continue
+                base_low = posixpath.basename(full_href).lower()
+                if base_low in ("nav.xhtml", "toc.xhtml", "cover.xhtml", "titlepage.xhtml"):
+                    continue
+                if full_href not in names:
+                    continue
+                raw_html = zf.read(full_href).decode("utf-8", errors="replace")
+                soup = BeautifulSoup(raw_html, "lxml")
+                body = soup.body or soup
+                ch_title = ""
+                h1 = body.find("h1")
+                if h1:
+                    ch_title = h1.get_text(" ", strip=True)
+                    h1.decompose()
+                elif soup.title and soup.title.string:
+                    ch_title = soup.title.string.strip()
+                body_inner = body.decode_contents() if hasattr(body, "decode_contents") else str(body)
+                if not ch_title and len(re.sub(r"<[^>]+>", "", body_inner).strip()) < 20:
+                    continue
+                chapters.append((ch_title or f"Kapitel {len(chapters) + 1}", body_inner))
+    except Exception:
+        return [], cover_bytes
+    return chapters, cover_bytes
+
+
+def _update_book_cover_in_library(
+    book_id: int,
+    epub_path: Path,
+    lib_path: Path,
+    library_mode: str,
+    cover_bytes: bytes | None,
+) -> bool:
+    """Write updated cover to Calibre or Standalone library. Returns True if cover was newly written/changed."""
+    if not cover_bytes or len(cover_bytes) < 400:
+        return False
+    try:
+        if library_mode == "standalone":
+            covers_dir = lib_path / "covers"
+            covers_dir.mkdir(parents=True, exist_ok=True)
+            cover_name = f"{book_id}_cover.jpg"
+            cover_dest = covers_dir / cover_name
+            if cover_dest.exists():
+                try:
+                    if cover_dest.read_bytes() == cover_bytes:
+                        return False
+                except Exception:
+                    pass
+            cover_dest.write_bytes(cover_bytes)
+            db_file = lib_path / "inkvault_library.json"
+            if db_file.exists():
+                db = json.loads(db_file.read_text(encoding="utf-8"))
+                for b in db.get("books", []):
+                    if int(b.get("id", -1)) == int(book_id):
+                        b["cover"] = cover_name
+                        break
+                db_file.write_text(json.dumps(db, ensure_ascii=False, indent=2), encoding="utf-8")
+            return True
+
+        cover_dest = epub_path.parent / "cover.jpg"
+        if cover_dest.exists():
+            try:
+                if cover_dest.read_bytes() == cover_bytes:
+                    return False
+            except Exception:
+                pass
+        cover_dest.write_bytes(cover_bytes)
+        try:
+            calibredb = find_calibredb()
+            subprocess.run(
+                [calibredb, "set_metadata", "--with-library", str(lib_path), str(book_id), "--cover", str(cover_dest)],
+                capture_output=True,
+                text=True,
+                timeout=30,
+                creationflags=NO_WINDOW,
+            )
+        except Exception:
+            pass
+        return True
+    except Exception:
+        return False
 
 
 def find_calibredb() -> str:
@@ -1237,9 +1449,11 @@ def start_import_job(
     library_mode: str = "calibre",
 ) -> str:
     job_id = str(uuid.uuid4())[:8]
+    cancel_ev = threading.Event()
     job = {
         "id": job_id,
         "status": "running",
+        "cancelled": False,
         "total": len(items),
         "completed": 0,
         "subDone": 0,
@@ -1253,6 +1467,7 @@ def start_import_job(
     }
     with JOBS_LOCK:
         JOBS[job_id] = job
+        JOB_CANCEL_EVENTS[job_id] = cancel_ev
 
     def log(msg: str):
         with JOBS_LOCK:
@@ -1491,40 +1706,105 @@ def _update_single_book_with_fallback(
     on_log=None,
     on_progress=None,
     browser_fetch_fn=None,
-) -> tuple[Path, bytes | None]:
-    """Update a book via FanFicFare, automatically falling back to the Browser-Extension bridge when needed."""
-    def _do_browser_update() -> tuple[Path, bytes | None]:
+    cancel_event: threading.Event | None = None,
+) -> tuple[Path | None, bytes | None, str]:
+    """Update a book via FanFicFare, automatically falling back to the Browser-Extension bridge when needed.
+    Returns (updated_epub_or_None_if_unchanged, new_cover_bytes, summary_note)."""
+    def _do_browser_update() -> tuple[Path | None, bytes | None, str]:
         if not browser_fetch_fn or not source_url:
             raise RuntimeError("Kein Browser-Extension-Fallback verfügbar.")
+        if cancel_event and cancel_event.is_set():
+            raise JobCancelledError("Vom Nutzer gestoppt.")
+        existing_chapters, existing_cover = _extract_existing_epub_chapters(epub_path)
+        existing_titles = [t for t, _ in existing_chapters]
+        existing_count = len(existing_chapters)
         if on_log:
-            on_log("🌐 Starte sicheren Browser-Extension-Fallback (öffnet nur 1 Hintergrund-Tab, bestehende Tabs bleiben unberührt)…")
-        b = browser_fetch_fn(source_url, on_log=on_log, on_progress=on_progress)
+            on_log(
+                f"🌐 Prüfe Story über Browser-Extension ({existing_count} bestehende Kapitel erkannt, nur 1 Hintergrund-Tab)…"
+                if existing_count > 0
+                else "🌐 Starte sicheren Browser-Extension-Fallback (öffnet nur 1 Hintergrund-Tab, bestehende Tabs bleiben unberührt)…"
+            )
+        b = browser_fetch_fn(
+            source_url,
+            on_log=on_log,
+            on_progress=on_progress,
+            existing_count=existing_count,
+            existing_titles=existing_titles,
+            cancel_event=cancel_event,
+        )
+        if cancel_event and cancel_event.is_set():
+            raise JobCancelledError("Vom Nutzer gestoppt.")
+
+        cov_bytes = _decode_data_url_bytes(str(b.get("coverDataUrl") or ""))
         chapters_raw = b.get("chapters") or []
+        is_incremental = bool(b.get("incremental"))
+        total_remote = int(b.get("totalRemoteChapters") or (existing_count + len(chapters_raw)))
+
+        if is_incremental and existing_count > 0:
+            if not chapters_raw:
+                # No new chapters — still check/update cover!
+                cover_changed = bool(cov_bytes and cov_bytes != existing_cover)
+                if cover_changed:
+                    out_epub = tmp_dir / "browser_cover_updated.epub"
+                    build_epub_from_chapters(
+                        out_path=out_epub,
+                        title=str(b.get("title") or book_title or epub_path.stem),
+                        author=str(b.get("author") or ""),
+                        chapters=existing_chapters,
+                        cover_bytes=cov_bytes,
+                    )
+                    if on_log:
+                        on_log(f"✓ Keine neuen Kapitel ({existing_count}/{total_remote}) — Cover wird aktualisiert!")
+                    return out_epub, cov_bytes, "cover_only"
+                if on_log:
+                    on_log(f"✓ Keine neuen Kapitel ({existing_count}/{total_remote}) — prüfe Bibliotheks-Cover…")
+                return None, cov_bytes, "up_to_date"
+
+            new_tuples = [
+                (str(c.get("title") or f"Kapitel {existing_count + i + 1}"), str(c.get("html") or ""))
+                for i, c in enumerate(chapters_raw)
+            ]
+            merged_chapters = existing_chapters + new_tuples
+            out_epub = tmp_dir / "browser_updated.epub"
+            build_epub_from_chapters(
+                out_path=out_epub,
+                title=str(b.get("title") or book_title or epub_path.stem),
+                author=str(b.get("author") or ""),
+                chapters=merged_chapters,
+                cover_bytes=cov_bytes or existing_cover,
+            )
+            if on_log:
+                on_log(f"✅ {len(new_tuples)} neue Kapitel hinzugefügt (gesamt {len(merged_chapters)}).")
+            return out_epub, cov_bytes, f"+{len(new_tuples)} Kapitel"
+
         if not chapters_raw:
             raise RuntimeError("Browser-Extension konnte keine Kapitel laden.")
         ch_tuples = [(str(c.get("title") or f"Kapitel {i+1}"), str(c.get("html") or "")) for i, c in enumerate(chapters_raw)]
-        cov_bytes = _decode_data_url_bytes(str(b.get("coverDataUrl") or ""))
         out_epub = tmp_dir / "browser_updated.epub"
-        _build_epub_from_chapters(
+        build_epub_from_chapters(
             out_path=out_epub,
             title=str(b.get("title") or book_title or epub_path.stem),
             author=str(b.get("author") or ""),
             chapters=ch_tuples,
-            source_url=source_url,
-            cover_bytes=cov_bytes,
+            cover_bytes=cov_bytes or existing_cover,
         )
         if on_log:
             on_log(f"✅ {len(ch_tuples)} Kapitel über Browser-Extension geladen.")
-        return out_epub, cov_bytes
+        return out_epub, cov_bytes, f"{len(ch_tuples)} Kapitel"
 
     if source_url and not _is_native_fff_url(source_url) and browser_fetch_fn:
         return _do_browser_update()
 
     try:
+        if cancel_event and cancel_event.is_set():
+            raise JobCancelledError("Vom Nutzer gestoppt.")
         if on_log:
             on_log("Aktualisiere bestehende EPUB per FanFicFare (-u)...")
         updated = update_epub_with_fanficfare(epub_path, tmp_dir, source_url=source_url, on_log=on_log, on_progress=on_progress)
-        return updated, None
+        fff_cov = _extract_epub_cover_bytes(updated)
+        return updated, fff_cov, "updated"
+    except JobCancelledError:
+        raise
     except Exception as fff_err:
         if source_url and browser_fetch_fn:
             if on_log:
@@ -1543,9 +1823,11 @@ def start_update_book_job(
     browser_fetch_fn=None,
 ) -> str:
     job_id = str(uuid.uuid4())[:8]
+    cancel_ev = threading.Event()
     job = {
         "id": job_id,
         "status": "running",
+        "cancelled": False,
         "total": 1,
         "completed": 0,
         "subDone": 0,
@@ -1559,6 +1841,7 @@ def start_update_book_job(
     }
     with JOBS_LOCK:
         JOBS[job_id] = job
+        JOB_CANCEL_EVENTS[job_id] = cancel_ev
 
     def log(msg: str):
         with JOBS_LOCK:
@@ -1575,7 +1858,7 @@ def start_update_book_job(
     def worker():
         tmp_root = Path(tempfile.mkdtemp(prefix="inkvault_update_"))
         try:
-            updated_epub, new_cover_bytes = _update_single_book_with_fallback(
+            updated_epub, new_cover_bytes, note = _update_single_book_with_fallback(
                 epub_path=epub_path,
                 tmp_dir=tmp_root,
                 source_url=source_url,
@@ -1583,23 +1866,33 @@ def start_update_book_job(
                 on_log=log,
                 on_progress=set_sub,
                 browser_fetch_fn=browser_fetch_fn,
+                cancel_event=cancel_ev,
             )
-            if library_mode == "standalone":
-                log("Ersetze EPUB in-place in der eigenständigen InkVault-Bibliothek...")
-                import_epub_into_standalone(updated_epub, lib_path, replace_book_id=book_id)
-            else:
-                log("Ersetze EPUB in-place in Calibre (Leseposition bleibt erhalten)...")
-                import_epub_into_calibre(updated_epub, lib_path, replace_book_id=book_id)
-                if new_cover_bytes and len(new_cover_bytes) >= 400:
-                    try:
-                        (epub_path.parent / "cover.jpg").write_bytes(new_cover_bytes)
-                    except Exception:
-                        pass
+            if updated_epub is not None:
+                if library_mode == "standalone":
+                    log("Ersetze EPUB in-place in der eigenständigen InkVault-Bibliothek...")
+                    import_epub_into_standalone(updated_epub, lib_path, replace_book_id=book_id)
+                else:
+                    log("Ersetze EPUB in-place in Calibre (Leseposition bleibt erhalten)...")
+                    import_epub_into_calibre(updated_epub, lib_path, replace_book_id=book_id)
+            cov_updated = _update_book_cover_in_library(book_id, epub_path, lib_path, library_mode, new_cover_bytes)
             with JOBS_LOCK:
                 job["updatedBookIds"].append(book_id)
                 job["completed"] = 1
                 job["status"] = "done"
-            log("Fertig! Bestehende EPUB erfolgreich aktualisiert.")
+            if updated_epub is None and cov_updated:
+                log("Fertig! Keine neuen Kapitel — Cover wurde erfolgreich aktualisiert.")
+            elif updated_epub is None:
+                log("Fertig! Bereits auf dem neuesten Stand (keine neuen Kapitel, Cover aktuell).")
+            elif note == "cover_only":
+                log("Fertig! Cover wurde erfolgreich aktualisiert.")
+            else:
+                log("Fertig! Bestehende EPUB erfolgreich aktualisiert.")
+        except JobCancelledError:
+            with JOBS_LOCK:
+                job["cancelled"] = True
+                job["status"] = "cancelled"
+            log("⏹ Vorgang abgebrochen.")
         except Exception as e:
             with JOBS_LOCK:
                 job["errors"].append(str(e))
@@ -1627,9 +1920,11 @@ def start_update_all_job(
     browser_fetch_fn=None,
 ) -> str:
     job_id = str(uuid.uuid4())[:8]
+    cancel_ev = threading.Event()
     job = {
         "id": job_id,
         "status": "running",
+        "cancelled": False,
         "total": len(targets),
         "completed": 0,
         "subDone": 0,
@@ -1643,6 +1938,7 @@ def start_update_all_job(
     }
     with JOBS_LOCK:
         JOBS[job_id] = job
+        JOB_CANCEL_EVENTS[job_id] = cancel_ev
 
     def log(msg: str):
         with JOBS_LOCK:
@@ -1660,6 +1956,12 @@ def start_update_all_job(
         tmp_root = Path(tempfile.mkdtemp(prefix="inkvault_upall_"))
         try:
             for idx, t in enumerate(targets, start=1):
+                if cancel_ev.is_set():
+                    with JOBS_LOCK:
+                        job["cancelled"] = True
+                        job["status"] = "cancelled"
+                    log("⏹ Vorgang abgebrochen.")
+                    return
                 bid = int(t["bookId"])
                 title = t.get("title") or f"Buch #{bid}"
                 src_url = t.get("sourceUrl") or ""
@@ -1673,7 +1975,7 @@ def start_update_all_job(
                 try:
                     item_dir = tmp_root / f"item_{idx}"
                     item_dir.mkdir(parents=True, exist_ok=True)
-                    updated_epub, new_cover_bytes = _update_single_book_with_fallback(
+                    updated_epub, new_cover_bytes, note = _update_single_book_with_fallback(
                         epub_path=epub_path,
                         tmp_dir=item_dir,
                         source_url=src_url,
@@ -1681,19 +1983,30 @@ def start_update_all_job(
                         on_log=log,
                         on_progress=set_sub,
                         browser_fetch_fn=browser_fetch_fn,
+                        cancel_event=cancel_ev,
                     )
-                    if library_mode == "standalone":
-                        import_epub_into_standalone(updated_epub, lib_path, replace_book_id=bid)
-                    else:
-                        import_epub_into_calibre(updated_epub, lib_path, replace_book_id=bid)
-                        if new_cover_bytes and len(new_cover_bytes) >= 400:
-                            try:
-                                (epub_path.parent / "cover.jpg").write_bytes(new_cover_bytes)
-                            except Exception:
-                                pass
+                    if updated_epub is not None:
+                        if library_mode == "standalone":
+                            import_epub_into_standalone(updated_epub, lib_path, replace_book_id=bid)
+                        else:
+                            import_epub_into_calibre(updated_epub, lib_path, replace_book_id=bid)
+                    cov_updated = _update_book_cover_in_library(bid, epub_path, lib_path, library_mode, new_cover_bytes)
                     with JOBS_LOCK:
                         job["updatedBookIds"].append(bid)
-                    log(f"[{idx}/{len(targets)}] ✅ „{title}“ aktualisiert.")
+                    if updated_epub is None and cov_updated:
+                        log(f"[{idx}/{len(targets)}] ✅ „{title}“ — keine neuen Kapitel, Cover aktualisiert.")
+                    elif updated_epub is None:
+                        log(f"[{idx}/{len(targets)}] ✓ „{title}“ ist bereits aktuell.")
+                    elif note == "cover_only":
+                        log(f"[{idx}/{len(targets)}] ✅ „{title}“ — Cover aktualisiert.")
+                    else:
+                        log(f"[{idx}/{len(targets)}] ✅ „{title}“ aktualisiert ({note}).")
+                except JobCancelledError:
+                    with JOBS_LOCK:
+                        job["cancelled"] = True
+                        job["status"] = "cancelled"
+                    log("⏹ Vorgang abgebrochen.")
+                    return
                 except Exception as e:
                     err_msg = f"{title}: {e}"
                     log(f"[{idx}/{len(targets)}] Fehler: {e}")

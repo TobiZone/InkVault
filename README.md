@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.5)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.6)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -51,7 +51,7 @@ Ich wollte einen Reader, der bei langen Webnovels (1.000+ Kapitel) nicht laggt, 
 - **Online-Katalog („🌐 Entdecken“) & EPUB-Sicherheitscheck:** Durchsuche direkt in InkVault über 70.000 kostenlose, gemeinfreie E-Books (**Project Gutenberg**, **Standard Ebooks**, **Internet Archive**) sowie **eigene OPDS-Feeds** und importiere sie mit 1 Klick – inklusive automatischem EPUB-Sicherheitscheck (ZIP-Bomb-, Pfad-, Datei- & Script-Bereinigung).
 - **Web-Importer & All-in-One Browser-Extension:** Links von SpaceBattles, Sufficient Velocity, AO3 (inkl. Login-geschützter Storys & ganzer Reihen), Questionable Questing (inkl. Login-Threads), RoyalRoad, ScribbleHub u. a. werden direkt als EPUB geladen. Über den zentralen Button der Browser-Extension greift bei Seiten wie FanFiction.net, Reddit (`r/HFY`), Webnovel oder beliebigen anderen Webseiten automatisch ein eingebauter Browser-Kapitel-Fallback über deine aktive Browser-Session.
 - **Lokaler Datei-Import & Drag & Drop:** Über *+ Importieren → Dateien wählen…* oder einfach per **Drag & Drop** ins App-Fenster lassen sich lokale E-Books aller unterstützten Formate direkt hinzufügen.
-- **In-Place Kapitel- & Sequel-Updates (Popup):** Über den `↻`-Button an einem Buch – oder per **„↻ Alle Kapitel prüfen“** im eigenen Update-Popup mit Live-Fortschrittsbalken – werden neue Kapitel direkt in die bestehenden EPUBs geschrieben. Bei Seiten ohne direkten FanFicFare-Support (oder wenn ein Server blockiert) öffnet InkVault automatisch einen einzelnen Hintergrund-Tab über die Browser-Extension (ohne gespeicherte Browser-Tabs anzufassen), lädt die aktuellen Kapitel inkl. Cover und schließt den Hilfs-Tab danach wieder. Über **„Nach neuen Sequels suchen“** findet die Extension zudem neue Folgebände und importiert sie direkt in die passende Serie.
+- **In-Place Kapitel- & Sequel-Updates (Popup):** Über den `↻`-Button an einem Buch – oder per **„Alle Kapitel prüfen“** im eigenen Update-Popup mit Live-Fortschrittsbalken und Stopp-Button – werden nur fehlende, neue Kapitel direkt in die bestehenden EPUBs geschrieben (Delta-Update). Bei Seiten ohne direkten FanFicFare-Support (oder wenn ein Server blockiert) öffnet InkVault automatisch einen einzelnen Hintergrund-Tab über die Browser-Extension (ohne gespeicherte Browser-Tabs anzufassen), lädt neue Kapitel nach, prüft und aktualisiert dabei auch bei 0 neuen Kapiteln das Buchcover und schließt die Hilfs-Tabs danach wieder. Ein Klick auf **Stopp** bricht laufende Updates sofort ab und schließt alle temporären Browser-Tabs. Über **„Nach neuen Sequels suchen“** findet die Extension zudem neue Folgebände und importiert sie direkt in die passende Serie.
 
 ---
 
@@ -109,7 +109,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine passive Manifest-V3-Extension (*InkVault — Send Tabs*, v1.6.0). Sie läuft nur, wenn man tatsächlich aufs Icon klickt (kein Background-Worker).
+Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.6). Sie verbindet deinen Browser nahtlos mit InkVault.
 
 Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – mit Live-Verbindungsstatus, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `QQ`, `RR`, `FFN`, `Reddit` u. a.), Quick-Select (*„Nur Story-Tabs“*), Duplikat-Erkennung inkl. 1-Klick-*„↻ Neue Kapitel“*-Button, Live-Fortschritt beim Sofort-Import oder direktem HTML-Capture.
 
@@ -171,6 +171,12 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v1.9.6** (2026-12-25)
+- **Inkrementelles Kapitel-Update (Delta-Fetch):** Beim Kapitel-Prüfen über den Browser-Extension-Fallback werden bereits vorhandene Kapitel jetzt sauber erkannt und übersprungen — es werden nur noch wirklich neue Kapitel nachgeladen (bei 0 neuen Kapiteln in wenigen Sekunden fertig statt komplett neu zu laden).
+- **Stopp-Button im Update- & Import-Modal:** Während laufender Kapitel-Updates, Imports oder Sequel-Scans steht jetzt ein roter Stopp-Button bereit, der den Vorgang sofort abbricht und alle temporären Browser-Tabs automatisch wieder schließt.
+- **Cover-Prüfung & Hochformat-Cover-Fix:** Auch wenn keine neuen Kapitel gefunden wurden, prüft und aktualisiert InkVault jetzt das Buchcover (im EPUB sowie in Calibre und der eigenständigen Bibliothek). Die Extension sucht Cover-Bilder im Seitenkörper jetzt streng vor `og:image`-Meta-Tags, sodass volle Hochformat-Cover statt zugeschnittener Querformat-Banner geladen werden.
+- **Sofortiger Live-Cover-Refresh:** Nach jedem Update oder Import aktualisiert InkVault den Cover-Cache-Buster automatisch, sodass geänderte Cover direkt ohne Neustart angezeigt werden.
 
 **v1.6.0** (2026-12-24)
 - **Kapitel- & Sequel-Update-Popup (Desktop):** Klick auf *„↻ Alle Kapitel prüfen“* öffnet jetzt ein eigenes übersichtliches Popup mit Story-Auswahl (Checkboxen), Live-Fortschrittsbalken, Live-Log sowie **„✨ Nach neuen Sequels suchen“** – entdeckte neue Fortsetzungen lassen sich direkt per 1-Klick mit importieren

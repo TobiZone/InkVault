@@ -51,7 +51,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "1.9.5"
+APP_VERSION = "1.9.6"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
@@ -64,17 +64,35 @@ EXT_TASKS_LOCK = threading.Lock()
 EXT_TASKS: dict[str, dict[str, Any]] = {}
 
 
-def run_browser_extension_book_fetch(source_url: str, on_log=None, on_progress=None, port: int = DEFAULT_PORT) -> dict[str, Any]:
+def run_browser_extension_book_fetch(
+    source_url: str,
+    on_log=None,
+    on_progress=None,
+    port: int = DEFAULT_PORT,
+    existing_count: int = 0,
+    existing_titles: list[str] | None = None,
+    cancel_event: threading.Event | None = None,
+) -> dict[str, Any]:
     """Opens 1 temporary /ext-bridge tab in the user's browser (safe for saved tabs!) so the extension updates a book."""
     import webbrowser
+
+    if cancel_event and cancel_event.is_set():
+        raise importer.JobCancelledError("Vom Nutzer gestoppt.")
 
     tid = str(uuid.uuid4())[:10]
     ev = threading.Event()
     with EXT_TASKS_LOCK:
+        # Clean up stale finished/cancelled tasks older than 10 minutes
+        now_ts = time.time()
+        for old_k in [k for k, v in EXT_TASKS.items() if now_ts - float(v.get("createdAt") or 0) > 600]:
+            EXT_TASKS.pop(old_k, None)
         EXT_TASKS[tid] = {
             "id": tid,
             "action": "update_book",
             "urls": [source_url],
+            "existingCount": int(existing_count or 0),
+            "existingTitles": list(existing_titles or []),
+            "cancelled": False,
             "status": "waiting",
             "progress": 5,
             "message": "Öffne Browser-Extension…",
@@ -92,12 +110,25 @@ def run_browser_extension_book_fetch(source_url: str, on_log=None, on_progress=N
     deadline = time.time() + 420  # up to 7 min for very large webnovels
     last_msg = ""
     while time.time() < deadline:
-        if ev.wait(timeout=0.5):
+        if cancel_event and cancel_event.is_set():
+            with EXT_TASKS_LOCK:
+                t = EXT_TASKS.get(tid)
+                if t:
+                    t["cancelled"] = True
+                    t["status"] = "cancelled"
+                    t["message"] = "⏹ Vorgang gestoppt — schließe Browser-Tabs…"
+            bring_app_to_front()
+            raise importer.JobCancelledError("Vom Nutzer gestoppt.")
+        if ev.wait(timeout=0.25):
             break
         with EXT_TASKS_LOCK:
             t = EXT_TASKS.get(tid) or {}
             msg = str(t.get("message") or "")
             prog = int(t.get("progress") or 0)
+            is_canc = bool(t.get("cancelled"))
+        if is_canc:
+            bring_app_to_front()
+            raise importer.JobCancelledError("Vom Nutzer gestoppt.")
         if msg and msg != last_msg:
             last_msg = msg
             if on_log:
@@ -106,14 +137,18 @@ def run_browser_extension_book_fetch(source_url: str, on_log=None, on_progress=N
             on_progress(prog, 100, msg)
 
     with EXT_TASKS_LOCK:
-        task = EXT_TASKS.pop(tid, None) or {}
+        task = EXT_TASKS.get(tid) or {}
+        if not task.get("cancelled"):
+            EXT_TASKS.pop(tid, None)
 
+    if task.get("cancelled") or (cancel_event and cancel_event.is_set()):
+        raise importer.JobCancelledError("Vom Nutzer gestoppt.")
     if not ev.is_set():
         raise RuntimeError("Zeitüberschreitung beim Warten auf die Browser-Extension (ist die InkVault-Extension im Standard-Browser installiert & aktiviert?).")
     if task.get("error"):
         raise RuntimeError(str(task["error"]))
     book = task.get("browserBook")
-    if not book or not book.get("chapters"):
+    if not book or (not book.get("chapters") and not book.get("incremental")):
         raise RuntimeError("Browser-Extension hat keine Kapitel zurückgeliefert.")
     return book
 
@@ -1979,8 +2014,14 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     targets=targets,
                     lib_path=get_library_path(),
                     library_mode=get_library_mode(),
-                    browser_fetch_fn=lambda url, on_log=None, on_progress=None: run_browser_extension_book_fetch(
-                        url, on_log=on_log, on_progress=on_progress, port=self.server.server_port
+                    browser_fetch_fn=lambda url, on_log=None, on_progress=None, existing_count=0, existing_titles=None, cancel_event=None: run_browser_extension_book_fetch(
+                        url,
+                        on_log=on_log,
+                        on_progress=on_progress,
+                        port=self.server.server_port,
+                        existing_count=existing_count,
+                        existing_titles=existing_titles,
+                        cancel_event=cancel_event,
                     ),
                 )
                 self._send_json({"ok": True, "jobId": job_id, "count": len(targets)})
@@ -2039,21 +2080,56 @@ class ReaderHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": True, "scanId": scan_id, "checked": len(targets)})
                 return
 
+            m_job_cancel = re.fullmatch(r"/api/import/cancel/([a-zA-Z0-9_-]+)", path)
+            if m_job_cancel:
+                jid = m_job_cancel.group(1)
+                cancelled = importer.cancel_job(jid)
+                with EXT_TASKS_LOCK:
+                    for t in EXT_TASKS.values():
+                        if t.get("status") in ("waiting", "waiting_extension", "scanning"):
+                            t["cancelled"] = True
+                            t["status"] = "cancelled"
+                            t["message"] = "⏹ Vorgang gestoppt — schließe Browser-Tabs…"
+                            ev = t.get("event")
+                            if ev:
+                                ev.set()
+                bring_app_to_front()
+                self._send_json({"ok": True, "cancelled": cancelled})
+                return
+
+            m_ext_cancel = re.fullmatch(r"/api/ext/task/([a-zA-Z0-9_-]+)/cancel", path)
+            if m_ext_cancel:
+                tid = m_ext_cancel.group(1)
+                with EXT_TASKS_LOCK:
+                    task = EXT_TASKS.get(tid)
+                    if task:
+                        task["cancelled"] = True
+                        task["status"] = "cancelled"
+                        task["message"] = "⏹ Vorgang gestoppt — schließe Browser-Tabs…"
+                        ev = task.get("event")
+                        if ev:
+                            ev.set()
+                bring_app_to_front()
+                self._send_json({"ok": True})
+                return
+
             m_ext_prog = re.fullmatch(r"/api/ext/task/([a-zA-Z0-9_-]+)/progress", path)
             if m_ext_prog:
                 tid = m_ext_prog.group(1)
                 with EXT_TASKS_LOCK:
                     task = EXT_TASKS.get(tid)
                     if not task:
-                        self._send_json({"error": "Task nicht gefunden"}, status=404)
+                        self._send_json({"error": "Task nicht gefunden", "cancelled": True}, status=404)
                         return
-                    if body.get("status"):
-                        task["status"] = str(body["status"])
-                    if "progress" in body:
-                        task["progress"] = int(body["progress"])
-                    if body.get("message"):
-                        task["message"] = str(body["message"])
-                self._send_json({"ok": True})
+                    is_canc = bool(task.get("cancelled"))
+                    if not is_canc:
+                        if body.get("status"):
+                            task["status"] = str(body["status"])
+                        if "progress" in body:
+                            task["progress"] = int(body["progress"])
+                        if body.get("message"):
+                            task["message"] = str(body["message"])
+                self._send_json({"ok": True, "cancelled": is_canc})
                 return
 
             m_ext_done = re.fullmatch(r"/api/ext/task/([a-zA-Z0-9_-]+)/complete", path)
@@ -2562,8 +2638,14 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     source_url=src_url,
                     book_title=book_title,
                     library_mode=get_library_mode(),
-                    browser_fetch_fn=lambda url, on_log=None, on_progress=None: run_browser_extension_book_fetch(
-                        url, on_log=on_log, on_progress=on_progress, port=self.server.server_port
+                    browser_fetch_fn=lambda url, on_log=None, on_progress=None, existing_count=0, existing_titles=None, cancel_event=None: run_browser_extension_book_fetch(
+                        url,
+                        on_log=on_log,
+                        on_progress=on_progress,
+                        port=self.server.server_port,
+                        existing_count=existing_count,
+                        existing_titles=existing_titles,
+                        cancel_event=cancel_event,
                     ),
                 )
                 self._send_json({"ok": True, "jobId": job_id})

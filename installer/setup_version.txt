@@ -1,7 +1,7 @@
 VSVersionInfo(
   ffi=FixedFileInfo(
-    filevers=(1, 9, 5, 0),
-    prodvers=(1, 9, 5, 0),
+    filevers=(1, 9, 6, 0),
+    prodvers=(1, 9, 6, 0),
     mask=0x3f,
     flags=0x0,
     OS=0x40004,
@@ -17,11 +17,11 @@ VSVersionInfo(
           [
             StringStruct(u'CompanyName', u'InkVault'),
             StringStruct(u'FileDescription', u'InkVault Setup Installer'),
-            StringStruct(u'FileVersion', u'1.9.5.0'),
+            StringStruct(u'FileVersion', u'1.9.6.0'),
             StringStruct(u'InternalName', u'InkVault-Setup'),
             StringStruct(u'OriginalFilename', u'InkVault-Setup.exe'),
             StringStruct(u'ProductName', u'InkVault Installer'),
-            StringStruct(u'ProductVersion', u'1.9.5.0')
+            StringStruct(u'ProductVersion', u'1.9.6.0')
           ]
         )
       ]
