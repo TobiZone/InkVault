@@ -754,7 +754,7 @@ def _run_fanficfare_inprocess(
         orig_get_ch = BaseSiteAdapter.getChapterTextNum
         orig_get_req = BaseSiteAdapter.get_request
 
-        state = {"chapters_started": False, "last_req_log": 0.0, "req_count": 0, "cookies_applied": False}
+        state = {"chapters_started": False, "last_req_log": 0.0, "req_count": 0, "cookies_applied": False, "total_pages": 0}
 
         def _inject_browser_cookies(adapter_self, url_str: str):
             if not cookies_by_domain or state["cookies_applied"]:
@@ -830,21 +830,46 @@ def _run_fanficfare_inprocess(
         def hooked_get_req(self, url, referer=None, usecache=True):
             _inject_browser_cookies(self, url)
             state["req_count"] += 1
+            url_str = str(url)
             now = time.time()
-            if not state["chapters_started"] and (now - state["last_req_log"] >= 0.8):
+            pm = re.search(r"/page-(\d+)", url_str)
+            cur_page = int(pm.group(1)) if pm else state["req_count"]
+            if not state["chapters_started"] and (now - state["last_req_log"] >= 0.45 or pm):
                 state["last_req_log"] = now
                 try:
-                    p = urllib.parse.urlparse(str(url))
+                    p = urllib.parse.urlparse(url_str)
                     short = (p.path or "/").strip("/")
                     if len(short) > 58:
                         short = "…" + short[-55:]
+                    tot_p = state["total_pages"]
                     if on_log:
-                        on_log(f"  ↳ Lade Seite ({state['req_count']}): {short}")
+                        if tot_p and pm:
+                            on_log(f"  ↳ Lade Seite {cur_page}/{tot_p}: {short}")
+                        else:
+                            on_log(f"  ↳ Lade Seite ({state['req_count']}): {short}")
                     if on_progress:
-                        on_progress(0, 0, f"Lade Seite {state['req_count']}…")
+                        if tot_p and pm:
+                            on_progress(min(cur_page, tot_p), tot_p, f"Seite {cur_page}/{tot_p}")
+                        else:
+                            on_progress(state["req_count"], 0, f"Lade Seite {state['req_count']}…")
                 except Exception:
                     pass
-            return orig_get_req(self, url, referer=referer, usecache=usecache)
+            resp = orig_get_req(self, url, referer=referer, usecache=usecache)
+            # Detect exact total reader pages on XenForo (SpaceBattles / SV / QQ) for true 0-100% progress
+            if not state["total_pages"] and isinstance(resp, str) and "/page-" in resp:
+                try:
+                    pg_nums = [int(x) for x in re.findall(r"/reader/page-(\d+)", resp)]
+                    if not pg_nums:
+                        pg_nums = [int(x) for x in re.findall(r"pageNav-page[^>]*>[^<]*<a[^>]*>(\d+)<", resp)]
+                    if pg_nums:
+                        mx = max(pg_nums)
+                        if 1 < mx <= 500:
+                            state["total_pages"] = mx
+                            if on_progress and not state["chapters_started"]:
+                                on_progress(min(cur_page, mx), mx, f"Seite {min(cur_page, mx)}/{mx}")
+                except Exception:
+                    pass
+            return resp
 
         try:
             BaseSiteAdapter.doExtractChapterUrlsAndMetadata = hooked_extract
@@ -855,6 +880,8 @@ def _run_fanficfare_inprocess(
             sys.stderr = buf_err
             sys.stdin = buf_in
             fff_cli.main(args)
+            if on_progress:
+                on_progress(95, 100, "Erstelle EPUB…")
             if on_log:
                 on_log("  ↳ Erstelle EPUB-Datei…")
         except SystemExit as se:
@@ -1376,6 +1403,7 @@ def start_import_job(
                         use_title = "" if (host in FFF_SUPPORTED_HOSTS and not item.get("capturedHtml")) else title
                         use_author = "" if (host in FFF_SUPPORTED_HOSTS and not item.get("capturedHtml")) else author
                         if library_mode == "standalone":
+                            set_sub(97, 100, "Speichere in Bibliothek…")
                             log(f"[{idx}/{len(items)}] Speichere in eigenständiger InkVault-Bibliothek...")
                             bid = import_epub_into_standalone(
                                 epub_file,
@@ -1387,6 +1415,7 @@ def start_import_job(
                             )
                             existing_id = None
                         else:
+                            set_sub(97, 100, "Importiere in Calibre…")
                             if existing_id:
                                 log(f"[{idx}/{len(items)}] Duplikat-Schutz: Aktualisiere bestehende EPUB (ID {existing_id})...")
                             else:
