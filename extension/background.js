@@ -419,17 +419,139 @@ function extractBrowserBookPlanInPage() {
     return { site: "webnovel", url: href, title, author, coverUrl, chapters };
   }
 
-  // 4. Universal fallback for any other website
-  const title = (document.querySelector("h1")?.textContent || document.title || href).trim();
-  const cands = Array.from(document.querySelectorAll("article, main, .chapter-content, .entry-content, .post-content, #chapter-content, .storytext"));
+  // 4. Universal Webnovel Extractor (works on virtually any novel site: TOC list OR Chapter 1 -> Next chain!)
+  const title = (document.querySelector("h1, .novel-title, .book-title, .entry-title")?.textContent || document.title || href)
+    .replace(/\s*[-|–—]\s*[^-|–—]{2,35}$/, "")
+    .trim();
+  const authEl = document.querySelector("[rel='author'], .author a, .author-name, a[href*='/author/'], meta[name='author']");
+  const author = (authEl?.getAttribute?.("content") || authEl?.textContent || host.replace(/^www\./, "")).trim();
+
+  // Universal cover detection
+  let coverUrl = "";
+  // Prefer actual portrait book cover <img> over landscape og:image social banners!
+  const covCand = document.querySelector(".summary_image img, .book-cover img, .novel-cover img, .fic-header img, .cover img, img[class*='cover' i], img[alt*='cover' i], meta[property='og:image']");
+  if (covCand) {
+    const rawCov = covCand.getAttribute("data-src") || covCand.getAttribute("data-lazy-src") || covCand.getAttribute("src") || covCand.getAttribute("content") || "";
+    if (rawCov && !rawCov.startsWith("data:")) {
+      try { coverUrl = new URL(rawCov, location.href).href; } catch {}
+    }
+  }
+
+  // Helper: check if a chapter card/link is locked/paid (never bypass paywalls)
+  const isLockedLink = (a) => {
+    const checkNode = (el) => {
+      if (!el) return false;
+      const txt = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+      if (/\bfree\s+in\s+\d/i.test(txt)) return true; // e.g. "Free in 8h", "Free in 2 days" -> NOT free yet!
+      const isStandaloneFree = /\bfree\b/i.test(txt) && !/\bfree\s+in\b/i.test(txt);
+      if (/\b(locked|vip|premium|coins?|paid|unlock|early\s+access)\b/i.test(txt) && !isStandaloneFree) return true;
+      if (el.querySelector(".lock, .icon-lock, ._lock, .fa-lock, [class*='lock' i], [aria-label*='lock' i], svg[data-icon='lock']")) return true;
+      return false;
+    };
+    if (checkNode(a)) return true;
+    const parent = a.closest("li, .chapter-item, .chap-item, [class*='chapter']");
+    if (parent && parent !== a && (parent.innerText || "").length < 180 && checkNode(parent)) return true;
+    return false;
+  };
+
+  // Mode A: Detect a Table-of-Contents / Chapter List on the current page
+  const tocChapters = [];
+  const seenToc = new Set();
+  const basePath = location.pathname.replace(/\/+$/, "");
+  const allLinks = Array.from(document.querySelectorAll("a[href]"));
+  for (const a of allLinks) {
+    const rawHref = a.getAttribute("href") || "";
+    if (!rawHref || rawHref.startsWith("#") || rawHref.startsWith("javascript:")) continue;
+    let abs = "";
+    try {
+      const u = new URL(rawHref, location.href);
+      if (u.origin !== location.origin) continue;
+      abs = u.href.split("#")[0];
+    } catch { continue; }
+    if (abs === href.split("#")[0] || seenToc.has(abs)) continue;
+
+    const cleanTxt = (a.innerText || a.textContent || "").replace(/\s+/g, " ").trim();
+    const pathLow = new URL(abs).pathname.toLowerCase();
+    const looksLikeChText = /^(?:ch(?:apter|\.)?|kapitel|ep(?:isode|\.)?|part|prolog(?:ue)?|epilog(?:ue)?|vol(?:ume)?\.?\s*\d+\s*ch)/i.test(cleanTxt);
+    const looksLikeChUrl = /(?:\/chapter|\/ch[-_\/]?\d|\/ep[-_\/]?\d|\/c\d+)/i.test(pathLow) || (basePath.length > 4 && pathLow.startsWith(basePath.toLowerCase() + "/") && /\d/.test(pathLow.slice(basePath.length)));
+
+    if (!looksLikeChText && !looksLikeChUrl) continue;
+    if (/^(home|browse|search|login|sign\s*up|register|bookmark|continue\s*reading|read\s*now|read\s*first|read\s*last|start\s*reading|latest\s*:|newest\s*:|first\s+chapter|last\s+chapter)/i.test(cleanTxt)) continue;
+    if (isLockedLink(a)) continue;
+
+    seenToc.add(abs);
+    const chTitle = cleanTxt.replace(/\bFree\b/gi, "").replace(/\s+/g, " ").trim() || `Kapitel ${tocChapters.length + 1}`;
+    tocChapters.push({ num: tocChapters.length + 1, title: chTitle, url: abs, html: "" });
+  }
+
+  if (tocChapters.length >= 2) {
+    // Auto-reverse if newest-first (e.g., Chapter 182 ... Chapter 1)
+    const firstNum = Number((tocChapters[0].title.match(/(\d+)/) || [])[1] || 0);
+    const lastNum = Number((tocChapters[tocChapters.length - 1].title.match(/(\d+)/) || [])[1] || 0);
+    if (firstNum > lastNum && lastNum > 0) {
+      tocChapters.reverse();
+      tocChapters.forEach((c, idx) => { c.num = idx + 1; });
+    }
+    // Detect additional TOC pagination pages (e.g. ?page=1, ?page=2, /page/2)
+    const tocPageUrls = [];
+    const seenPages = new Set([href.split("#")[0]]);
+    for (const a of allLinks) {
+      const rawH = a.getAttribute("href") || "";
+      if (!rawH || rawH.startsWith("#")) continue;
+      let absP = "";
+      try {
+        const u = new URL(rawH, location.href);
+        if (u.origin !== location.origin) continue;
+        absP = u.href.split("#")[0];
+      } catch { continue; }
+      if (seenPages.has(absP)) continue;
+      const pTxt = (a.innerText || a.textContent || "").trim();
+      const isPageLink = (/^\d{1,3}$/.test(pTxt) && Number(pTxt) >= 1 && Number(pTxt) <= 25)
+        && (absP.includes("page=") || absP.includes("/page/") || absP.includes("p="));
+      if (isPageLink) {
+        seenPages.add(absP);
+        tocPageUrls.push({ pageNum: Number(pTxt), url: absP });
+      }
+    }
+    tocPageUrls.sort((a, b) => a.pageNum - b.pageNum);
+    return {
+      site: "generic_toc",
+      url: href,
+      title,
+      author,
+      coverUrl,
+      tocPageUrls: tocPageUrls.slice(0, 15).map(x => x.url),
+      chapters: tocChapters
+    };
+  }
+
+  // Mode B: On a single chapter page -> grab clean body AND detect "Next Chapter" link for auto-following!
+  const cands = Array.from(document.querySelectorAll("#chapter-content, .chapter-content, .chapter-c, .reading-content, .chapter-inner, .cha-words, .entry-content, .post-content, .storytext, article, main"));
   const best = cands.length
     ? cands.reduce((a, b) => ((b.innerText || "").length > (a.innerText || "").length ? b : a))
     : document.body;
+  let nextUrl = "";
+  const nextEl = document.querySelector("a[rel='next'][href], a.next_page[href], a[id*='next_chap' i][href], a[class*='next-chap' i][href], a[class*='btn-next' i][href]")
+    || allLinks.find(a => {
+      const t = (a.innerText || a.textContent || "").replace(/\s+/g, " ").trim();
+      return /^(next(\s+chapter|\s+chap\.?|\s+ep\.?)?|nächstes(\s+kapitel)?|next\s*[›»→]|→|»)$/i.test(t);
+    });
+  if (nextEl && nextEl.getAttribute("href") && !isLockedLink(nextEl)) {
+    try {
+      const nu = new URL(nextEl.getAttribute("href"), location.href);
+      if (nu.origin === location.origin && nu.href.split("#")[0] !== href.split("#")[0]) {
+        nextUrl = nu.href.split("#")[0];
+      }
+    } catch {}
+  }
+
   return {
-    site: "generic",
+    site: nextUrl ? "generic_next" : "generic",
     url: href,
     title,
-    author: host.replace(/^www\./, ""),
+    author,
+    coverUrl,
+    nextUrl,
     chapters: [{ num: 1, title, url: href, html: best ? best.innerHTML : "" }]
   };
 }
@@ -482,8 +604,37 @@ async function fetchSingleChapterInPage(chapterUrl, site) {
       return { ok: true, html: el.innerHTML };
     }
 
-    const el = doc.querySelector("article, main, .chapter-content, .entry-content, .post-content") || doc.body;
-    return { ok: !!el, html: el ? el.innerHTML : "" };
+    // Universal clean chapter extraction + next-chapter detection
+    const cands = Array.from(doc.querySelectorAll("#chapter-content, .chapter-content, .chapter-c, .reading-content, .chapter-inner, .cha-words, .entry-content, .post-content, .storytext, article, main"));
+    const el = cands.length
+      ? cands.reduce((a, b) => ((b.textContent || "").length > (a.textContent || "").length ? b : a))
+      : doc.body;
+    if (!el) return { ok: false, status: 404 };
+    el.querySelectorAll("script, style, nav, header, footer, .ads, .advertisement, .comments, #comments").forEach(n => n.remove());
+    const cleanText = (el.textContent || "").replace(/\s+/g, " ").trim();
+    const txtLen = cleanText.length;
+    const looksPaywalled = txtLen < 160 || (
+      txtLen < 900 && /\b(unlock\s+this\s+chapter|buy\s+coins|purchase\s+coins|vip\s+chapter|sign\s+in\s+to\s+unlock|subscribe\s+to\s+read|locked\s+chapter|premium\s+chapter|patreon\s+exclusive)\b/i.test(cleanText)
+    );
+    if (looksPaywalled) return { ok: false, status: 403, locked: true };
+
+    const chTitle = (doc.querySelector("h1, h2.chapter-title, .chr-title, .chapter-title")?.textContent || "").replace(/\s+/g, " ").trim();
+    let nextUrl = "";
+    if (site === "generic_next") {
+      const links = Array.from(doc.querySelectorAll("a[href]"));
+      const nextEl = doc.querySelector("a[rel='next'][href], a.next_page[href], a[id*='next_chap' i][href], a[class*='next-chap' i][href], a[class*='btn-next' i][href]")
+        || links.find(a => /^(next(\s+chapter|\s+chap\.?|\s+ep\.?)?|nächstes(\s+kapitel)?|next\s*[›»→]|→|»)$/i.test((a.textContent || "").replace(/\s+/g, " ").trim()));
+      if (nextEl && nextEl.getAttribute("href")) {
+        try {
+          const base = new URL(chapterUrl);
+          const nu = new URL(nextEl.getAttribute("href"), chapterUrl);
+          if (nu.origin === base.origin && nu.href.split("#")[0] !== chapterUrl.split("#")[0]) {
+            nextUrl = nu.href.split("#")[0];
+          }
+        } catch {}
+      }
+    }
+    return { ok: true, html: el.innerHTML, title: chTitle, nextUrl };
   } catch (e) {
     return { ok: false, error: String(e?.message || e) };
   }
@@ -508,6 +659,285 @@ async function fetchCoverAsDataUrl(coverUrl) {
   }
 }
 
+// Executed inside tab: fetches an additional TOC pagination page and extracts free chapter links
+async function fetchExtraTocPageInPage(pageUrl, basePath) {
+  try {
+    const r = await fetch(pageUrl, { credentials: "include" });
+    if (!r.ok) return { ok: false, chapters: [] };
+    const html = await r.text();
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const isLockedLink = (a) => {
+      const checkNode = (el) => {
+        if (!el) return false;
+        const txt = (el.textContent || "").replace(/\s+/g, " ").trim();
+        if (/\bfree\s+in\s+\d/i.test(txt)) return true;
+        const isStandaloneFree = /\bfree\b/i.test(txt) && !/\bfree\s+in\b/i.test(txt);
+        if (/\b(locked|vip|premium|coins?|paid|unlock|early\s+access)\b/i.test(txt) && !isStandaloneFree) return true;
+        if (el.querySelector(".lock, .icon-lock, ._lock, .fa-lock, [class*='lock' i], [aria-label*='lock' i], svg[data-icon='lock']")) return true;
+        return false;
+      };
+      if (checkNode(a)) return true;
+      const parent = a.closest("li, .chapter-item, .chap-item, [class*='chapter']");
+      if (parent && parent !== a && (parent.textContent || "").length < 180 && checkNode(parent)) return true;
+      return false;
+    };
+    const out = [];
+    const seen = new Set();
+    const pageOrigin = new URL(pageUrl).origin;
+    for (const a of doc.querySelectorAll("a[href]")) {
+      const rawHref = a.getAttribute("href") || "";
+      if (!rawHref || rawHref.startsWith("#") || rawHref.startsWith("javascript:")) continue;
+      let abs = "";
+      try {
+        const u = new URL(rawHref, pageUrl);
+        if (u.origin !== pageOrigin) continue;
+        abs = u.href.split("#")[0];
+      } catch { continue; }
+      if (seen.has(abs)) continue;
+      const cleanTxt = (a.textContent || "").replace(/\s+/g, " ").trim();
+      const pathLow = new URL(abs).pathname.toLowerCase();
+      const looksLikeChText = /^(?:ch(?:apter|\.)?|kapitel|ep(?:isode|\.)?|part|prolog(?:ue)?|epilog(?:ue)?|vol(?:ume)?\.?\s*\d+\s*ch)/i.test(cleanTxt);
+      const looksLikeChUrl = /(?:\/chapter|\/ch[-_\/]?\d|\/ep[-_\/]?\d|\/c\d+)/i.test(pathLow) || (basePath.length > 4 && pathLow.startsWith(basePath.toLowerCase() + "/") && /\d/.test(pathLow.slice(basePath.length)));
+      if (!looksLikeChText && !looksLikeChUrl) continue;
+      if (/^(home|browse|search|login|sign\s*up|register|bookmark|continue\s*reading|read\s*now|read\s*first|read\s*last|start\s*reading|latest\s*:|newest\s*:|first\s+chapter|last\s+chapter)/i.test(cleanTxt)) continue;
+      if (isLockedLink(a)) continue;
+      seen.add(abs);
+      const chTitle = cleanTxt.replace(/\bFree\b/gi, "").replace(/\s+/g, " ").trim() || `Kapitel`;
+      out.push({ title: chTitle, url: abs, html: "" });
+    }
+    return { ok: true, chapters: out };
+  } catch {
+    return { ok: false, chapters: [] };
+  }
+}
+
+// Executed inside live tab: handles client-side / JS-rendered TOC pagination (e.g. React/Next/Vue page 2, 3...)
+async function clickNextTocPageInPage(targetPageNum, prevUrlsArr, basePath) {
+  try {
+    const prevSet = new Set(prevUrlsArr || []);
+    const targetTxt = String(targetPageNum);
+    const isLockedLink = (a) => {
+      const checkNode = (el) => {
+        if (!el) return false;
+        const txt = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+        if (/\bfree\s+in\s+\d/i.test(txt)) return true;
+        const isStandaloneFree = /\bfree\b/i.test(txt) && !/\bfree\s+in\b/i.test(txt);
+        if (/\b(locked|vip|premium|coins?|paid|unlock|early\s+access)\b/i.test(txt) && !isStandaloneFree) return true;
+        if (el.querySelector(".lock, .icon-lock, ._lock, .fa-lock, [class*='lock' i], [aria-label*='lock' i], svg[data-icon='lock']")) return true;
+        return false;
+      };
+      if (checkNode(a)) return true;
+      const parent = a.closest("li, .chapter-item, .chap-item, [class*='chapter']");
+      if (parent && parent !== a && (parent.innerText || "").length < 180 && checkNode(parent)) return true;
+      return false;
+    };
+
+    const scrapeVisibleChapters = () => {
+      const out = [];
+      const seen = new Set();
+      let lockedCount = 0;
+      const pageHref = location.href.split("#")[0];
+      for (const a of document.querySelectorAll("a[href]")) {
+        const rawHref = a.getAttribute("href") || "";
+        if (!rawHref || rawHref.startsWith("#") || rawHref.startsWith("javascript:")) continue;
+        let abs = "";
+        try {
+          const u = new URL(rawHref, location.href);
+          if (u.origin !== location.origin) continue;
+          abs = u.href.split("#")[0];
+        } catch { continue; }
+        if (abs === pageHref || seen.has(abs)) continue;
+        const cleanTxt = (a.innerText || a.textContent || "").replace(/\s+/g, " ").trim();
+        const pathLow = new URL(abs).pathname.toLowerCase();
+        const looksLikeChText = /^(?:ch(?:apter|\.)?|kapitel|ep(?:isode|\.)?|part|prolog(?:ue)?|epilog(?:ue)?|vol(?:ume)?\.?\s*\d+\s*ch)/i.test(cleanTxt);
+        const looksLikeChUrl = /(?:\/chapter|\/ch[-_\/]?\d|\/ep[-_\/]?\d|\/c\d+)/i.test(pathLow) || (basePath.length > 4 && pathLow.startsWith(basePath.toLowerCase() + "/") && /\d/.test(pathLow.slice(basePath.length)));
+        if (!looksLikeChText && !looksLikeChUrl) continue;
+        if (/^(home|browse|search|login|sign\s*up|register|bookmark|continue\s*reading|read\s*now|read\s*first|read\s*last|start\s*reading|latest\s*:|newest\s*:|first\s+chapter|last\s+chapter)/i.test(cleanTxt)) continue;
+        if (isLockedLink(a)) { lockedCount++; continue; }
+        seen.add(abs);
+        const chTitle = cleanTxt.replace(/\bFree\b/gi, "").replace(/\s+/g, " ").trim() || "Kapitel";
+        out.push({ title: chTitle, url: abs, html: "" });
+      }
+      return { chapters: out, lockedCount };
+    };
+
+    // Measure the vertical position of the chapter links so we pick the pagination bar RIGHT next to the chapters (NOT Related Series carousel dots!)
+    let lastChapY = null;
+    for (const a of document.querySelectorAll("a[href]")) {
+      const t = (a.innerText || a.textContent || "").replace(/\s+/g, " ").trim();
+      if (/^(?:ch(?:apter|\.)?|kapitel|ep(?:isode|\.)?)\s*\d+/i.test(t)) {
+        const r = a.getBoundingClientRect();
+        if (r.height > 0 && (lastChapY === null || r.bottom > lastChapY)) lastChapY = r.bottom;
+      }
+    }
+
+    // Priority 1: Exact [data-page="N"] inside pagination bar (WordPress Madara, Bcat, NovelFull, Vue/React)
+    const dataPageHits = Array.from(document.querySelectorAll(`.pagination [data-page="${targetTxt}"], [class*="paginat" i] [data-page="${targetTxt}"], nav [data-page="${targetTxt}"]`))
+      .filter(el => {
+        if (el.disabled || el.getAttribute("aria-disabled") === "true") return false;
+        const t = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+        return t === targetTxt;
+      });
+
+    // Priority 2: Generic pagination control for targetPageNum (excluding coin badges / chapter cards / carousel dots)
+    const candidates = dataPageHits.length ? dataPageHits : Array.from(document.querySelectorAll("button, a, [role='button'], li, span, div"))
+      .filter(el => {
+        if (el.disabled || el.getAttribute("aria-disabled") === "true") return false;
+        if (el.children.length > 0 && el.querySelector("button, a, span, div")) return false;
+        if (el.closest("[class*='slick-dot' i], [class*='swiper' i], [class*='carousel' i], [class*='slider' i], [class*='related' i], .wp-manga-chapter, .chapter-item, .coin, [class*='coin' i]")) return false;
+        const t = (el.innerText || el.textContent || "").replace(/\s+/g, " ").trim();
+        if (t !== targetTxt) return false;
+        const rect = el.getBoundingClientRect();
+        if (rect.width < 10 || rect.height < 12 || rect.width > 90 || rect.height > 60) return false;
+        const p1 = el.parentElement;
+        if (!p1) return false;
+        const p1Txt = (p1.innerText || "").replace(/\s+/g, " ").trim();
+        const container = (p1Txt.length <= 4 && p1.parentElement) ? p1.parentElement : p1;
+        const cTxt = (container.innerText || "").replace(/\s+/g, " ").trim();
+        if (cTxt.length > 160) return false;
+        return /\b1\b/.test(cTxt) && (/\b2\b/.test(cTxt) || /\b3\b/.test(cTxt) || /[›»>]|next/i.test(cTxt));
+      });
+
+    if (!candidates.length) return { ok: false, clicked: false, chapters: [], debug: { target: targetTxt, candCount: 0, lastChapY } };
+    // Pick the candidate closest vertically to the bottom of the chapter list!
+    let btn = candidates[0];
+    if (lastChapY !== null && candidates.length > 1) {
+      btn = candidates.reduce((best, cur) => {
+        const db = Math.abs(best.getBoundingClientRect().top - lastChapY);
+        const dc = Math.abs(cur.getBoundingClientRect().top - lastChapY);
+        return dc < db ? cur : best;
+      });
+    }
+    const anchor = btn.tagName === "A" ? btn : btn.closest("a[href]");
+    const rawLinkHref = anchor ? (anchor.getAttribute("href") || "") : "";
+    const hasDataPage = !!(btn.getAttribute("data-page") || anchor?.getAttribute("data-page"));
+    let isRealSameNovelHref = false;
+    if (anchor && rawLinkHref && !hasDataPage && !rawLinkHref.startsWith("#") && !rawLinkHref.startsWith("javascript:")) {
+      try {
+        const tu = new URL(rawLinkHref, location.href);
+        // Only fetch directly if href stays on this novel's path (NOT dummy "/?t=2" homepage links!)
+        if (tu.origin === location.origin && tu.pathname.toLowerCase().startsWith(basePath.toLowerCase())) {
+          isRealSameNovelHref = true;
+        }
+      } catch {}
+    }
+    const dbg = {
+      target: targetTxt,
+      candCount: candidates.length,
+      dataPageMatch: dataPageHits.length > 0,
+      lastChapY: lastChapY !== null ? Math.round(lastChapY) : null,
+      pickedTag: btn.tagName,
+      pickedTop: Math.round(btn.getBoundingClientRect().top),
+      pickedHref: rawLinkHref,
+      usedFetch: false
+    };
+
+    // If the pagination item is a real same-novel <a href="..."> link (not a JS data-page link), fetch directly!
+    if (isRealSameNovelHref) {
+      dbg.usedFetch = true;
+      try {
+        const targetUrl = new URL(rawLinkHref, location.href).href;
+        const r = await fetch(targetUrl, { credentials: "include" });
+        if (r.ok) {
+          const html = await r.text();
+          const doc = new DOMParser().parseFromString(html, "text/html");
+          const out = [];
+          const seen = new Set();
+          let lockedCount = 0;
+          const pageOrigin = new URL(targetUrl).origin;
+          const curPageNoHash = targetUrl.split("#")[0];
+          for (const a of doc.querySelectorAll("a[href]")) {
+            const rh = a.getAttribute("href") || "";
+            if (!rh || rh.startsWith("#") || rh.startsWith("javascript:")) continue;
+            let abs = "";
+            try {
+              const u = new URL(rh, targetUrl);
+              if (u.origin !== pageOrigin) continue;
+              abs = u.href.split("#")[0];
+            } catch { continue; }
+            if (abs === curPageNoHash || seen.has(abs)) continue;
+            const cleanTxt = (a.textContent || "").replace(/\s+/g, " ").trim();
+            const pathLow = new URL(abs).pathname.toLowerCase();
+            const looksLikeChText = /^(?:ch(?:apter|\.)?|kapitel|ep(?:isode|\.)?|part|prolog(?:ue)?|epilog(?:ue)?|vol(?:ume)?\.?\s*\d+\s*ch)/i.test(cleanTxt);
+            const looksLikeChUrl = /(?:\/chapter|\/ch[-_\/]?\d|\/ep[-_\/]?\d|\/c\d+)/i.test(pathLow) || (basePath.length > 4 && pathLow.startsWith(basePath.toLowerCase() + "/") && /\d/.test(pathLow.slice(basePath.length)));
+            if (!looksLikeChText && !looksLikeChUrl) continue;
+            if (/^(home|browse|search|login|sign\s*up|register|bookmark|continue\s*reading|read\s*now|read\s*first|read\s*last|start\s*reading|latest\s*:|newest\s*:|first\s+chapter|last\s+chapter)/i.test(cleanTxt)) continue;
+            if (isLockedLink(a)) { lockedCount++; continue; }
+            seen.add(abs);
+            const chTitle = cleanTxt.replace(/\bFree\b/gi, "").replace(/\s+/g, " ").trim() || "Kapitel";
+            out.push({ title: chTitle, url: abs, html: "" });
+          }
+          if (out.length > 0 || lockedCount > 0) {
+            return { ok: true, clicked: true, chapters: out, freshCount: out.filter(c => !prevSet.has(c.url)).length, lockedCount, debug: dbg };
+          }
+        }
+      } catch {}
+    }
+
+    btn.scrollIntoView({ block: "center", behavior: "instant" });
+    btn.click();
+
+    // Poll until chapter URLs actually change (SPA / AJAX render)
+    for (let attempt = 0; attempt < 22; attempt++) {
+      await new Promise(r => setTimeout(r, 150));
+      const snap = scrapeVisibleChapters();
+      const fresh = snap.chapters.filter(c => !prevSet.has(c.url));
+      if (fresh.length > 0 || (snap.lockedCount > 0 && snap.chapters.length === 0)) {
+        return { ok: true, clicked: true, chapters: snap.chapters, freshCount: fresh.length, lockedCount: snap.lockedCount, debug: dbg };
+      }
+    }
+    const finalSnap = scrapeVisibleChapters();
+    return { ok: true, clicked: true, chapters: finalSnap.chapters, freshCount: 0, lockedCount: finalSnap.lockedCount, debug: dbg };
+  } catch (err) {
+    return { ok: false, clicked: false, chapters: [], debug: { error: String(err?.message || err) } };
+  }
+}
+
+// Persistent active-job state + rotating single-run temp log (overwritten on each new run!)
+let activeJobState = { running: false, cancelled: false, pct: 0, message: "" };
+let activeLogLines = [];
+
+function extLog(msg, reset = false) {
+  const ts = new Date().toISOString().slice(11, 19);
+  const line = `[${ts}] ${msg}`;
+  if (reset) activeLogLines = [line];
+  else activeLogLines.push(line);
+  if (activeLogLines.length > 400) activeLogLines = activeLogLines.slice(-400);
+  try {
+    chrome.storage.local.set({ inkvault_last_log: activeLogLines.join("\n") }).catch?.(() => {});
+  } catch {}
+  try {
+    fetch(`${READER_URL}/api/ext/log`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ reset, line })
+    }).catch(() => {});
+  } catch {}
+}
+
+async function fetchSingleChapterSafe(tabId, chapterUrl, site) {
+  // Prefer executing in the live tab; if user navigated/reloaded/closed the tab, fall back to direct fetch in background.js!
+  try {
+    const res = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: fetchSingleChapterInPage,
+      args: [chapterUrl, site]
+    });
+    if (res?.[0]?.result) return res[0].result;
+  } catch {}
+  try {
+    const r = await fetch(chapterUrl, { credentials: "include" });
+    if (!r.ok) return { ok: false, status: r.status };
+    const txt = await r.text();
+    const stripped = txt.replace(/<script[\s\S]*?<\/script>/gi, "").replace(/<style[\s\S]*?<\/style>/gi, "");
+    const plainLen = stripped.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().length;
+    if (plainLen < 160) return { ok: false, status: 403, locked: true };
+    return { ok: true, html: stripped };
+  } catch (e) {
+    return { ok: false, error: String(e?.message || e) };
+  }
+}
+
 async function fetchBrowserBookFromTab(tab, onProgress = null) {
   const planRes = await chrome.scripting.executeScript({
     target: { tabId: tab.id },
@@ -515,7 +945,125 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
   });
   const plan = planRes?.[0]?.result;
   if (!plan || !Array.isArray(plan.chapters) || !plan.chapters.length) {
+    extLog(`PLAN_EMPTY url=${tab.url}`);
     return null;
+  }
+  extLog(`PLAN site=${plan.site} initialChapters=${plan.chapters.length} tocPageUrls=${(plan.tocPageUrls || []).length} url=${plan.url}`);
+  if (plan.tocPageUrls && plan.tocPageUrls.length) {
+    extLog(`TOC_URLS ${plan.tocPageUrls.join(", ")}`);
+  }
+
+  // If generic_toc has extra pagination pages (Page 1, 2, 3...), collect all FREE chapters regardless of which page user started on!
+  if (plan.site === "generic_toc") {
+    const seenUrls = new Set(plan.chapters.map(c => c.url));
+    const basePath = new URL(plan.url).pathname.replace(/\/+$/, "");
+    if (Array.isArray(plan.tocPageUrls) && plan.tocPageUrls.length) {
+      // SSR URL-based pagination (?page=1, ?page=2, /page/2, ...)
+      for (let pi = 0; pi < plan.tocPageUrls.length; pi++) {
+        if (activeJobState.cancelled) break;
+        if (onProgress) await onProgress(6, `🔎 Prüfe Inhaltsverzeichnis (${pi + 1}/${plan.tocPageUrls.length})…`);
+        try {
+          const pr = await chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            func: fetchExtraTocPageInPage,
+            args: [plan.tocPageUrls[pi], basePath]
+          });
+          const allOnPage = pr?.[0]?.result?.chapters || [];
+          if (!allOnPage.length) break; // No free chapters left on this page -> stop cleanly!
+          for (const c of allOnPage) {
+            if (!seenUrls.has(c.url)) {
+              seenUrls.add(c.url);
+              plan.chapters.push({ num: plan.chapters.length + 1, title: c.title, url: c.url, html: "" });
+            }
+          }
+        } catch { break; }
+        await new Promise(r => setTimeout(r, 300));
+      }
+    } else {
+      // SPA / JS-rendered pagination (e.g. React/Vue/Next.js buttons: 1, 2, 3, ...)
+      // Always try Page 1 first if user might have started on Page 2, 3, ...
+      let consecutiveEmpty = 0;
+      for (let pageNum = 1; pageNum <= 15; pageNum++) {
+        if (activeJobState.cancelled) break;
+        if (onProgress) await onProgress(6, `🔎 Prüfe Inhaltsverzeichnis Seite ${pageNum}…`);
+        try {
+          const pr = await chrome.scripting.executeScript({
+            target: { tabId: tab.id },
+            func: clickNextTocPageInPage,
+            args: [pageNum, Array.from(seenUrls), basePath]
+          });
+          const res = pr?.[0]?.result;
+          extLog(`SPA_PAGE ${pageNum}: clicked=${res?.clicked} total=${res?.chapters?.length || 0} fresh=${res?.freshCount || 0} locked=${res?.lockedCount || 0} dbg=${JSON.stringify(res?.debug || {})}`);
+          if (!res || !res.clicked) {
+            if (pageNum > 1) break;
+            continue;
+          }
+          const allOnPage = res.chapters || [];
+          if (allOnPage.length === 0) {
+            extLog(`SPA_STOP page=${pageNum} reason=0_free_chapters`);
+            // Page has only paid/locked chapters -> stop cleanly!
+            break;
+          }
+          let addedHere = 0;
+          for (const c of allOnPage) {
+            if (!seenUrls.has(c.url)) {
+              seenUrls.add(c.url);
+              plan.chapters.push({ num: plan.chapters.length + 1, title: c.title, url: c.url, html: "" });
+              addedHere++;
+            }
+          }
+          if (onProgress && addedHere > 0) {
+            await onProgress(6, `🔎 Seite ${pageNum}: +${addedHere} freie Kapitel (gesamt ${plan.chapters.length})…`);
+          }
+          // If we're past Page 2 and a page added 0 new chapters, stop
+          if (pageNum >= 3 && addedHere === 0) {
+            consecutiveEmpty++;
+            if (consecutiveEmpty >= 1) break;
+          } else {
+            consecutiveEmpty = 0;
+          }
+        } catch {
+          // If clicking the pagination button triggered a full page navigation, wait for load & scrape the new page!
+          try {
+            for (let w = 0; w < 20; w++) {
+              await new Promise(r => setTimeout(r, 250));
+              const tInfo = await chrome.tabs.get(tab.id);
+              if (tInfo && tInfo.status === "complete") break;
+            }
+            const reRes = await chrome.scripting.executeScript({
+              target: { tabId: tab.id },
+              func: extractBrowserBookPlanInPage
+            });
+            const reChaps = reRes?.[0]?.result?.chapters || [];
+            if (!reChaps.length) break;
+            for (const c of reChaps) {
+              if (!seenUrls.has(c.url)) {
+                seenUrls.add(c.url);
+                plan.chapters.push({ num: plan.chapters.length + 1, title: c.title, url: c.url, html: "" });
+              }
+            }
+          } catch { break; }
+        }
+        await new Promise(r => setTimeout(r, 250));
+      }
+    }
+    // Sort numbered chapters cleanly (Chapter 1, 2, ..., 182) so starting on Page 2 still produces 1 -> 182!
+    const numOf = (t) => {
+      const m = (t || "").match(/(?:ch(?:apter|\.)?|kapitel|ep(?:isode|\.)?|part)\s*(\d+(?:\.\d+)?)/i) || (t || "").match(/(\d+(?:\.\d+)?)/);
+      return m ? parseFloat(m[1]) : null;
+    };
+    const numberedCount = plan.chapters.filter(c => numOf(c.title) !== null).length;
+    if (plan.chapters.length >= 2 && numberedCount >= plan.chapters.length * 0.75) {
+      plan.chapters.sort((a, b) => {
+        const na = numOf(a.title);
+        const nb = numOf(b.title);
+        if (na === null && nb === null) return 0;
+        if (na === null) return 1;
+        if (nb === null) return -1;
+        return na - nb;
+      });
+      plan.chapters.forEach((c, idx) => { c.num = idx + 1; });
+    }
   }
 
   const coverDataUrl = plan.coverUrl ? await fetchCoverAsDataUrl(plan.coverUrl) : "";
@@ -523,16 +1071,63 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
   let author = plan.author || "";
   let realAuthorFound = false;
   const total = plan.chapters.length;
-  const baseDelayMs = plan.site === "ffn" ? 1350 : (plan.site === "reddit" ? 650 : 800);
-  let delayMs = baseDelayMs;
-  let okStreak = 0;
+  // Adaptive speed: start fast, slow down for 30s if rate-limited (429/503), then smoothly speed back up!
+  const fastDelayMs = plan.site === "ffn" ? 650 : (plan.site === "reddit" ? 300 : 150);
+  const slowDelayMs = plan.site === "ffn" ? 1800 : 1200;
+  let delayMs = fastDelayMs;
+  let slowUntil = 0;
+  let skippedLocked = 0;
   let stoppedReason = "";
 
+  // Special Mode B: Universal "Next Chapter ->" chain follower when starting directly on Chapter 1
+  if (plan.site === "generic_next" && plan.nextUrl) {
+    const visited = new Set([plan.url.split("#")[0]]);
+    if (plan.chapters[0]?.html) {
+      chaptersOut.push({ title: plan.chapters[0].title || "Kapitel 1", html: plan.chapters[0].html });
+    }
+    let nextUrl = plan.nextUrl;
+    const MAX_CHAIN = 200;
+    while (nextUrl && chaptersOut.length < MAX_CHAIN) {
+      if (activeJobState.cancelled) { stoppedReason = `Abgebrochen (${chaptersOut.length} Kapitel).`; break; }
+      const cleanNext = nextUrl.split("#")[0];
+      if (visited.has(cleanNext)) break;
+      visited.add(cleanNext);
+      const pct = Math.min(93, Math.round(12 + 80 * (1 - 1 / (1 + chaptersOut.length / 18))));
+      if (onProgress) {
+        await onProgress(pct, `📖 Folge „Nächstes Kapitel“ (${chaptersOut.length + 1})…`);
+      }
+      await new Promise(r => setTimeout(r, delayMs));
+      const d = await fetchSingleChapterSafe(tab.id, cleanNext, "generic_next");
+      if (d && d.ok && d.html) {
+        chaptersOut.push({ title: d.title || `Kapitel ${chaptersOut.length + 1}`, html: d.html });
+        nextUrl = d.nextUrl || "";
+      } else {
+        if (d && (d.status === 403 || d.status === 429 || d.locked)) {
+          stoppedReason = `Bei Kapitel ${chaptersOut.length + 1} gestoppt (${d.locked ? "gesperrt/Paywall" : d.status}). ${chaptersOut.length} Kapitel übernommen.`;
+        }
+        break;
+      }
+    }
+    if (!chaptersOut.length) return null;
+    return {
+      url: plan.url,
+      title: plan.title || tab.title || plan.url,
+      author: author || plan.author || "",
+      coverDataUrl,
+      chapters: chaptersOut,
+      note: stoppedReason
+    };
+  }
+
   for (let i = 0; i < total; i++) {
+    if (activeJobState.cancelled) {
+      stoppedReason = `⏹ Gestoppt bei Kapitel ${i}/${total}.`;
+      break;
+    }
     const ch = plan.chapters[i];
     const pct = Math.min(94, Math.max(8, Math.round(((i + 1) / total) * 92)));
     if (onProgress) {
-      await onProgress(pct, `📖 Lade Kapitel ${i + 1}/${total}: ${(ch.title || "").slice(0, 34)}…`);
+      await onProgress(pct, `📖 Lade Kapitel ${i + 1}/${total}: ${(ch.title || "").slice(0, 32)}…`);
     }
     if (ch.html) {
       chaptersOut.push({ title: ch.title || `Kapitel ${i + 1}`, html: ch.html });
@@ -542,20 +1137,19 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
     let d = null;
     let attempts = 0;
     while (attempts < 5) {
+      if (activeJobState.cancelled) break;
       attempts++;
-      const res = await chrome.scripting.executeScript({
-        target: { tabId: tab.id },
-        func: fetchSingleChapterInPage,
-        args: [ch.url, plan.site]
-      });
-      d = res?.[0]?.result;
-      if (d && d.status === 429 && attempts < 5) {
-        okStreak = 0;
+      d = await fetchSingleChapterSafe(tab.id, ch.url, plan.site);
+      if (d && (d.status === 429 || d.status === 503) && attempts < 5) {
+        // Trigger 30s slow-cooldown mode after rate-limit, then auto-accelerate back to fastDelayMs
+        slowUntil = Date.now() + 30_000;
+        delayMs = slowDelayMs;
         const waitSec = attempts === 1 ? 8 : (attempts === 2 ? 15 : 25);
-        delayMs = Math.min(3000, delayMs + 350);
+        extLog(`RATE_LIMIT status=${d.status} ch=${i + 1}/${total} wait=${waitSec}s cooldown=30s`);
         for (let s = waitSec; s > 0; s--) {
+          if (activeJobState.cancelled) break;
           if (onProgress) {
-            await onProgress(pct, `⏳ Rate-Limit (429) bei Kap. ${i + 1}/${total} — weiter in ${s}s…`);
+            await onProgress(pct, `⏳ Rate-Limit (${d.status}) bei Kap. ${i + 1}/${total} — weiter in ${s}s…`);
           }
           await new Promise(r => setTimeout(r, 1000));
         }
@@ -564,10 +1158,16 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
       break;
     }
 
+    if (activeJobState.cancelled) {
+      stoppedReason = `⏹ Gestoppt bei Kapitel ${i}/${total}.`;
+      break;
+    }
+
     if (d && d.ok && d.html) {
-      okStreak++;
-      if (okStreak >= 3 && delayMs > baseDelayMs) {
-        delayMs = Math.max(baseDelayMs, delayMs - 150);
+      if (slowUntil > 0 && Date.now() >= slowUntil) {
+        slowUntil = 0;
+        delayMs = fastDelayMs;
+        extLog(`SPEED_RESTORED delayMs=${delayMs} at ch=${i + 1}/${total}`);
       }
       if (d.author && (plan.site === "reddit" || !author || author === "Reddit")) {
         if (!realAuthorFound) {
@@ -576,17 +1176,21 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
         }
       }
       chaptersOut.push({ title: d.title || ch.title || `Kapitel ${i + 1}`, html: d.html });
+    } else if (d && d.locked) {
+      skippedLocked++;
+      continue;
     } else if (d && (d.status === 403 || d.status === 429 || d.blocked)) {
       stoppedReason = `Seite hat bei Kapitel ${i + 1}/${total} gestoppt (${d.status || "Schutz/Prüfung"}). ${chaptersOut.length} Kapitel übernommen.`;
       break;
-    } else if (d && d.locked) {
-      continue;
     }
     if (i < total - 1) {
       await new Promise(r => setTimeout(r, delayMs));
     }
   }
 
+  if (skippedLocked > 0 && !stoppedReason) {
+    stoppedReason = `(${skippedLocked} gesperrte/Paid-Kapitel sauber übersprungen)`;
+  }
   if (!chaptersOut.length) return null;
   return {
     url: plan.url,
@@ -602,8 +1206,22 @@ async function fetchBrowserBookFromTab(tab, onProgress = null) {
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!msg) return false;
 
+  if (msg.type === "GET_ACTIVE_STATE") {
+    sendResponse({ ok: true, state: activeJobState });
+    return false;
+  }
+
+  if (msg.type === "STOP_ACTIVE_JOB") {
+    activeJobState.cancelled = true;
+    activeJobState.message = "⏹ Stoppe Vorgang…";
+    extLog("USER_CLICKED_STOP");
+    sendResponse({ ok: true });
+    return false;
+  }
+
   if (msg.type === "SMART_SEND_TABS") {
-    // Respond immediately so MV3 never times out during long multi-chapter browser fetches!
+    activeJobState = { running: true, cancelled: false, pct: 5, message: "Starte Analyse…" };
+    extLog(`=== NEW RUN (v1.9.3) tabs=${(msg.tabs || []).length} ===`, true);
     sendResponse({ ok: true, started: true });
 
     (async () => {
@@ -613,6 +1231,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         } catch {}
       };
       const notifyProgress = async (pct, message) => {
+        activeJobState.pct = pct;
+        activeJobState.message = message;
         notify("SCAN_PROGRESS", { pct, message });
       };
 
@@ -693,6 +1313,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           };
         }
 
+        if (activeJobState.cancelled) {
+          activeJobState = { running: false, cancelled: false, pct: 0, message: "" };
+          notify("SMART_SEND_ERROR", { error: "⏹ Vorgang abgebrochen." });
+          return;
+        }
+
         await notifyProgress(96, "Übertrage an InkVault…");
         let res;
         try {
@@ -702,10 +1328,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             body: JSON.stringify(payload)
           });
         } catch {
+          activeJobState = { running: false, cancelled: false, pct: 0, message: "" };
           notify("SMART_SEND_ERROR", { error: "InkVault läuft gerade nicht — bitte zuerst die InkVault-App starten!" });
           return;
         }
         const data = await res.json();
+        activeJobState = { running: false, cancelled: false, pct: 0, message: "" };
         if (!res.ok || data.error) {
           notify("SMART_SEND_ERROR", { error: data.error || `InkVault-Fehler (${res.status})` });
           return;
@@ -714,6 +1342,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const chCount = (payload.browserBooks || []).reduce((s, b) => s + (b.chapters?.length || 0), 0);
         notify("SMART_SEND_DONE", { mode, note, chCount, data });
       } catch (e) {
+        activeJobState = { running: false, cancelled: false, pct: 0, message: "" };
         notify("SMART_SEND_ERROR", { error: String(e?.message || e) });
       }
     })();

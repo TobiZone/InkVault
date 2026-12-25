@@ -675,7 +675,7 @@ def build_epub_from_chapters(
     book.toc = tuple(epub_chapters)
     book.add_item(epub.EpubNcx())
     book.add_item(epub.EpubNav())
-    book.spine = ["nav", *epub_chapters]
+    book.spine = list(epub_chapters)
 
     epub.write_epub(str(out_path), book)
     return out_path

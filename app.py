@@ -108,6 +108,33 @@ def main():
     )
     window_holder["window"] = window
 
+    def bring_to_front():
+        win = window_holder.get("window")
+        if not win:
+            return
+        try:
+            win.restore()
+        except Exception:
+            pass
+        try:
+            win.on_top = True
+            if os.name == "nt":
+                hwnd = ctypes.windll.user32.FindWindowW(None, APP_NAME)
+                if hwnd:
+                    ctypes.windll.user32.ShowWindow(hwnd, 9)  # SW_RESTORE
+                    ctypes.windll.user32.SetForegroundWindow(hwnd)
+            def _unset_top():
+                time.sleep(0.25)
+                try:
+                    win.on_top = False
+                except Exception:
+                    pass
+            threading.Thread(target=_unset_top, daemon=True).start()
+        except Exception:
+            pass
+
+    reader.set_bring_to_front_callback(bring_to_front)
+
     def on_closed():
         try:
             reader.stop_lan_sync()

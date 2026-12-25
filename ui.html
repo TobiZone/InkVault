@@ -1079,7 +1079,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.9.2</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.9.3</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -1216,85 +1216,151 @@
 
 <!-- ==================== FULL FEATURES & FAQ MODAL ==================== -->
 <div id="faq-modal" class="modal-backdrop hidden">
-  <div class="modal-card" style="max-width:720px;">
+  <div class="modal-card" style="max-width:760px;">
     <div class="modal-header">
-      <span>❓ InkVault — Alle Features &amp; FAQ</span>
+      <span>❓ InkVault — Alle Features, Hilfe &amp; FAQ</span>
       <div style="display:flex;gap:8px;">
-        <button class="btn btn-mini btn-primary" id="replay-tutorial-from-faq">🎓 Basis-Tutorial starten</button>
+        <button class="btn btn-mini btn-primary" id="replay-tutorial-from-faq">🎓 Interaktive Tour starten</button>
         <button class="btn btn-mini" id="close-faq-btn">✕</button>
       </div>
     </div>
-    <div class="modal-body">
-      <div class="faq-group-title">Alle Features im Überblick</div>
+    <div class="modal-body" id="faq-modal-body">
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:8px;">
+        <input id="faq-search-input" class="search-input" type="search" placeholder="🔍 FAQ &amp; Features durchsuchen (z. B. WLAN, Extension, Katalog, TTS, Calibre, Fehler, 429)…" style="flex:1;">
+        <span id="faq-search-count" style="font-size:12px;color:var(--muted);white-space:nowrap;"></span>
+      </div>
+      <div id="faq-no-results" class="hidden" style="text-align:center;padding:24px 12px;color:var(--muted);font-size:13px;">
+        Keine passenden Einträge gefunden. Probiere ein anderes Stichwort (z. B. <em>Extension, Sync, Katalog, Shortcuts, Calibre, Update</em>).
+      </div>
 
-      <details class="faq-item" open>
+      <div class="faq-group-title" data-faq-group>📖 Lesen &amp; Reader-Features</div>
+
+      <details class="faq-item" open data-keywords="lesen reader infinite scroll ram speicher naechster band serie kapitel">
         <summary>📖 Infinite Scroll, RAM-Schutz &amp; Smooth „Nächster Band“</summary>
         <div class="faq-body">
-          Kapitel laden beim Runterscrollen automatisch nahtlos nach. Dabei hält InkVault maximal 6 Kapitel gleichzeitig im Speicher (super wenig RAM, auch bei 1.500-Kapitel-Webnovels). Am Ende eines Serien-Bands erscheint automatisch ein Button <strong>„Nahtlos weiter zu Band #2“</strong>, der den nächsten Teil ohne harten Seitenreload öffnet.
+          Kapitel laden beim Runterscrollen automatisch nahtlos nach. Dabei hält InkVault maximal 6 Kapitel gleichzeitig im Speicher (minimaler RAM-Verbrauch selbst bei 2.000-Kapitel-Webnovels). Am Ende eines Serien-Bands erscheint automatisch <strong>„Nahtlos weiter zu Band #2“</strong>, um ohne harten Seitenreload weiterzulesen.
         </div>
       </details>
 
-      <details class="faq-item">
-        <summary>🔍 Buch-Volltextsuche (<kbd>Strg+K</kbd>) mit Highlighting &amp; Stepper</summary>
+      <details class="faq-item" data-keywords="formate epub pdf fb2 html md markdown txt dateien import lokal">
+        <summary>📄 Unterstützte Dateiformate (7 Formate)</summary>
         <div class="faq-body">
-          Durchsucht alle Kapitel des aktuellen EPUBs in Sekundenbruchteilen. Die Seitenleiste zeigt jedes Kapitel mit Trefferanzahl &amp; Textausschnitt. Ein Klick springt direkt ins Kapitel, markiert alle Treffer im Text und aktiviert oben den <strong>◀ 2 / 10 ▶</strong>-Stepper. Ein Klick auf <strong>✕</strong> entfernt alle Markierungen wieder sauber.
+          InkVault unterstützt nativ <strong>EPUB, PDF, FB2, HTML/HTM, Markdown (MD) und TXT</strong>. Lokale Dateien kannst du einfach per <strong>+ Importieren → Lokale Dateien</strong> hinzufügen oder direkt in deinen Bibliotheks-Ordner legen.
         </div>
       </details>
 
-      <details class="faq-item">
-        <summary>⛶ Zen-Vollbild (<kbd>F</kbd>), Lesezeichen (<kbd>B</kbd>) &amp; Shortcuts</summary>
+      <details class="faq-item" data-keywords="vorleser tts text to speech sleep timer auto scroll automatisch scrollen">
+        <summary>🔊 Vorleser (TTS), Sleep-Timer &amp; Auto-Scroll</summary>
         <div class="faq-body">
-          • <kbd>F</kbd> — Echtes randloses Vollbild (mit <kbd>F</kbd> oder <kbd>Esc</kbd> wieder raus)<br>
-          • <kbd>B</kbd> — Lesezeichen an aktueller Position inkl. optionaler Notiz (zu finden unter <em>☰ Kapitel → 🔖 Lesezeichen</em>)<br>
-          • <kbd>T</kbd> — Inhaltsverzeichnis &amp; Lesezeichen öffnen<br>
-          • <kbd>S</kbd> — Schriftart, Größe, Breite, Zeilenabstand &amp; Theme (AMOLED / Dark / Sepia / Hell)<br>
-          • <kbd>Strg+K</kbd> — Volltextsuche im gesamten Buch
+          Im Reader findest du oben sowohl den integrierten <strong>Vorleser (Text-to-Speech)</strong> mit wählbarer Stimme, Geschwindigkeit &amp; <strong>Sleep-Timer</strong> als auch <strong>Auto-Scroll</strong> mit stufenloser Geschwindigkeit — perfekt zum entspannten Lesen oder Zuhören vor dem Einschlafen.
         </div>
       </details>
 
-      <details class="faq-item">
-        <summary>⬇ Story-Importer, Reihen-Scanner, Duplikat-Schutz &amp; ↻ Kapitel-Updates</summary>
+      <details class="faq-item" data-keywords="markierungen highlights notizen text markieren lesezeichen farben">
+        <summary>🖍 Text-Markierungen (Highlights), Notizen &amp; Lesezeichen</summary>
         <div class="faq-body">
-          Über <strong>+ Story importieren</strong> (oder die Browser-Extension) kannst du Links von SpaceBattles, Sufficient Velocity, AO3, Questionable Questing, FanFiction.net, r/HFY u. v. m. direkt als EPUB importieren. Zusammenhängende Sequels werden automatisch gesucht und chronologisch als Serie (#1, #2, #3) einsortiert.<br><br>
-          Mit dem <strong>↻</strong>-Button oben links auf jeder Buchkarte prüft InkVault laufende Storys auf neue Kapitel und <strong>aktualisiert die bestehende EPUB direkt in-place</strong> — keine Duplikate, deine exakte Leseposition bleibt erhalten!
+          Markiere einfach eine beliebige Textstelle im Reader, um sie farbig hervorzuheben (Gelb, Cyan, Lila, Grün, Pink) und optional eine eigene Notiz hinzuzufügen. Mit <kbd>B</kbd> setzt du ein Lesezeichen an der aktuellen Position. Alle Lesezeichen &amp; Markierungen findest du übersichtlich im Seitenmenü (<strong>☰ Kapitel → 🔖 Lesezeichen / 🖍 Markierungen</strong>).
         </div>
       </details>
 
-      <details class="faq-item">
-        <summary>🧩 Browser-Extension (Opera GX, Chrome, Edge, Brave, Vivaldi)</summary>
+      <details class="faq-item" data-keywords="suche volltextsuche strg+k shortcuts tastenkuerzel vollbild zen f b t s themes amoled sepia schriftart typografie">
+        <summary>🔍 Volltextsuche (<kbd>Strg+K</kbd>), Themes, Typografie &amp; alle Shortcuts</summary>
         <div class="faq-body">
-          Die Extension ist 100 % passiv (kein Hintergrundprozess) und schickt offene Story-Tabs inklusive deiner eingeloggten Browser-Session an InkVault. Wenn eine Seite direkte Downloads per <code>403</code> blockt, nutze einfach <strong>„Geladenes HTML direkt aus Tabs erfassen“</strong> — das funktioniert auf jeder Seite, die du im Browser lesen kannst!
+          • <kbd>Strg+K</kbd> — Blitzschnelle Volltextsuche im gesamten Buch mit Highlighting &amp; <strong>◀ Treffer ▶</strong>-Stepper<br>
+          • <kbd>F</kbd> — Echtes randloses Zen-Vollbild (mit <kbd>F</kbd> oder <kbd>Esc</kbd> beenden)<br>
+          • <kbd>B</kbd> — Lesezeichen setzen • <kbd>T</kbd> — Inhaltsverzeichnis öffnen<br>
+          • <kbd>S</kbd> — Typografie &amp; Themes (<strong>AMOLED Schwarz, Dark, Sepia, Hell</strong>, Schriftart, Größe, Zeilenabstand, Absatzabstand, Textbreite &amp; Blocksatz)
         </div>
       </details>
 
-      <div class="faq-group-title" style="margin-top:10px;">Häufige Fragen (FAQ)</div>
+      <div class="faq-group-title" style="margin-top:10px;" data-faq-group>⬇ Import, Online-Katalog &amp; Browser-Extension</div>
 
-      <details class="faq-item">
-        <summary>Muss Calibre geöffnet sein?</summary>
+      <details class="faq-item" data-keywords="online katalog gutenberg standard ebooks internet archive opds kostenlos gratis sicherheitscheck malware zip bomb script">
+        <summary>🌐 Kostenloser Online-Katalog &amp; EPUB-Sicherheitscheck</summary>
         <div class="faq-body">
-          <strong>Nein!</strong> Calibre muss nie offen sein. InkVault liest die EPUBs direkt aus dem Ordner. Beim Importieren oder Updaten im Calibre-Modus sollte die Calibre-Desktop-App sogar <em>geschlossen</em> sein, damit Calibre die Datenbank nicht sperrt.
+          Unter <strong>☰ Menü → 🌐 Online-Katalog</strong> kannst du direkt in InkVault nach über <strong>70.000 kostenlosen, legalen E-Books</strong> suchen: <em>Project Gutenberg</em>, <em>Standard Ebooks</em>, <em>Internet Archive</em> sowie eigene <em>OPDS-Feeds</em>. Bei Internet-Archive-Sammlungen kannst du mit <strong>📂 Inhalt</strong> sogar einzelne Bücher aus einem Archiv aufklappen und gezielt laden.<br><br>
+          <strong>Automatischer EPUB-Sicherheitscheck:</strong> Jedes heruntergeladene EPUB wird vor dem Import geprüft (Schutz vor ZIP-Bomben, Pfad-Traversal, ausführbaren Dateien sowie automatische Entfernung von <code>&lt;script&gt;</code>-Tags &amp; Event-Handlern).
         </div>
       </details>
 
-      <details class="faq-item">
-        <summary>Calibre-Modus vs. Eigenständig — wie funktionieren Merge &amp; Trennen?</summary>
+      <details class="faq-item" data-keywords="webnovel importer fanficfare spacebattles sufficient velocity ao3 royalroad qq questionable questing sequels reihen scanner">
+        <summary>⬇ Webnovel-Importer, Sequel-Scanner &amp; ↻ Kapitel-Updates</summary>
         <div class="faq-body">
-          • <strong>Von Calibre trennen:</strong> Kopiert alle Bücher, Cover, Serien, Lesestände &amp; Lesezeichen in deinen eigenen <code>Dokumente\InkVault-Bibliothek</code>-Ordner. Deine Calibre-Bibliothek bleibt dabei komplett unberührt.<br>
-          • <strong>Mit Calibre zusammenführen (Merge):</strong> Importiert alle Bücher aus deinem eigenständigen InkVault-Ordner nach Calibre, überträgt alle Lesestände auf die neuen IDs und löscht danach den alten eigenständigen Ordner sauber weg (nur wenn 0 Fehler auftreten).
+          Über <strong>+ Importieren</strong> (oder die Browser-Extension) importierst du Storys von <em>SpaceBattles, Sufficient Velocity, Questionable Questing, RoyalRoad, AO3, FanFiction.net, Reddit (r/HFY), Webnovel, ScribbleHub, BcatNovel, Madara-Seiten u. v. m.</em> direkt als EPUB. Zusammenhängende Sequels werden automatisch erkannt und als Serie (#1, #2, #3) gebündelt.<br><br>
+          Über <strong>☰ Menü → ↻ Alle Kapitel prüfen</strong> (oder den <strong>↻</strong>-Button auf jeder Buchkarte) prüft InkVault laufende Storys auf neue Kapitel &amp; Sequels und aktualisiert bestehende EPUBs direkt <strong>in-place</strong> — deine Leseposition bleibt 100 % erhalten!
         </div>
       </details>
 
-      <details class="faq-item">
-        <summary>Wie nehme ich alle Lesestände auf einen neuen PC mit?</summary>
+      <details class="faq-item" data-keywords="extension browser opera gx chrome edge brave vivaldi paginierung paid vip gesperrt stopp button hintergrund auto fokus debug log clipboard">
+        <summary>🧩 Universelle Browser-Extension (Opera GX, Chrome, Edge, Brave, Vivaldi)</summary>
         <div class="faq-body">
-          Klicke in der Bibliothek auf <strong>⚙ Bibliothek &amp; Backup → ⬇ Backup exportieren</strong>. Auf dem neuen PC importierst du diese eine <code>inkvault-backup.json</code> einfach wieder — InkVault ordnet alle Lesefortschritte, Favoriten, Lesezeichen &amp; Einstellungen automatisch über den Buchtitel wieder exakt zu!
+          Die Extension schickt offene Story-Tabs (inkl. eingeloggter Cookies für AO3/QQ/Webnovel) mit <strong>1 Klick</strong> an InkVault und hat einen eingebauten <strong>universellen Browser-Fallback</strong>:<br>
+          • <strong>Übersichtsseiten &amp; Paginierung:</strong> Blättert automatisch Seite 1, 2, 3… durch (egal auf welcher Seite du startest), zieht das echte Cover und <strong>überspringt gesperrte / Paid / VIP-Kapitel</strong> sauber.<br>
+          • <strong>Einzelkapitel („Next Chapter →“):</strong> Startest du auf Kapitel 1 einer beliebigen Webseite, folgt die Extension automatisch den „Nächstes Kapitel“-Links.<br>
+          • <strong>Hintergrund &amp; Stopp:</strong> Läuft komplett im Hintergrund (du kannst einfach Tabs wechseln oder YouTube schauen), lässt sich jederzeit per rotem <strong>⏹ Stopp</strong>-Button abbrechen und holt InkVault beim Fertigstellen automatisch in den Vordergrund.<br>
+          • <strong>Temp-Debug-Log (📋):</strong> Oben rechts in der Extension kopiert der <strong>📋</strong>-Button das kompakte Einmal-Log des letzten Laufs (überschreibt sich automatisch bei jedem Start).<br>
+          • <strong>Nach einem InkVault-Update:</strong> Einmal unter <code>opera://extensions</code> / <code>chrome://extensions</code> auf <strong>↻ Neu laden</strong> klicken (oder Browser neu starten), damit die Extension sofort aktuell ist.
         </div>
       </details>
 
-      <details class="faq-item">
-        <summary>Läuft irgendwas im Hintergrund, wenn ich InkVault schließe?</summary>
+      <div class="faq-group-title" style="margin-top:10px;" data-faq-group>📁 Bibliothek, Organisation &amp; Sync</div>
+
+      <details class="faq-item" data-keywords="serien ordner sammlungen kollektionen filter rechtsklick kontextmenue loeschen bearbeiten cover favorit">
+        <summary>📁 Serien-Ordner, eigene Sammlungen &amp; Rechtsklick-Menü</summary>
         <div class="faq-body">
-          <strong>Nein — 0 % RAM, 0 Hintergrundprozesse.</strong> Sobald du das InkVault-Fenster schließt, fährt der eingebettete lokale Server sofort komplett herunter.
+          • <strong>Serien-Ordner:</strong> Mehrteilige Reihen (z. B. <em>The Last Angel #1–#3</em>) werden automatisch wie ein echter Ordner auf einer Karte gebündelt — ein Klick öffnet den Ordner mit allen Bänden.<br>
+          • <strong>Eigene Sammlungen:</strong> Erstelle eigene Ordner (z. B. <em>Leseliste, Pausiert, Re-Read</em>) über <strong>⚙ Ordner verwalten</strong>.<br>
+          • <strong>Rechtsklick-Menü:</strong> Ein Rechtsklick auf eine beliebige Buchkarte öffnet direkt alle Aktionen (Öffnen, Favorit, Metadaten/Cover/Quell-URL bearbeiten, Kapitel aktualisieren, Sammlungen zuweisen, Löschen).
+        </div>
+      </details>
+
+      <details class="faq-item" data-keywords="wlan sync handy android ios iphone web app qr code pin synchronisieren uebertragen">
+        <summary>📱 2-Wege-WLAN-Sync (PC ↔ Android &amp; iPhone/Web-App)</summary>
+        <div class="faq-body">
+          Klicke oben auf <strong>📱 WLAN-Sync → Sync starten</strong> und scanne den QR-Code mit deinem Handy (die PIN wird automatisch eingetragen). Du kannst Bücher und Lesestände in <strong>beide Richtungen</strong> (PC → Handy, Handy → PC oder Bidirektional) direkt über dein lokales WLAN übertragen — komplett ohne Cloud oder Konto!
+        </div>
+      </details>
+
+      <details class="faq-item" data-keywords="calibre modus eigenstaendig standalone trennen merge zusammenfuehren ordner">
+        <summary>🗂 Calibre-Modus vs. Eigenständig (Trennen &amp; Merge)</summary>
+        <div class="faq-body">
+          • <strong>Muss Calibre geöffnet sein?</strong> Nein! Beim Importieren/Updaten im Calibre-Modus sollte Calibre sogar <em>geschlossen</em> sein, damit die Datenbank nicht gesperrt wird.<br>
+          • <strong>Von Calibre trennen:</strong> Kopiert alle Bücher, Cover, Serien, Lesestände &amp; Lesezeichen in deinen eigenen <code>Dokumente\InkVault-Bibliothek</code>-Ordner (Calibre bleibt unberührt).<br>
+          • <strong>Mit Calibre zusammenführen (Merge):</strong> Importiert deine eigenständige Bibliothek sauber zurück nach Calibre und überträgt alle Lesestände automatisch.
+        </div>
+      </details>
+
+      <details class="faq-item" data-keywords="backup export import umzug neuer pc lesestaende sichern json">
+        <summary>💾 Backup &amp; Umzug auf einen neuen PC</summary>
+        <div class="faq-body">
+          Unter <strong>⚙ Einstellungen → ⬇ Backup exportieren</strong> speicherst du alle Lesestände, Favoriten, Lesezeichen, Markierungen, Sammlungen &amp; Quell-URLs in einer einzigen <code>inkvault-backup.json</code>. Auf dem neuen PC einfach wieder importieren — InkVault ordnet alles automatisch über die Buchtitel zu!
+        </div>
+      </details>
+
+      <div class="faq-group-title" style="margin-top:10px;" data-faq-group>🛡 Updates, Sicherheit &amp; Fehlerbehebung</div>
+
+      <details class="faq-item" data-keywords="updates automatisch github smartscreen windows defender macos gatekeeper warnung sicherheit viren">
+        <summary>🔄 Automatische Updates &amp; Windows/macOS Sicherheitswarnungen</summary>
+        <div class="faq-body">
+          InkVault prüft regelmäßig (komplett ohne API-Rate-Limit) auf neue Releases auf GitHub und bietet ein <strong>1-Klick-Update</strong> direkt in der App an.<br><br>
+          <strong>Warum warnt Windows SmartScreen / macOS Gatekeeper?</strong> Weil InkVault ein kostenloses Open-Source-Hobbyprojekt ohne teures kommerzielles Entwickler-Zertifikat ist. Solange du den Installer direkt von der offiziellen GitHub-Seite <code>github.com/TobiZone/InkVault</code> lädst, ist er sauber. Unter Windows einfach auf <em>„Weitere Informationen → Trotzdem ausführen“</em> klicken.
+        </div>
+      </details>
+
+      <details class="faq-item" data-keywords="hintergrund ram datenschutz lokal offline cloud telemetrie">
+        <summary>🔒 Datenschutz &amp; Hintergrund-Verbrauch</summary>
+        <div class="faq-body">
+          <strong>100 % lokal, kein Konto, keine Cloud, kein Tracking.</strong> Sobald du das InkVault-Fenster schließt, beendet sich der lokale Server sofort — 0 % RAM, 0 Hintergrundprozesse.
+        </div>
+      </details>
+
+      <details class="faq-item" data-keywords="fehler problem troubleshooting 429 rate limit verbindung fehlgeschlagen extension kaputt paid kapitel blockiert">
+        <summary>🛠 Fehlerbehebung (Extension, 429 Rate-Limit, Paid-Kapitel)</summary>
+        <div class="faq-body">
+          • <strong>Extension meldet „InkVault läuft nicht“ oder „Verbindung fehlgeschlagen“:</strong> Prüfe, ob InkVault Desktop geöffnet ist, und klicke nach einem App-Update einmal in <code>opera://extensions</code> / <code>chrome://extensions</code> auf <strong>↻ Neu laden</strong>.<br>
+          • <strong>HTTP 429 (Rate-Limit):</strong> Manche Seiten (z. B. FanFiction.net) drosseln schnelle Abfragen. InkVault wartet dann automatisch kurz ab (<code>8s → 15s → 25s</code>) und macht selbstständig weiter.<br>
+          • <strong>Gesperrte / Paid-Kapitel:</strong> InkVault respektiert Paywalls und überspringt gesperrte/VIP-Kapitel automatisch, statt leere Seiten zu importieren.<br>
+          • <strong>Fehler melden:</strong> Klicke in der Extension oben auf <strong>📋</strong>, um das kompakte Log des letzten Laufs zu kopieren.
         </div>
       </details>
     </div>
@@ -3111,6 +3177,45 @@
   const tutPrevBtn = document.getElementById("tut-prev-btn");
   const tutNextBtn = document.getElementById("tut-next-btn");
   const faqModal = document.getElementById("faq-modal");
+  const faqSearchInput = document.getElementById("faq-search-input");
+  const faqSearchCount = document.getElementById("faq-search-count");
+  const faqNoResults = document.getElementById("faq-no-results");
+
+  function filterFaqItems() {
+    if (!faqModal || !faqSearchInput) return;
+    const raw = (faqSearchInput.value || "").trim().toLowerCase();
+    const tokens = raw ? raw.split(/\s+/).filter(Boolean) : [];
+    const items = Array.from(faqModal.querySelectorAll("details.faq-item"));
+    const groups = Array.from(faqModal.querySelectorAll("[data-faq-group]"));
+    let visibleCount = 0;
+    for (const item of items) {
+      const hay = ((item.textContent || "") + " " + (item.getAttribute("data-keywords") || "")).toLowerCase();
+      const match = !tokens.length || tokens.every(t => hay.includes(t));
+      item.style.display = match ? "" : "none";
+      if (match) {
+        visibleCount++;
+        if (tokens.length) item.open = true;
+      }
+    }
+    for (const g of groups) {
+      if (!tokens.length) { g.style.display = ""; continue; }
+      let next = g.nextElementSibling;
+      let hasVisible = false;
+      while (next && !next.hasAttribute("data-faq-group")) {
+        if (next.matches("details.faq-item") && next.style.display !== "none") { hasVisible = true; break; }
+        next = next.nextElementSibling;
+      }
+      g.style.display = hasVisible ? "" : "none";
+    }
+    if (faqSearchCount) {
+      faqSearchCount.textContent = tokens.length ? `${visibleCount} / ${items.length} Treffer` : `${items.length} Themen`;
+    }
+    if (faqNoResults) faqNoResults.classList.toggle("hidden", visibleCount > 0);
+  }
+  if (faqSearchInput) {
+    faqSearchInput.addEventListener("input", filterFaqItems);
+    filterFaqItems();
+  }
 
   const tourShade = document.getElementById("tour-shade");
   const tourRing = document.getElementById("tour-ring");

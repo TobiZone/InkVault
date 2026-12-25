@@ -41,6 +41,8 @@ def _get_appdata_dir() -> Path:
 APPDATA_DIR = _get_appdata_dir()
 APPDATA_DIR.mkdir(parents=True, exist_ok=True)
 STATE_FILE = APPDATA_DIR / "state.json"
+EXT_LOG_FILE = APPDATA_DIR / "extension_last_run.log"
+EXT_LOG_LOCK = threading.Lock()
 LEGACY_STATE_FILE = Path.home() / ".gemini" / "antigravity" / "scratch" / "calibre-webnovel-reader" / "reader_state.json"
 
 UI_FILE = RESOURCE_DIR / "ui.html"
@@ -49,7 +51,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "1.9.2"
+APP_VERSION = "1.9.3"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
@@ -244,6 +246,23 @@ def start_auto_update_install(asset_url: str) -> dict[str, Any]:
 
     threading.Thread(target=worker, daemon=True).start()
     return {"ok": True, "status": "downloading"}
+
+
+_BRING_TO_FRONT_CB = None
+
+
+def set_bring_to_front_callback(cb):
+    global _BRING_TO_FRONT_CB
+    _BRING_TO_FRONT_CB = cb
+
+
+def bring_app_to_front():
+    cb = _BRING_TO_FRONT_CB
+    if cb:
+        try:
+            threading.Thread(target=cb, daemon=True).start()
+        except Exception:
+            pass
 
 
 def stop_lan_sync():
@@ -711,8 +730,12 @@ class EpubBook:
                         if idref and idref in manifest:
                             spine_ids.append(idref)
 
-        for idx, iid in enumerate(spine_ids):
+        for iid in spine_ids:
             href = manifest[iid]["href"]
+            norm_href = posixpath.normpath(href).lstrip("/")
+            if norm_href not in self.namelist_set and urllib.parse.unquote(norm_href) not in self.namelist_set:
+                continue
+            idx = len(self.chapters)
             self.chapters.append(
                 {
                     "index": idx,
@@ -2000,6 +2023,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                             if sequels
                             else f"✓ {len(targets)} Story(s) über Browser-Extension geprüft — keine neuen Sequels gefunden."
                         )
+                bring_app_to_front()
                 self._send_json({"ok": True, "sequels": sequels})
                 return
 
@@ -2029,6 +2053,22 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     APP_STATE["favorites"] = sorted(favs)
                 save_state()
                 self._send_json({"ok": True, "favorite": fav})
+                return
+
+            if path == "/api/ext/log":
+                line = str(body.get("line") or "")
+                reset = bool(body.get("reset", False))
+                with EXT_LOG_LOCK:
+                    try:
+                        if reset:
+                            EXT_LOG_FILE.write_text(line + ("\n" if line else ""), encoding="utf-8")
+                        else:
+                            cur = EXT_LOG_FILE.read_text(encoding="utf-8", errors="ignore") if EXT_LOG_FILE.exists() else ""
+                            if len(cur) < 64000:
+                                EXT_LOG_FILE.write_text(cur + line + "\n", encoding="utf-8")
+                    except Exception:
+                        pass
+                self._send_json({"ok": True})
                 return
 
             if path == "/api/bookmark/add":
@@ -2500,6 +2540,12 @@ class ReaderHandler(BaseHTTPRequestHandler):
                 self._send_json({"ok": True, "jobId": job_id})
                 return
 
+            if path == "/api/ext/log":
+                with EXT_LOG_LOCK:
+                    txt = EXT_LOG_FILE.read_text(encoding="utf-8", errors="ignore") if EXT_LOG_FILE.exists() else ""
+                self._send_json({"ok": True, "path": str(EXT_LOG_FILE), "log": txt})
+                return
+
             if path == "/api/import/queue-from-extension":
                 global PENDING_IMPORT
                 instant = bool(body.get("instantImport", False))
@@ -2544,6 +2590,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                         on_book_imported=on_imported,
                         library_mode=get_library_mode(),
                     )
+                    bring_app_to_front()
                     self._send_json({"ok": True, "instant": True, "jobId": job_id})
                     return
 
@@ -2558,6 +2605,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                         "combineAsSingleBook": bool(body.get("combineAsSingleBook", False)),
                         "receivedAt": int(time.time()),
                     }
+                bring_app_to_front()
                 self._send_json({"ok": True, "instant": False})
                 return
 

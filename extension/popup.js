@@ -14,6 +14,43 @@ const optDiscover = document.getElementById("opt-discover");
 const optInstant = document.getElementById("opt-instant");
 const optCombine = document.getElementById("opt-combine");
 const sendUrlsBtn = document.getElementById("send-urls-btn");
+const stopJobBtn = document.getElementById("stop-job-btn");
+const copyLogBtn = document.getElementById("copy-log-btn");
+
+if (copyLogBtn) {
+  let copyResetTimer = null;
+  copyLogBtn.addEventListener("click", async () => {
+    try {
+      const data = await chrome.storage.local.get("inkvault_last_log");
+      const txt = data?.inkvault_last_log || "Noch kein Log vorhanden.";
+      await navigator.clipboard.writeText(txt);
+      copyLogBtn.textContent = "✓ Log kopiert";
+      copyLogBtn.classList.add("copied-ok");
+      setStatus("📋 Letztes Debug-Log in Zwischenablage kopiert!", "ok");
+      if (copyResetTimer) clearTimeout(copyResetTimer);
+      copyResetTimer = setTimeout(() => {
+        copyLogBtn.textContent = "📋";
+        copyLogBtn.classList.remove("copied-ok");
+      }, 2200);
+    } catch (e) {
+      setStatus("⚠ Log konnte nicht kopiert werden.", "err");
+    }
+  });
+}
+
+function setRunningUi(running) {
+  sendUrlsBtn.disabled = running;
+  stopJobBtn.classList.toggle("hidden", !running);
+}
+
+stopJobBtn.addEventListener("click", async () => {
+  stopJobBtn.disabled = true;
+  setStatus("⏹ Breche ab…");
+  try {
+    await chrome.runtime.sendMessage({ type: "STOP_ACTIVE_JOB" });
+  } catch {}
+  setTimeout(() => { stopJobBtn.disabled = false; }, 1000);
+});
 
 let loadedTabs = [];
 let selectedTabIds = new Set();
@@ -324,11 +361,12 @@ existingUpdateBtn.addEventListener("click", async () => {
 chrome.runtime.onMessage.addListener((msg) => {
   if (!msg) return;
   if (msg.type === "SCAN_PROGRESS") {
+    setRunningUi(true);
     if (msg.message) setStatus(msg.message);
     if (typeof msg.pct === "number") setProgress(msg.pct);
   } else if (msg.type === "SMART_SEND_DONE") {
     setProgress(null);
-    sendUrlsBtn.disabled = false;
+    setRunningUi(false);
     const data = msg.data || {};
     if (data.instant && data.jobId) {
       setStatus("⚡ Sofort-Import läuft in InkVault…");
@@ -340,7 +378,7 @@ chrome.runtime.onMessage.addListener((msg) => {
     }
   } else if (msg.type === "SMART_SEND_ERROR") {
     setProgress(null);
-    sendUrlsBtn.disabled = false;
+    setRunningUi(false);
     setStatus(msg.error || "Fehler beim Übertragen an InkVault.", "err");
   }
 });
@@ -379,7 +417,7 @@ function inspectOpenTabInPage() {
 sendUrlsBtn.addEventListener("click", async () => {
   const selected = getSelectedTabs();
   if (!selected.length) return setStatus("Bitte mindestens einen Tab auswählen.", "err");
-  sendUrlsBtn.disabled = true;
+  setRunningUi(true);
   setStatus("Analysiere ausgewählte Tabs & Browser-Session…");
   setProgress(8);
   try {
@@ -410,7 +448,7 @@ sendUrlsBtn.addEventListener("click", async () => {
     }
   } catch (e) {
     setProgress(null);
-    sendUrlsBtn.disabled = false;
+    setRunningUi(false);
     const msg = String(e?.message || e);
     if (msg.includes("Receiving end does not exist") || msg.includes("Could not establish connection")) {
       setStatus("Bitte die InkVault-Extension einmal unter opera://extensions oder chrome://extensions neu laden (↻).", "err");
@@ -421,3 +459,11 @@ sendUrlsBtn.addEventListener("click", async () => {
 });
 
 initTabs();
+// Restore live progress & Stop button if a background download is currently running!
+chrome.runtime.sendMessage({ type: "GET_ACTIVE_STATE" }).then(r => {
+  if (r?.ok && r.state?.running) {
+    setRunningUi(true);
+    if (r.state.message) setStatus(r.state.message);
+    if (typeof r.state.pct === "number") setProgress(r.state.pct);
+  }
+}).catch(() => {});

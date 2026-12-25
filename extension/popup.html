@@ -84,6 +84,11 @@
     width: auto;
   }
   .chip-btn:hover { border-color: #38bdf8; color: #38bdf8; }
+  .chip-btn.copied-ok {
+    border-color: rgba(52,211,153,0.7) !important;
+    background: rgba(16,185,129,0.22) !important;
+    color: #6ee7b7 !important;
+  }
 
   .tab-list {
     flex: 1 1 auto;
@@ -156,7 +161,13 @@
   .switch input:checked + .slider { background: linear-gradient(135deg, #8b5cf6, #38bdf8); }
   .switch input:checked + .slider:before { transform: translateX(14px); background: #fff; }
 
-  .actions { display: flex; flex-direction: column; gap: 7px; }
+  .actions { display: flex; flex-direction: row; gap: 7px; }
+  button.stop-btn {
+    width: auto; padding: 9px 12px; border-radius: 9px; font-size: 13px; font-weight: 700;
+    border: 1px solid rgba(248,113,113,0.65); background: rgba(239,68,68,0.18); color: #fca5a5;
+    cursor: pointer; white-space: nowrap; flex-shrink: 0;
+  }
+  button.stop-btn:hover { background: rgba(239,68,68,0.34); color: #fff; }
   button.primary-btn, button.secondary-btn {
     width: 100%;
     padding: 9px 11px;
@@ -167,6 +178,7 @@
     font-weight: 600;
     cursor: pointer;
     font-size: 13px;
+    white-space: nowrap;
     transition: background 0.15s, border-color 0.15s;
   }
   button.primary-btn:hover { background: linear-gradient(135deg, rgba(139,92,246,0.38), rgba(56,189,248,0.38)); }
@@ -200,10 +212,13 @@
       <img src="icon48.png" alt="InkVault">
       <div>
         <h2>InkVault</h2>
-        <div class="ver">Send Tabs · v1.9.2</div>
+        <div class="ver">Send Tabs · v1.9.3</div>
       </div>
     </div>
-    <div id="conn-badge" class="conn-badge">● Prüfe…</div>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <button id="copy-log-btn" class="chip-btn" style="padding:3px 7px;" title="Letztes Debug-Log in Zwischenablage kopieren">📋</button>
+      <div id="conn-badge" class="conn-badge">● Prüfe…</div>
+    </div>
   </div>
 
   <div id="existing-banner" class="existing-banner hidden">
@@ -242,7 +257,8 @@
   </div>
 
   <div class="actions">
-    <button id="send-urls-btn" class="primary-btn">⬇ An InkVault senden (Auto + Browser-Fallback)</button>
+    <button id="send-urls-btn" class="primary-btn">⬇ An InkVault senden</button>
+    <button id="stop-job-btn" class="stop-btn hidden" title="Laufenden Download sofort abbrechen">⏹ Stopp</button>
   </div>
 
   <div id="status" class="status"></div>

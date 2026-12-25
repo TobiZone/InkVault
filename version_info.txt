@@ -17,11 +17,11 @@ VSVersionInfo(
           [
             StringStruct(u'CompanyName', u'InkVault'),
             StringStruct(u'FileDescription', u'InkVault — Webnovel & EPUB Reader'),
-            StringStruct(u'FileVersion', u'1.9.2.0'),
+            StringStruct(u'FileVersion', u'1.9.3.0'),
             StringStruct(u'InternalName', u'InkVault'),
             StringStruct(u'OriginalFilename', u'InkVault.exe'),
             StringStruct(u'ProductName', u'InkVault'),
-            StringStruct(u'ProductVersion', u'1.9.2.0')
+            StringStruct(u'ProductVersion', u'1.9.3.0')
           ]
         )
       ]

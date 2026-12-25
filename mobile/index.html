@@ -567,7 +567,7 @@
       <div class="info-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <strong>📊 Deine Mobile-Lesestatistik</strong>
-          <span style="font-size:11px;font-family:monospace;">v1.9.2</span>
+          <span style="font-size:11px;font-family:monospace;">v1.9.3</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-books" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Bücher</div></div>
@@ -578,26 +578,55 @@
         <button id="mob-check-update-btn" class="btn btn-sm" style="width:100%;margin-top:10px;">🔄 Nach App-Update auf GitHub suchen</button>
         <button id="mob-open-tut-btn" class="btn btn-sm" style="width:100%;margin-top:6px;">🎓 Schnellstart-Tutorial erneut anzeigen</button>
       </div>
-      <div class="info-box">
-        <strong>1. Als echte App installieren (iPhone &amp; Android):</strong><br>
-        • <strong>iPhone / iPad (Safari):</strong> Unten auf <em>Teilen</em> tippen → <em>„Zum Home-Bildschirm“</em>.<br>
-        • <strong>Android (Chrome):</strong> Menü (⋮) → <em>„App installieren“</em> oder <em>„Zum Startbildschirm hinzufügen“</em>.<br>
-        Danach startet InkVault im Vollbild mit eigenem Icon und funktioniert komplett offline.
+      <div style="display:flex;gap:6px;align-items:center;margin:8px 0;">
+        <input id="mob-faq-search" class="search-input" type="search" placeholder="🔍 FAQ durchsuchen (z. B. Sync, iPhone, TTS, Offline, Formate)…" style="flex:1;padding:8px 10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:13px;">
       </div>
-      <div class="info-box">
-        <strong>2. 2-Wege-WLAN-Sync (PC ↔ Handy):</strong><br>
-        1. Am PC in InkVault oben auf <strong>„📱 WLAN-Sync“</strong> klicken und <strong>„Sync starten“</strong>.<br>
-        2. QR-Code mit der Handy-Kamera scannen (PIN wird automatisch eingetragen).<br>
-        3. Richtung wählen (<em>Beide Richtungen</em>, <em>PC → Handy</em> oder <em>Handy → PC</em>) und Bücher in beide Richtungen übertragen.
+      <div id="mob-faq-list" style="display:flex;flex-direction:column;gap:8px;">
+        <details class="info-box mob-faq-item" open data-keywords="installieren app iphone ios android home bildschirm pwa vollbild offline">
+          <summary style="cursor:pointer;font-weight:700;">📲 Als echte App installieren (iPhone &amp; Android)</summary>
+          <div style="margin-top:6px;">
+            • <strong>iPhone / iPad (Safari):</strong> Unten auf <em>Teilen</em> tippen → <em>„Zum Home-Bildschirm“</em>.<br>
+            • <strong>Android (Chrome):</strong> Menü (⋮) → <em>„App installieren“</em> oder die offizielle <code>InkVault-Android.apk</code> von GitHub laden.<br>
+            Danach startet InkVault im Vollbild mit eigenem Icon und funktioniert 100 % offline.
+          </div>
+        </details>
+        <details class="info-box mob-faq-item" data-keywords="wlan sync pc handy qr code pin synchronisieren uebertragen lesestand">
+          <summary style="cursor:pointer;font-weight:700;">📡 2-Wege-WLAN-Sync (PC ↔ Handy)</summary>
+          <div style="margin-top:6px;">
+            1. Am PC in InkVault auf <strong>„📱 WLAN-Sync“</strong> → <strong>„Sync starten“</strong> klicken.<br>
+            2. QR-Code mit der Handy-Kamera scannen (PIN wird automatisch eingetragen).<br>
+            3. Richtung wählen (<em>Beide Richtungen, PC → Handy</em> oder <em>Handy → PC</em>) — Bücher &amp; Lesestände werden direkt lokal über dein WLAN synchronisiert!
+          </div>
+        </details>
+        <details class="info-box mob-faq-item" data-keywords="formate epub fb2 txt html md markdown pdf import dateien webnovel">
+          <summary style="cursor:pointer;font-weight:700;">📄 Unterstützte Formate &amp; Web-Story-Hinweis</summary>
+          <div style="margin-top:6px;">
+            Importiert <code>EPUB</code>, <code>FB2</code>, <code>TXT</code>, <code>HTML</code>, <code>MD</code> und <code>PDF</code> direkt vom Gerät. Webnovels (SpaceBattles, AO3, FFN, Reddit, BcatNovel etc.) kannst du am PC über die InkVault Desktop-App + Browser-Extension laden und in Sekunden per WLAN-Sync aufs Handy schieben.
+          </div>
+        </details>
+        <details class="info-box mob-faq-item" data-keywords="vorleser tts sleep timer auto scroll markierungen highlights lesezeichen themes amoled sepia gesten">
+          <summary style="cursor:pointer;font-weight:700;">📖 Reader-Features: TTS, Auto-Scroll, Highlights &amp; Gesten</summary>
+          <div style="margin-top:6px;">
+            • <strong>Tippen in die Mitte:</strong> Blendet obere &amp; untere Leiste aus/ein.<br>
+            • <strong>Vorleser (TTS) + Sleep-Timer &amp; Auto-Scroll:</strong> Direkt im Reader-Menü.<br>
+            • <strong>Markierungen &amp; Lesezeichen:</strong> Text markieren für farbige Highlights mit Notiz, oder Lesezeichen speichern.<br>
+            • <strong>Themes &amp; Typografie:</strong> Echtes AMOLED-Schwarz, Dark, Sepia &amp; Hell plus Schriftart, Größe &amp; Zeilenabstand.
+          </div>
+        </details>
+        <details class="info-box mob-faq-item" data-keywords="serien ordner sammlungen filter favoriten">
+          <summary style="cursor:pointer;font-weight:700;">📁 Serien-Ordner &amp; eigene Sammlungen</summary>
+          <div style="margin-top:6px;">
+            Mehrteilige Buchreihen werden automatisch in übersichtlichen <strong>Serien-Ordnern</strong> gebündelt. Zusätzlich kannst du beliebig viele eigene Sammlungs-Ordner anlegen und Bücher gezielt zuordnen.
+          </div>
+        </details>
+        <details class="info-box mob-faq-item" data-keywords="updates apk neu laden offline speicher datenschutz lokal">
+          <summary style="cursor:pointer;font-weight:700;">🔄 Updates, Offline-Speicher &amp; Datenschutz</summary>
+          <div style="margin-top:6px;">
+            Alle Bücher &amp; Lesestände bleiben zu <strong>100 % lokal auf deinem Gerät</strong> (IndexedDB) — keine Cloud, kein Konto. Oben über <em>„🔄 Nach App-Update auf GitHub suchen“</em> kannst du jederzeit die neueste APK laden oder die Web-App aktualisieren.
+          </div>
+        </details>
       </div>
-      <div class="info-box">
-        <strong>3. Unterstützte Formate &amp; Scrubbing-Hinweis:</strong><br>
-        Importiert <code>EPUB</code>, <code>FB2</code>, <code>TXT</code>, <code>HTML</code>, <code>MD</code> und <code>PDF</code> direkt vom Gerät. Direktes Web-Scrubbing (SpaceBattles, AO3 etc.) ist im Handy-Browser technisch wegen CORS nicht möglich – dafür einfach am PC scrubben und per WLAN-Sync übertragen, oder fertige EPUBs direkt importieren.
-      </div>
-      <div class="info-box">
-        <strong>4. Gesten im Reader:</strong><br>
-        Tippe mitten in den Text, um die obere und untere Leiste aus- oder einzublenden.
-      </div>
+      <div id="mob-faq-empty" class="hidden" style="text-align:center;padding:16px 8px;color:var(--muted);font-size:12.5px;">Keine passenden FAQ-Einträge gefunden.</div>
     </div>
   </div>
 </div>
@@ -2810,7 +2839,7 @@
   window.addEventListener("scroll", closeMobContextMenu, { passive: true });
 
   // ==================== MOBILE AUTO-UPDATE CHECK & STATS ====================
-  const MOBILE_VERSION = "1.9.2";
+  const MOBILE_VERSION = "1.9.3";
   let mobLatestRel = null;
   function parseVer(v) {
     return (String(v || "").match(/\d+/g) || ["0"]).slice(0, 4).map(Number);
@@ -3037,6 +3066,22 @@
     document.getElementById("info-modal").classList.add("hidden");
     openMobTut(true);
   });
+  const mobFaqSearch = document.getElementById("mob-faq-search");
+  if (mobFaqSearch) {
+    mobFaqSearch.addEventListener("input", () => {
+      const tokens = (mobFaqSearch.value || "").trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const items = Array.from(document.querySelectorAll(".mob-faq-item"));
+      let vis = 0;
+      for (const el of items) {
+        const hay = ((el.textContent || "") + " " + (el.getAttribute("data-keywords") || "")).toLowerCase();
+        const ok = !tokens.length || tokens.every(t => hay.includes(t));
+        el.style.display = ok ? "" : "none";
+        if (ok) { vis++; if (tokens.length) el.open = true; }
+      }
+      const emptyEl = document.getElementById("mob-faq-empty");
+      if (emptyEl) emptyEl.classList.toggle("hidden", vis > 0);
+    });
+  }
   document.getElementById("mob-sort-dir-btn").addEventListener("click", () => {
     mobSortDesc = !mobSortDesc;
     document.getElementById("mob-sort-dir-btn").textContent = mobSortDesc ? "↓" : "↑";
