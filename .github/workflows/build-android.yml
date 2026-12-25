@@ -140,10 +140,15 @@ jobs:
                   }
               }
               """
+              if "signingConfig signingConfigs.release" not in gtxt:
+                  gtxt = re.sub(
+                      r"(buildTypes\s*\{\s*release\s*\{)",
+                      r"\1\n            signingConfig signingConfigs.release",
+                      gtxt,
+                      count=1,
+                  )
               if "signingConfigs {" not in gtxt:
                   gtxt = gtxt.replace("buildTypes {", signing_block + "\n    buildTypes {", 1)
-              if "signingConfig signingConfigs.release" not in gtxt:
-                  gtxt = gtxt.replace("release {", "release {\n            signingConfig signingConfigs.release", 1)
 
           gradle.write_text(gtxt, encoding="utf-8")
 
