@@ -621,7 +621,7 @@
       <div class="info-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <strong>📊 Deine Mobile-Lesestatistik</strong>
-          <span style="font-size:11px;font-family:monospace;">v1.9.15</span>
+          <span style="font-size:11px;font-family:monospace;">v1.9.16</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-books" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Bücher</div></div>
@@ -698,7 +698,7 @@
       <div id="mob-upd-ver" style="font-size:13.5px;"></div>
       <div id="mob-upd-notes" class="info-box" style="white-space:pre-wrap;max-height:200px;overflow-y:auto;font-family:monospace;font-size:12px;"></div>
       <div class="info-box" style="border-color:#f59e0b;font-size:12px;line-height:1.45;">
-        <strong>Hinweis zu deinen Daten:</strong> Normale APK-Updates einfach <strong>drüberinstallieren</strong> (alle Bücher &amp; Lesestände bleiben erhalten). Falls du die App jemals deinstallierst, löscht Android alle lokalen App-Daten — mache davor unbedingt ein Backup oder WLAN-Sync!
+        <strong>Hinweis zu deinen Daten:</strong> Normale APK-Updates einfach <strong>drüberinstallieren</strong> (alle Bücher &amp; Lesestände bleiben erhalten). Tipp: Schließe InkVault vor dem Antippen der APK kurz komplett — mit gespeicherten Büchern dauert das Drüberinstallieren durch die Android-Prüfung ca. 15–30 Sek. Falls du die App jemals deinstallierst, löscht Android alle lokalen Daten — mache davor unbedingt ein Backup oder WLAN-Sync!
         <div style="margin-top:8px;">
           <button id="mob-upd-backup-btn" class="btn btn-sm" style="width:100%;">💾 Vorher JSON-Backup speichern</button>
         </div>
@@ -968,9 +968,22 @@
 
 <script>
 (() => {
-  // Register Service Worker for offline PWA support
+  // Register Service Worker ONLY in Web/PWA mode (not inside native Capacitor Android APK,
+  // where files are already bundled locally and an active SW can delay in-place APK updates or serve stale HTML)
+  const isNativeCapacitor = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("./sw.js").catch(() => {});
+    if (isNativeCapacitor) {
+      navigator.serviceWorker.getRegistrations()
+        .then((regs) => Promise.all(regs.map((r) => r.unregister())))
+        .catch(() => {});
+      if ("caches" in window) {
+        caches.keys()
+          .then((ks) => Promise.all(ks.filter((k) => k.startsWith("inkvault-mobile-")).map((k) => caches.delete(k))))
+          .catch(() => {});
+      }
+    } else {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
   }
 
   // ==================== INDEXEDDB STORAGE ====================
@@ -3527,7 +3540,7 @@
   window.addEventListener("scroll", closeMobContextMenu, { passive: true });
 
   // ==================== MOBILE AUTO-UPDATE CHECK & STATS ====================
-  const MOBILE_VERSION = "1.9.15";
+  const MOBILE_VERSION = "1.9.16";
   let mobLatestRel = null;
   function parseVer(v) {
     return (String(v || "").match(/\d+/g) || ["0"]).slice(0, 4).map(Number);

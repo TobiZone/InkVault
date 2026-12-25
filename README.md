@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.15)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.16)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -110,7 +110,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.15). Sie verbindet deinen Browser nahtlos mit InkVault.
+Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.16). Sie verbindet deinen Browser nahtlos mit InkVault.
 
 Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – mit Live-Verbindungsstatus, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `QQ`, `RR`, `FFN`, `Reddit` u. a.), Quick-Select (*„Nur Story-Tabs“*), Duplikat-Erkennung inkl. 1-Klick-*„↻ Neue Kapitel“*-Button, Live-Fortschritt beim Sofort-Import oder direktem HTML-Capture.
 
@@ -172,6 +172,10 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v1.9.16** (2026-12-25)
+- **Fix für Android-APK In-Place-Updates:** In der nativen Android-App wird der PWA-Service-Worker (`sw.js`) nicht mehr registriert (und bestehende Worker/Caches automatisch bereinigt), damit kein Hintergrund-Worker das Drüberinstallieren neuer APKs ausbremst oder alte App-Oberflächen aus dem Cache liefert.
+- **Klarer Hinweis im Update-Dialog:** Kurzer Tipp vor dem Drüberinstallieren der Android-APK (App kurz schließen, bei gespeicherter Bibliothek ca. 15–30 Sek. warten).
 
 **v1.9.15** (2026-12-25)
 - **1-Klick-WLAN-Voll-Sync (Bücher & Lesestände):** Der Haupt-Sync-Button in InkVault Mobile überträgt jetzt je nach gewählter Richtung (Beide Richtungen, PC → Handy oder Handy → PC) automatisch alle fehlenden Bücher inklusive Fortschrittsanzeige und gleicht danach alle Lesestände, Favoriten, Lesezeichen, Highlights und Sammlungen in einem Durchgang ab.
