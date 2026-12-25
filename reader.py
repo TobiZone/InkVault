@@ -49,7 +49,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "1.8.0"
+APP_VERSION = "1.8.1"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
@@ -1697,17 +1697,27 @@ class ReaderHandler(BaseHTTPRequestHandler):
                 source = (qs.get("source") or ["gutenberg"])[0].strip()
                 q = (qs.get("q") or [""])[0].strip()
                 feed_url = (qs.get("feedUrl") or [""])[0].strip()
+                try:
+                    page = max(1, int((qs.get("page") or ["1"])[0]))
+                except ValueError:
+                    page = 1
                 if source == "gutenberg":
-                    items = catalog.search_gutenberg(q)
+                    res = catalog.search_gutenberg(q, page=page)
                 elif source == "standard_ebooks":
-                    items = catalog.search_standard_ebooks(q)
+                    res = catalog.search_standard_ebooks(q, page=page)
                 elif source == "archive_org":
-                    items = catalog.search_archive_org(q)
+                    res = catalog.search_archive_org(q, page=page)
                 elif source == "opds":
-                    items = catalog.search_opds_feed(feed_url, q)
+                    res = {"items": catalog.search_opds_feed(feed_url, q), "hasMore": False}
                 else:
-                    items = catalog.search_gutenberg(q)
-                self._send_json({"ok": True, "source": source, "items": items})
+                    res = catalog.search_gutenberg(q, page=page)
+                self._send_json({"ok": True, "source": source, "page": page, "items": res["items"], "hasMore": bool(res.get("hasMore"))})
+                return
+
+            if path == "/api/catalog/archive-files":
+                ident = (qs.get("id") or [""])[0].strip()
+                epubs = catalog.list_archive_epubs(ident)
+                self._send_json({"ok": True, "identifier": ident, "files": epubs})
                 return
 
             if path == "/api/catalog/opds":

@@ -24,18 +24,19 @@ def _get(url: str, timeout: int = 12) -> requests.Response:
     )
 
 
-def search_gutenberg(query: str, limit: int = 20) -> list[dict[str, Any]]:
+def search_gutenberg(query: str, page: int = 1, limit: int = 24) -> dict[str, Any]:
     q = (query or "").strip()
-    url = (
-        f"https://www.gutenberg.org/ebooks/search.opds/?query={urllib.parse.quote(q)}"
-        if q
-        else "https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads"
-    )
+    start_idx = max(1, (max(1, int(page)) - 1) * limit + 1)
+    if q:
+        url = f"https://www.gutenberg.org/ebooks/search.opds/?query={urllib.parse.quote(q)}&start_index={start_idx}"
+    else:
+        url = f"https://www.gutenberg.org/ebooks/search.opds/?sort_order=downloads&start_index={start_idx}"
     r = _get(url, timeout=12)
     r.raise_for_status()
     root = ET.fromstring(r.content)
     ns = {"a": "http://www.w3.org/2005/Atom"}
     results: list[dict[str, Any]] = []
+    has_next = any((l.attrib.get("rel") or "").lower() == "next" for l in root.findall("a:link", ns))
     for entry in root.findall("a:entry", ns):
         entry_id = entry.findtext("a:id", "", ns) or ""
         m = re.search(r"/ebooks/(\d+)", entry_id)
@@ -71,16 +72,16 @@ def search_gutenberg(query: str, limit: int = 20) -> list[dict[str, Any]]:
         )
         if len(results) >= limit:
             break
-    return results
+    return {"items": results, "hasMore": has_next or len(results) >= limit}
 
 
-def search_standard_ebooks(query: str, limit: int = 20) -> list[dict[str, Any]]:
+def search_standard_ebooks(query: str, page: int = 1, limit: int = 24) -> dict[str, Any]:
     q = (query or "").strip()
-    url = (
-        f"https://standardebooks.org/ebooks?query={urllib.parse.quote(q)}"
-        if q
-        else "https://standardebooks.org/ebooks?sort=newest"
-    )
+    p = max(1, int(page))
+    if q:
+        url = f"https://standardebooks.org/ebooks?query={urllib.parse.quote(q)}&page={p}"
+    else:
+        url = f"https://standardebooks.org/ebooks?sort=newest&page={p}"
     r = _get(url, timeout=12)
     r.raise_for_status()
     soup = BeautifulSoup(r.text, "lxml")
@@ -96,8 +97,7 @@ def search_standard_ebooks(query: str, limit: int = 20) -> list[dict[str, Any]]:
         author = auth_el.get_text(" ", strip=True) if auth_el else "Standard Ebooks"
         img = li.select_one("img")
         cover_url = urllib.parse.urljoin("https://standardebooks.org", img["src"]) if (img and img.get("src")) else ""
-        # Standard Ebooks canonical EPUB path: /ebooks/author/book/downloads/author_book.epub
-        slug_parts = [p for p in href.strip("/").split("/") if p and p != "ebooks"]
+        slug_parts = [pt for pt in href.strip("/").split("/") if pt and pt != "ebooks"]
         dl_url = f"{page_url.rstrip('/')}/downloads/{'_'.join(slug_parts)}.epub" if slug_parts else page_url
         results.append(
             {
@@ -115,11 +115,13 @@ def search_standard_ebooks(query: str, limit: int = 20) -> list[dict[str, Any]]:
         )
         if len(results) >= limit:
             break
-    return results
+    has_next = bool(soup.select_one("a[rel='next']"))
+    return {"items": results, "hasMore": has_next}
 
 
-def search_archive_org(query: str, limit: int = 20) -> list[dict[str, Any]]:
+def search_archive_org(query: str, page: int = 1, limit: int = 24) -> dict[str, Any]:
     q = (query or "").strip()
+    p = max(1, int(page))
     if not q:
         search_q = "mediatype:texts AND format:EPUB AND subject:(fiction OR fantasy OR science fiction)"
     else:
@@ -133,6 +135,7 @@ def search_archive_org(query: str, limit: int = 20) -> list[dict[str, Any]]:
                 "fl[]": ["identifier", "title", "creator", "language"],
                 "sort[]": "downloads desc",
                 "rows": str(limit),
+                "page": str(p),
                 "output": "json",
             },
             doseq=True,
@@ -140,7 +143,9 @@ def search_archive_org(query: str, limit: int = 20) -> list[dict[str, Any]]:
     )
     r = _get(url, timeout=14)
     r.raise_for_status()
-    docs = (r.json().get("response") or {}).get("docs") or []
+    resp_obj = r.json().get("response") or {}
+    docs = resp_obj.get("docs") or []
+    num_found = int(resp_obj.get("numFound") or 0)
     results: list[dict[str, Any]] = []
     for d in docs:
         ident = str(d.get("identifier") or "").strip()
@@ -164,9 +169,43 @@ def search_archive_org(query: str, limit: int = 20) -> list[dict[str, Any]]:
                 "downloadUrl": f"archive://{ident}",
                 "infoUrl": f"https://archive.org/details/{urllib.parse.quote(ident)}",
                 "badge": "EPUB · Archive",
+                "expandable": True,
             }
         )
-    return results
+    return {"items": results, "hasMore": (p * limit) < num_found and len(results) > 0}
+
+
+def list_archive_epubs(identifier: str) -> list[dict[str, Any]]:
+    """List every individual .epub file inside an Internet Archive item/collection."""
+    ident = (identifier or "").strip()
+    if not ident:
+        return []
+    r = _get(f"https://archive.org/metadata/{urllib.parse.quote(ident)}", timeout=14)
+    r.raise_for_status()
+    meta = r.json()
+    default_author = (meta.get("metadata") or {}).get("creator") or "Internet Archive"
+    if isinstance(default_author, list):
+        default_author = ", ".join(str(x) for x in default_author[:2])
+    files = meta.get("files") or []
+    epubs: list[dict[str, Any]] = []
+    for f in files:
+        name = str(f.get("name") or "")
+        if not name.lower().endswith(".epub"):
+            continue
+        clean_title = Path(name).stem.replace("_", " ").replace("-", " ").strip()
+        clean_title = re.sub(r"\s+", " ", clean_title)
+        size = int(f.get("size") or 0)
+        epubs.append(
+            {
+                "name": name,
+                "title": clean_title or name,
+                "author": str(default_author),
+                "size": size,
+                "downloadUrl": f"https://archive.org/download/{urllib.parse.quote(ident)}/{urllib.parse.quote(name)}",
+            }
+        )
+    epubs.sort(key=lambda x: x["title"].lower())
+    return epubs
 
 
 def search_opds_feed(feed_url: str, query: str = "", limit: int = 25) -> list[dict[str, Any]]:

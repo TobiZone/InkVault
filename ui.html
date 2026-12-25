@@ -1055,7 +1055,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.8.0</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.8.1</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -1134,6 +1134,9 @@
       </div>
 
       <div id="cat-results" class="cat-grid"></div>
+      <div id="cat-more-wrap" class="hidden" style="display:flex;justify-content:center;padding-top:6px;">
+        <button id="cat-more-btn" class="btn">⬇ Mehr Bücher laden…</button>
+      </div>
     </div>
   </div>
 </div>
@@ -4443,8 +4446,118 @@
   const catStatusEl = document.getElementById("cat-status");
   const catOpdsBar = document.getElementById("cat-opds-bar");
   const catOpdsSelect = document.getElementById("cat-opds-select");
+  const catMoreWrap = document.getElementById("cat-more-wrap");
+  const catMoreBtn = document.getElementById("cat-more-btn");
   let catSource = "gutenberg";
   let catOpdsFeeds = [];
+  let catPage = 1;
+  let catHasMore = false;
+  let catLoading = false;
+  let catTotalLoaded = 0;
+
+  async function importCatalogBook(btn, payload) {
+    btn.disabled = true;
+    btn.textContent = "🛡️ Prüfe…";
+    try {
+      const ir = await fetch("/api/catalog/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const idata = await ir.json();
+      if (!ir.ok || idata.error) throw new Error(idata.error || "Import fehlgeschlagen");
+      btn.classList.add("btn-success");
+      btn.textContent = "✅ Importiert";
+      const sc = idata.security || {};
+      showToast(`🛡️ Geprüft (${sc.filesChecked || 0} Dateien) & importiert: ${payload.title}`);
+      await loadLibrary();
+    } catch (e) {
+      btn.disabled = false;
+      btn.textContent = "⬇ Laden";
+      showToast("Fehler: " + e.message);
+    }
+  }
+
+  function buildCatalogCard(it) {
+    const card = document.createElement("div");
+    card.className = "cat-card";
+    card.style.flexDirection = "column";
+    card.innerHTML = `
+      <div style="display:flex;gap:11px;width:100%;align-items:flex-start;">
+        <img class="cat-cover" src="${escapeHtml(it.coverUrl || "")}" alt="" onerror="this.style.visibility='hidden'">
+        <div class="cat-info">
+          <div class="cat-title" title="${escapeHtml(it.title)}">${escapeHtml(it.title)}</div>
+          <div class="cat-author" title="${escapeHtml(it.author)}">${escapeHtml(it.author)}</div>
+          <div class="cat-foot">
+            <span class="cat-badge">${escapeHtml(it.badge || "EPUB")}</span>
+            <div style="display:flex;gap:5px;">
+              ${it.expandable ? `<button class="btn cat-expand-btn" style="padding:4px 8px;font-size:11.5px;" title="Alle enthaltenen EPUBs in dieser Sammlung anzeigen">📂 Inhalt</button>` : ""}
+              <button class="btn btn-primary cat-dl-btn" style="padding:4px 9px;font-size:11.5px;">⬇ Laden</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="cat-files-drawer hidden" style="width:100%;margin-top:8px;padding-top:8px;border-top:1px solid var(--border);display:flex;flex-direction:column;gap:5px;max-height:210px;overflow-y:auto;"></div>
+    `;
+    const dlBtn = card.querySelector(".cat-dl-btn");
+    dlBtn.addEventListener("click", () => importCatalogBook(dlBtn, {
+      downloadUrl: it.downloadUrl,
+      fallbackUrl: it.fallbackUrl || "",
+      title: it.title,
+      author: it.author
+    }));
+
+    const expBtn = card.querySelector(".cat-expand-btn");
+    const drawer = card.querySelector(".cat-files-drawer");
+    if (expBtn && drawer && it.identifier) {
+      let loadedFiles = false;
+      expBtn.addEventListener("click", async () => {
+        if (!drawer.classList.contains("hidden")) {
+          drawer.classList.add("hidden");
+          expBtn.textContent = "📂 Inhalt";
+          return;
+        }
+        drawer.classList.remove("hidden");
+        expBtn.textContent = "📂 Schließen";
+        if (loadedFiles) return;
+        drawer.innerHTML = `<div style="font-size:12px;color:var(--muted);">Lade enthaltene EPUB-Dateien…</div>`;
+        try {
+          const fr = await fetch(`/api/catalog/archive-files?id=${encodeURIComponent(it.identifier)}`);
+          const fd = await fr.json();
+          const files = fd.files || [];
+          loadedFiles = true;
+          if (!files.length) {
+            drawer.innerHTML = `<div style="font-size:12px;color:var(--muted);">Keine freien EPUB-Dateien gefunden (evtl. nur Ausleihe).</div>`;
+            return;
+          }
+          card.style.gridColumn = files.length > 1 ? "1 / -1" : "";
+          drawer.innerHTML = `<div style="font-size:11.5px;color:var(--accent);font-weight:600;">${files.length} EPUB-Datei(en) in dieser Sammlung:</div>`;
+          for (const f of files) {
+            const row = document.createElement("div");
+            row.style.cssText = "display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--bg);border:1px solid var(--border);border-radius:7px;padding:6px 8px;";
+            row.innerHTML = `
+              <div style="min-width:0;flex:1;">
+                <div style="font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(f.title)}">${escapeHtml(f.title)}</div>
+                <div style="font-size:10.5px;color:var(--muted);">${formatSize(f.size)}</div>
+              </div>
+              <button class="btn btn-primary" style="padding:3px 8px;font-size:11px;flex-shrink:0;">⬇ Laden</button>
+            `;
+            const fBtn = row.querySelector("button");
+            fBtn.addEventListener("click", () => importCatalogBook(fBtn, {
+              downloadUrl: f.downloadUrl,
+              fallbackUrl: "",
+              title: f.title,
+              author: f.author || it.author
+            }));
+            drawer.appendChild(row);
+          }
+        } catch (e) {
+          drawer.innerHTML = `<div style="font-size:12px;color:#fca5a5;">Fehler: ${escapeHtml(e.message)}</div>`;
+        }
+      });
+    }
+    return card;
+  }
 
   async function loadOpdsFeeds() {
     try {
@@ -4457,80 +4570,69 @@
     } catch {}
   }
 
-  async function runCatalogSearch() {
+  async function runCatalogSearch(append = false) {
+    if (catLoading) return;
     const q = (catSearchInput.value || "").trim();
     const feedUrl = catSource === "opds" ? (catOpdsSelect.value || "") : "";
     if (catSource === "opds" && !feedUrl) {
       catStatusEl.textContent = "Bitte zuerst einen OPDS-Feed über „+ OPDS hinzufügen“ eintragen.";
       catResultsEl.innerHTML = "";
+      catMoreWrap.classList.add("hidden");
       return;
     }
+    if (!append) {
+      catPage = 1;
+      catTotalLoaded = 0;
+      catResultsEl.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:12px 4px;">Lade Ergebnisse…</div>`;
+    } else {
+      catPage += 1;
+    }
+    catLoading = true;
     catSearchBtn.disabled = true;
-    catStatusEl.textContent = `🔍 Durchsuche ${catSource === "gutenberg" ? "Project Gutenberg" : catSource === "standard_ebooks" ? "Standard Ebooks" : catSource === "archive_org" ? "Internet Archive" : "OPDS-Katalog"}…`;
-    catResultsEl.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:12px 4px;">Lade Ergebnisse…</div>`;
+    catMoreBtn.disabled = true;
+    catMoreBtn.textContent = "⏳ Lade weitere Bücher…";
+    catStatusEl.textContent = append
+      ? `🔍 Lade Seite ${catPage}…`
+      : `🔍 Durchsuche ${catSource === "gutenberg" ? "Project Gutenberg" : catSource === "standard_ebooks" ? "Standard Ebooks" : catSource === "archive_org" ? "Internet Archive" : "OPDS-Katalog"}…`;
     try {
-      const url = `/api/catalog/search?source=${encodeURIComponent(catSource)}&q=${encodeURIComponent(q)}&feedUrl=${encodeURIComponent(feedUrl)}`;
+      const url = `/api/catalog/search?source=${encodeURIComponent(catSource)}&q=${encodeURIComponent(q)}&page=${catPage}&feedUrl=${encodeURIComponent(feedUrl)}`;
       const r = await fetch(url);
       const d = await r.json();
       if (!r.ok || d.error) throw new Error(d.error || "Suche fehlgeschlagen");
       const items = d.items || [];
-      catStatusEl.textContent = items.length ? `${items.length} kostenlose EPUB(s) gefunden.` : "Keine passenden EPUBs gefunden.";
-      if (!items.length) {
+      catHasMore = !!d.hasMore && items.length > 0;
+      if (!append) catResultsEl.innerHTML = "";
+      if (!items.length && !append) {
+        catStatusEl.textContent = "Keine passenden EPUBs gefunden.";
         catResultsEl.innerHTML = `<div style="color:var(--muted);font-size:13px;padding:12px 4px;">Keine Treffer für „${escapeHtml(q)}“. Probiere einen anderen Suchbegriff oder eine andere Quelle.</div>`;
+        catMoreWrap.classList.add("hidden");
         return;
       }
-      catResultsEl.innerHTML = "";
       for (const it of items) {
-        const card = document.createElement("div");
-        card.className = "cat-card";
-        card.innerHTML = `
-          <img class="cat-cover" src="${escapeHtml(it.coverUrl || "")}" alt="" onerror="this.style.visibility='hidden'">
-          <div class="cat-info">
-            <div class="cat-title" title="${escapeHtml(it.title)}">${escapeHtml(it.title)}</div>
-            <div class="cat-author" title="${escapeHtml(it.author)}">${escapeHtml(it.author)}</div>
-            <div class="cat-foot">
-              <span class="cat-badge">${escapeHtml(it.badge || "EPUB")}</span>
-              <button class="btn btn-primary" style="padding:4px 9px;font-size:11.5px;">⬇ Laden</button>
-            </div>
-          </div>
-        `;
-        const dlBtn = card.querySelector("button");
-        dlBtn.addEventListener("click", async () => {
-          dlBtn.disabled = true;
-          dlBtn.textContent = "🛡️ Prüfe…";
-          try {
-            const ir = await fetch("/api/catalog/import", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                downloadUrl: it.downloadUrl,
-                fallbackUrl: it.fallbackUrl || "",
-                title: it.title,
-                author: it.author
-              })
-            });
-            const idata = await ir.json();
-            if (!ir.ok || idata.error) throw new Error(idata.error || "Import fehlgeschlagen");
-            dlBtn.classList.add("btn-success");
-            dlBtn.textContent = "✅ Importiert";
-            const sc = idata.security || {};
-            showToast(`🛡️ Geprüft (${sc.filesChecked || 0} Dateien) & importiert: ${it.title}`);
-            await loadLibrary();
-          } catch (e) {
-            dlBtn.disabled = false;
-            dlBtn.textContent = "⬇ Laden";
-            showToast("Fehler: " + e.message);
-          }
-        });
-        catResultsEl.appendChild(card);
+        catResultsEl.appendChild(buildCatalogCard(it));
       }
+      catTotalLoaded += items.length;
+      catStatusEl.textContent = `${catTotalLoaded} kostenlose EPUB(s) geladen${catHasMore ? " — scrolle runter für mehr!" : "."}`;
+      catMoreWrap.classList.toggle("hidden", !catHasMore);
     } catch (e) {
       catStatusEl.textContent = "Fehler: " + e.message;
-      catResultsEl.innerHTML = "";
+      if (!append) catResultsEl.innerHTML = "";
     } finally {
+      catLoading = false;
       catSearchBtn.disabled = false;
+      catMoreBtn.disabled = false;
+      catMoreBtn.textContent = "⬇ Mehr Bücher laden…";
     }
   }
+
+  // Lazy-loading infinite scroll in Online Catalog
+  catResultsEl?.addEventListener("scroll", () => {
+    if (!catHasMore || catLoading) return;
+    if (catResultsEl.scrollTop + catResultsEl.clientHeight >= catResultsEl.scrollHeight - 120) {
+      runCatalogSearch(true);
+    }
+  });
+  catMoreBtn?.addEventListener("click", () => runCatalogSearch(true));
 
   document.getElementById("open-catalog-btn")?.addEventListener("click", async () => {
     catModal.classList.remove("hidden");
