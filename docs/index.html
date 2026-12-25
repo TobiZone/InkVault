@@ -518,6 +518,14 @@
       </div>
 
       <div style="display:flex;flex-direction:column;gap:8px;">
+        <button id="sync-qr-scan-btn" class="btn btn-primary" style="width:100%;padding:10px;">📷 QR-Code vom PC scannen</button>
+        <div id="sync-qr-wrap" class="hidden" style="display:flex;flex-direction:column;gap:8px;background:var(--bg);border:1px solid var(--accent);border-radius:12px;padding:10px;">
+          <video id="sync-qr-video" autoplay playsinline muted style="width:100%;max-height:230px;object-fit:cover;border-radius:8px;background:#000;"></video>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <span id="sync-qr-hint" style="font-size:12px;color:var(--muted);">Halte die Kamera auf den QR-Code am PC…</span>
+            <button id="sync-qr-stop-btn" class="btn btn-sm">✕ Schließen</button>
+          </div>
+        </div>
         <label style="font-size:12px;color:var(--muted);">PC-Adresse im WLAN (z. B. http://192.168.1.42:8766)</label>
         <input id="sync-host-input" class="input" placeholder="http://192.168.x.x:8766">
         <div style="display:flex;gap:8px;">
@@ -575,7 +583,7 @@
       <div class="info-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <strong>📊 Deine Mobile-Lesestatistik</strong>
-          <span style="font-size:11px;font-family:monospace;">v1.9.9</span>
+          <span style="font-size:11px;font-family:monospace;">v1.9.10</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-books" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Bücher</div></div>
@@ -2452,6 +2460,73 @@
     }
   }
 
+  // ==================== IN-APP QR-CODE SCANNER ====================
+  let qrStream = null;
+  let qrTimer = null;
+  const qrScanBtn = document.getElementById("sync-qr-scan-btn");
+  const qrWrapEl = document.getElementById("sync-qr-wrap");
+  const qrVideoEl = document.getElementById("sync-qr-video");
+  const qrHintEl = document.getElementById("sync-qr-hint");
+  const qrStopBtn = document.getElementById("sync-qr-stop-btn");
+
+  function stopQrScanner() {
+    if (qrTimer) { clearInterval(qrTimer); qrTimer = null; }
+    if (qrStream) {
+      qrStream.getTracks().forEach(t => { try { t.stop(); } catch {} });
+      qrStream = null;
+    }
+    if (qrVideoEl) qrVideoEl.srcObject = null;
+    if (qrWrapEl) qrWrapEl.classList.add("hidden");
+  }
+
+  async function startQrScanner() {
+    if (qrStream) { stopQrScanner(); return; }
+    if (!("BarcodeDetector" in window)) {
+      syncStatusMsg.textContent = "In-App-QR-Scanner wird auf diesem Browser nicht unterstützt — bitte einfach die normale Kamera-App auf den QR-Code halten.";
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      syncStatusMsg.textContent = "Kamera-Zugriff ist in diesem Modus nicht verfügbar. Bitte die normale Kamera-App nutzen oder Adresse/PIN eintippen.";
+      return;
+    }
+    try {
+      qrWrapEl.classList.remove("hidden");
+      qrHintEl.textContent = "Starte Kamera…";
+      qrStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false
+      });
+      qrVideoEl.srcObject = qrStream;
+      await qrVideoEl.play();
+      qrHintEl.textContent = "Halte die Kamera auf den QR-Code am PC…";
+      const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+      qrTimer = setInterval(async () => {
+        if (!qrVideoEl || qrVideoEl.readyState < 2) return;
+        try {
+          const codes = await detector.detect(qrVideoEl);
+          if (!codes || !codes.length) return;
+          const raw = (codes[0].rawValue || "").trim();
+          if (!raw) return;
+          stopQrScanner();
+          if (/^inkvault:\/\//i.test(raw)) {
+            window.onInkVaultDeepLink(raw);
+            return;
+          }
+          syncHostInput.value = raw;
+          syncPinInput.value = "";
+          connectToPc();
+        } catch {}
+      }, 200);
+    } catch (e) {
+      stopQrScanner();
+      syncStatusMsg.textContent = "Kamera konnte nicht geöffnet werden: " + (e?.message || e);
+    }
+  }
+
+  if (qrScanBtn) qrScanBtn.addEventListener("click", startQrScanner);
+  if (qrStopBtn) qrStopBtn.addEventListener("click", stopQrScanner);
+  document.querySelector('[data-close="sync-modal"]')?.addEventListener("click", stopQrScanner);
+
   document.getElementById("sync-connect-btn").addEventListener("click", connectToPc);
   document.getElementById("sync-run-btn").addEventListener("click", async () => {
     const { host, pin } = getSyncAuth();
@@ -2920,7 +2995,7 @@
   window.addEventListener("scroll", closeMobContextMenu, { passive: true });
 
   // ==================== MOBILE AUTO-UPDATE CHECK & STATS ====================
-  const MOBILE_VERSION = "1.9.9";
+  const MOBILE_VERSION = "1.9.10";
   let mobLatestRel = null;
   function parseVer(v) {
     return (String(v || "").match(/\d+/g) || ["0"]).slice(0, 4).map(Number);

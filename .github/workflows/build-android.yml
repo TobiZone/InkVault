@@ -52,9 +52,11 @@ jobs:
           from pathlib import Path
           from PIL import Image
 
-          # 1. Enable cleartext HTTP traffic & inkvault://sync deep-link in AndroidManifest.xml
+          # 1. Enable cleartext HTTP traffic, CAMERA permission & inkvault://sync deep-link in AndroidManifest.xml
           manifest = Path("android-app/android/app/src/main/AndroidManifest.xml")
           txt = manifest.read_text(encoding="utf-8")
+          if 'android.permission.CAMERA' not in txt:
+              txt = txt.replace("<application", '<uses-permission android:name="android.permission.CAMERA" />\n    <application', 1)
           if 'android:usesCleartextTraffic="true"' not in txt:
               txt = txt.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
           if 'android:scheme="inkvault"' not in txt:

@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.9)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.10)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -109,7 +109,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.9). Sie verbindet deinen Browser nahtlos mit InkVault.
+Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.10). Sie verbindet deinen Browser nahtlos mit InkVault.
 
 Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – mit Live-Verbindungsstatus, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `QQ`, `RR`, `FFN`, `Reddit` u. a.), Quick-Select (*„Nur Story-Tabs“*), Duplikat-Erkennung inkl. 1-Klick-*„↻ Neue Kapitel“*-Button, Live-Fortschritt beim Sofort-Import oder direktem HTML-Capture.
 
@@ -171,6 +171,9 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v1.9.10** (2026-12-25)
+- **In-App-QR-Code-Scanner (Android & Mobile):** Im WLAN-Sync-Menü der Handy-App gibt es jetzt direkt den Button „QR-Code vom PC scannen“. Damit öffnet sich die Kamera direkt in InkVault (ohne Umweg über den Browser), liest PC-Adresse und PIN automatisch aus dem QR-Code aus und startet die Verbindung sofort.
 
 **v1.9.9** (2026-12-25)
 - **Android-App WLAN-Sync-Fix (`Unexpected token '<'` behoben):** Die Android-App erkennt und bereinigt jetzt automatisch auch komplette kopierte Sync-Links (wie `http://192.168.x.x:8766/mobile/?pin=1234`), trägt die PIN automatisch mit ein und schlägt in der nativen App nicht mehr fälschlich `localhost` als PC-Adresse vor.
