@@ -76,7 +76,8 @@ Ich wollte einen Reader, der bei langen Webnovels (1.000+ Kapitel) nicht laggt, 
 
 ### Android (`.apk`)
 1. `InkVault-Android.apk` aus den [Releases](https://github.com/TobiZone/InkVault/releases/latest) laden und antippen.
-2. Bei Bedarf „Installation aus dieser Quelle zulassen“ aktivieren und auf **Installieren** tippen.
+2. Bei Bedarf „Installation aus dieser Quelle zulassen“ aktivieren und auf **Installieren** tippen. Zukünftige Updates lassen sich direkt drüberinstallieren (alle Bücher bleiben erhalten).
+3. **Tipp, falls ein APK-Update lange bei „Wird installiert…“ hängt:** Auf manchen Android-Geräten hängt der Live-Scanner von **Google Play Protect** bei unbekannten APKs. Öffne *Play Store → Profilbild → Play Protect → ⚙* und deaktiviere kurz „Erkennung schädlicher Apps verbessern“ (bzw. pausiere den Scan fürs Update) — danach ist das Update in ~2 Sekunden fertig.
 
 ### iOS (iPhone / iPad) – Offline-Web-App
 1. **[tobizone.github.io/InkVault](https://tobizone.github.io/InkVault/)** in **Safari** öffnen.
