@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v2.0.0)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v2.0.1)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -110,7 +110,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v2.0.0). Sie verbindet deinen Browser nahtlos mit InkVault.
+Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v2.0.1). Sie verbindet deinen Browser nahtlos mit InkVault.
 
 Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – mit Live-Verbindungsstatus, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `QQ`, `RR`, `FFN`, `Reddit` u. a.), Quick-Select (*„Nur Story-Tabs“*), Duplikat-Erkennung inkl. 1-Klick-*„↻ Neue Kapitel“*-Button, Live-Fortschritt beim Sofort-Import oder direktem HTML-Capture.
 
@@ -172,6 +172,9 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v2.0.1** (2026-12-28)
+- **Fix für Seiten-Spaltenausrichtung beim Drehen (Handy & Tablet Querformat / Desktop):** Synchroner Reflow vor der Breitenberechnung, aufgerundete Padding-Messung und `visualViewport.resize`-Listener sorgen dafür, dass beim Wechseln zwischen Hochkant und Querformat sofort die exakte Seitenzahl berechnet wird und am rechten Rand kein Text abgeschnitten wird.
 
 **v2.0.0** (2026-12-28)
 - **Endlos-Scrollen auf Handy & Tablet (Mobile & Web-App):** Im Scroll-Modus lädt InkVault Mobile jetzt wie auf dem Desktop automatisch das nächste (und vorherige) Kapitel nahtlos nach – ohne je das Menü für den Kapitelwechsel öffnen zu müssen.

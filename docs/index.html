@@ -699,7 +699,7 @@
       <div class="info-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <strong>📊 Deine Mobile-Lesestatistik</strong>
-          <span style="font-size:11px;font-family:monospace;">v2.0.0</span>
+          <span style="font-size:11px;font-family:monospace;">v2.0.1</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-books" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Bücher</div></div>
@@ -2184,9 +2184,10 @@
     const wrap = document.getElementById("reader-stage-wrap");
     const stage = document.getElementById("reader-stage");
     if (!wrap || !stage) return;
+    void wrap.offsetWidth; // Force reflow after --paged-stage-width / orientation update
     const cs = getComputedStyle(wrap);
-    const padL = parseFloat(cs.paddingLeft) || 0;
-    const padR = parseFloat(cs.paddingRight) || 0;
+    const padL = Math.ceil(parseFloat(cs.paddingLeft) || 0);
+    const padR = Math.ceil(parseFloat(cs.paddingRight) || 0);
     const availW = Math.max(240, Math.floor(wrap.clientWidth - padL - padR));
     const twoCol = shouldMobUseTwoCols();
     const gap = twoCol ? 44 : 32;
@@ -2300,7 +2301,8 @@
   }
 
   window.addEventListener("resize", () => { if (currentBook && isMobPagedMode()) scheduleMobPagedRelayout(); });
-  window.addEventListener("orientationchange", () => { if (currentBook && isMobPagedMode()) setTimeout(scheduleMobPagedRelayout, 120); });
+  window.visualViewport?.addEventListener("resize", () => { if (currentBook && isMobPagedMode()) scheduleMobPagedRelayout(); });
+  window.addEventListener("orientationchange", () => { if (currentBook && isMobPagedMode()) { setTimeout(scheduleMobPagedRelayout, 80); setTimeout(scheduleMobPagedRelayout, 260); } });
 
   // ==================== MOBILE INFINITE SCROLL ENGINE ====================
   const MAX_MOB_DOM_CHAPTERS = 6;
@@ -3829,7 +3831,7 @@
   window.addEventListener("scroll", closeMobContextMenu, { passive: true });
 
   // ==================== MOBILE AUTO-UPDATE CHECK & STATS ====================
-  const MOBILE_VERSION = "2.0.0";
+  const MOBILE_VERSION = "2.0.1";
   let mobLatestRel = null;
   function parseVer(v) {
     return (String(v || "").match(/\d+/g) || ["0"]).slice(0, 4).map(Number);

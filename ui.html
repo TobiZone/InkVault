@@ -1246,7 +1246,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v2.0.0</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v2.0.1</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -2655,9 +2655,10 @@
     applyPagedModeClasses();
     const stage = readerView.querySelector(".reader-stage");
     if (!stage) return;
+    void stage.offsetWidth; // Force reflow after --paged-stage-width update
     const cs = getComputedStyle(stage);
-    const padL = parseFloat(cs.paddingLeft) || 0;
-    const padR = parseFloat(cs.paddingRight) || 0;
+    const padL = Math.ceil(parseFloat(cs.paddingLeft) || 0);
+    const padR = Math.ceil(parseFloat(cs.paddingRight) || 0);
     const availW = Math.max(260, Math.floor(stage.clientWidth - padL - padR));
     const twoCol = shouldUseTwoCols();
     const gap = twoCol ? 56 : 48;
