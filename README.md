@@ -10,7 +10,7 @@
 
 <p align="center">
   A clean AMOLED reader for webnovels and e-books – for Windows, macOS, Android, and iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v2.1.1)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v2.2.0)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>Open iOS / Web App</strong></a>
 </p>
@@ -97,7 +97,7 @@ No cloud and no account – runs strictly inside your local Wi-Fi network and is
 
 ## Browser Extension (Desktop)
 
-The `extension/` folder inside the install directory contains the Manifest V3 extension (*InkVault — Send Tabs*, v2.1.1) for sending open story tabs and active browser sessions directly to InkVault.
+The `extension/` folder inside the install directory contains the Manifest V3 extension (*InkVault — Send Tabs*, v2.2.0) for sending open story tabs and active browser sessions directly to InkVault.
 
 ## Desktop Reader Shortcuts
 
@@ -116,6 +116,11 @@ The `extension/` folder inside the install directory contains the Manifest V3 ex
 ---
 
 ## Changelog
+
+**v2.2.0** (2026-12-28)
+- **Offline Embedded Chapter & Spoiler Images (SpaceBattles, SV, QQ, AO3 & Extension):** FanFicFare downloads now enable `include_images=true`, and both AO3 official EPUBs and Browser-Extension imports download and embed chapter and spoiler images directly inside the EPUB for 100% offline viewing on PC, Android, and iOS.
+- **Interactive Clickable Spoilers & Image Zoom Lightbox (Desktop & Mobile):** XenForo spoilers (`.bbCodeSpoiler`) and AO3 `<details>` blocks now render as clean clickable AMOLED spoiler boxes. Tap or click any embedded image in a chapter to inspect it in a full-screen zoom overlay.
+- **1-Click Full Re-Download (Images & Spoilers) without losing progress:** Right-click any book (or check the option in the Chapter Updates modal) to re-download all chapters with images & spoilers in-place while keeping your reading position, bookmarks, highlights, and collections intact.
 
 **v2.1.1** (2026-12-28)
 - **Complete English UI coverage (Desktop & Mobile):** Added all remaining library bar buttons, progress labels (`% read`, `Vol.`, `All Books`, `Series Folders`, `Manage Folders`, `Check all chapters`), default collection display names (`Reading List`, `Paused`), context menus, modals, and hover tooltips.

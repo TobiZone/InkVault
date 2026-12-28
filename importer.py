@@ -1,6 +1,7 @@
 import html
 import json
 import os
+import posixpath
 import re
 import shutil
 import sqlite3
@@ -923,6 +924,134 @@ def extract_clean_article_html(raw_html: str, base_url: str) -> tuple[str, str]:
     return title or base_url, str(best)
 
 
+def _download_image_bytes(
+    url: str,
+    cookies_by_domain: dict[str, str] | None = None,
+) -> tuple[bytes, str, str] | None:
+    """Safely download an external image URL. Returns (bytes, ext, mime) or None."""
+    if not url or not url.startswith(("http://", "https://")):
+        return None
+    try:
+        headers = {
+            "User-Agent": USER_AGENT,
+            "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+        }
+        host = (urllib.parse.urlparse(url).hostname or "").lower()
+        if cookies_by_domain:
+            for dom, ck in cookies_by_domain.items():
+                if dom and (host == dom or host.endswith("." + dom)):
+                    headers["Cookie"] = ck
+                    break
+        resp = requests.get(url, headers=headers, timeout=10, stream=True)
+        if not resp.ok:
+            return None
+        chunks = []
+        total = 0
+        for chunk in resp.iter_content(chunk_size=32768):
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > 8 * 1024 * 1024:
+                return None
+            chunks.append(chunk)
+        raw = b"".join(chunks)
+        if len(raw) < 120:
+            return None
+        ct = (resp.headers.get("Content-Type") or "").lower().split(";")[0].strip()
+        if raw[:8] == b"\x89PNG\r\n\x1a\n":
+            return raw, "png", "image/png"
+        if raw[:3] == b"\xff\xd8\xff":
+            return raw, "jpg", "image/jpeg"
+        if raw[:6] in (b"GIF87a", b"GIF89a"):
+            return raw, "gif", "image/gif"
+        if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+            jpg = _normalize_cover_to_jpeg(raw)
+            return jpg, "jpg", "image/jpeg"
+        if ct.startswith("image/"):
+            jpg = _normalize_cover_to_jpeg(raw)
+            return jpg, "jpg", "image/jpeg"
+        return None
+    except Exception:
+        return None
+
+
+def _embed_external_images_in_epub(
+    epub_path: Path,
+    cookies_by_domain: dict[str, str] | None = None,
+    on_log: Callable[[str], None] | None = None,
+) -> Path:
+    """Download external http(s) <img src> images inside an EPUB (e.g. AO3) and embed them offline."""
+    import zipfile as _zf
+    try:
+        with _zf.ZipFile(epub_path, "r") as zin:
+            names = zin.namelist()
+            opf_name = next((n for n in names if n.lower().endswith(".opf")), None)
+            if not opf_name:
+                return epub_path
+            xhtml_names = [n for n in names if n.lower().endswith((".xhtml", ".html", ".htm"))]
+            url_map: dict[str, tuple[str, bytes, str]] = {}
+            img_pattern = re.compile(r'(<img\b[^>]*?\bsrc\s*=\s*)(["\'])(https?://[^"\']+)\2', re.IGNORECASE)
+            found_urls: list[str] = []
+            seen_u: set[str] = set()
+            for xn in xhtml_names:
+                txt = zin.read(xn).decode("utf-8", errors="replace")
+                for m in img_pattern.finditer(txt):
+                    u = html.unescape(m.group(3)).strip()
+                    if u and u not in seen_u and len(found_urls) < 60:
+                        seen_u.add(u)
+                        found_urls.append(u)
+            if not found_urls:
+                return epub_path
+            if on_log:
+                on_log(f"  ↳ Bette {len(found_urls)} Kapitel-Bild(er) offline in EPUB ein…")
+            opf_dir = posixpath.dirname(opf_name)
+            for idx, u in enumerate(found_urls, start=1):
+                res = _download_image_bytes(u, cookies_by_domain=cookies_by_domain)
+                if not res:
+                    continue
+                data, ext, mime = res
+                rel_from_opf = f"images/inkvault_ext_{idx:03d}.{ext}"
+                zip_target = posixpath.join(opf_dir, rel_from_opf) if opf_dir else rel_from_opf
+                url_map[u] = (zip_target, data, mime)
+            if not url_map:
+                return epub_path
+
+            tmp_out = epub_path.with_suffix(".imgtmp.epub")
+            with _zf.ZipFile(tmp_out, "w", compression=_zf.ZIP_DEFLATED) as zout:
+                for info in zin.infolist():
+                    raw = zin.read(info.filename)
+                    if info.filename in xhtml_names:
+                        txt = raw.decode("utf-8", errors="replace")
+                        ch_dir = posixpath.dirname(info.filename)
+                        def _repl(m):
+                            u = html.unescape(m.group(3)).strip()
+                            if u not in url_map:
+                                return m.group(0)
+                            target_zip = url_map[u][0]
+                            rel = posixpath.relpath(target_zip, ch_dir) if ch_dir else target_zip
+                            return f"{m.group(1)}{m.group(2)}{rel}{m.group(2)}"
+                        raw = img_pattern.sub(_repl, txt).encode("utf-8")
+                    elif info.filename == opf_name:
+                        txt = raw.decode("utf-8", errors="replace")
+                        add_items = []
+                        for i_idx, (_, (zpath, _, mime)) in enumerate(url_map.items(), start=1):
+                            rel_href = posixpath.relpath(zpath, opf_dir) if opf_dir else zpath
+                            add_items.append(f'    <item id="iv_ext_img_{i_idx}" href="{rel_href}" media-type="{mime}"/>')
+                        if "</manifest>" in txt:
+                            txt = txt.replace("</manifest>", "\n" + "\n".join(add_items) + "\n  </manifest>", 1)
+                        raw = txt.encode("utf-8")
+                    if info.filename == "mimetype":
+                        zout.writestr(info, raw, compress_type=_zf.ZIP_STORED)
+                    else:
+                        zout.writestr(info.filename, raw)
+                for zpath, data, _ in url_map.values():
+                    zout.writestr(zpath, data)
+        tmp_out.replace(epub_path)
+    except Exception:
+        pass
+    return epub_path
+
+
 def build_epub_from_chapters(
     out_path: Path,
     title: str,
@@ -943,6 +1072,30 @@ def build_epub_from_chapters(
         except Exception:
             pass
 
+    img_url_to_href: dict[str, str] = {}
+    img_counter = 0
+    img_pattern = re.compile(r'(<img\b[^>]*?\bsrc\s*=\s*)(["\'])(https?://[^"\']+)\2', re.IGNORECASE)
+
+    def _embed_chapter_imgs(ch_html: str) -> str:
+        nonlocal img_counter
+        def _repl(m):
+            nonlocal img_counter
+            u = html.unescape(m.group(3)).strip()
+            if u in img_url_to_href:
+                return f'{m.group(1)}{m.group(2)}{img_url_to_href[u]}{m.group(2)}'
+            if img_counter >= 80:
+                return m.group(0)
+            dl = _download_image_bytes(u)
+            if not dl:
+                return m.group(0)
+            data, ext, mime = dl
+            img_counter += 1
+            href = f"images/chimg_{img_counter:03d}.{ext}"
+            book.add_item(epub.EpubItem(uid=f"chimg_{img_counter}", file_name=href, media_type=mime, content=data))
+            img_url_to_href[u] = href
+            return f'{m.group(1)}{m.group(2)}{href}{m.group(2)}'
+        return img_pattern.sub(_repl, ch_html or "")
+
     epub_chapters = []
     for idx, (ch_title, ch_html) in enumerate(chapters, start=1):
         c = epub.EpubHtml(
@@ -951,7 +1104,7 @@ def build_epub_from_chapters(
             lang="en",
         )
         safe_title = html.escape(ch_title or f"Kapitel {idx}")
-        c.content = f"<html><body><h1>{safe_title}</h1>{ch_html}</body></html>"
+        c.content = f"<html><body><h1>{safe_title}</h1>{_embed_chapter_imgs(ch_html)}</body></html>"
         book.add_item(c)
         epub_chapters.append(c)
 
@@ -1261,9 +1414,9 @@ def download_with_fanficfare(
             direct_epub_url=direct_epub_url,
         )
         if ao3_epub and ao3_epub.exists():
-            return ao3_epub
+            return _embed_external_images_in_epub(ao3_epub, cookies_by_domain=cookies_by_domain, on_log=on_log)
     _run_fanficfare_inprocess(
-        ["-f", "epub", "--non-interactive", url],
+        ["-f", "epub", "--non-interactive", "-o", "include_images=true", "-o", "image_max_size=1200,1600", url],
         out_dir,
         on_log=on_log,
         on_progress=on_progress,
@@ -1285,7 +1438,12 @@ def update_epub_with_fanficfare(
     work_epub = out_dir / existing_epub.name
     shutil.copy2(existing_epub, work_epub)
     try:
-        _run_fanficfare_inprocess(["-u", "--non-interactive", str(work_epub)], out_dir, on_log=on_log, on_progress=on_progress)
+        _run_fanficfare_inprocess(
+            ["-u", "--non-interactive", "-o", "include_images=true", "-o", "image_max_size=1200,1600", str(work_epub)],
+            out_dir,
+            on_log=on_log,
+            on_progress=on_progress,
+        )
         return work_epub
     except Exception:
         if source_url:
@@ -1812,6 +1970,7 @@ def _update_single_book_with_fallback(
     on_progress=None,
     browser_fetch_fn=None,
     cancel_event: threading.Event | None = None,
+    force_full_refresh: bool = False,
 ) -> tuple[Path | None, bytes | None, str]:
     """Update a book via FanFicFare, automatically falling back to the Browser-Extension bridge when needed.
     Returns (updated_epub_or_None_if_unchanged, new_cover_bytes, summary_note)."""
@@ -1820,7 +1979,10 @@ def _update_single_book_with_fallback(
             raise RuntimeError("Kein Browser-Extension-Fallback verfügbar.")
         if cancel_event and cancel_event.is_set():
             raise JobCancelledError("Vom Nutzer gestoppt.")
-        existing_chapters, existing_cover = _extract_existing_epub_chapters(epub_path)
+        if force_full_refresh:
+            existing_chapters, existing_cover = [], _extract_epub_cover_bytes(epub_path)
+        else:
+            existing_chapters, existing_cover = _extract_existing_epub_chapters(epub_path)
         existing_titles = [t for t, _ in existing_chapters]
         existing_count = len(existing_chapters)
         if on_log:
@@ -1903,6 +2065,12 @@ def _update_single_book_with_fallback(
     try:
         if cancel_event and cancel_event.is_set():
             raise JobCancelledError("Vom Nutzer gestoppt.")
+        if force_full_refresh and source_url:
+            if on_log:
+                on_log("Lade alle Kapitel vollständig neu (inkl. Bilder & Spoiler)…")
+            updated = download_with_fanficfare(source_url, tmp_dir, on_log=on_log, on_progress=on_progress)
+            fff_cov = _extract_epub_cover_bytes(updated)
+            return updated, fff_cov, "full_refresh"
         if on_log:
             on_log("Aktualisiere bestehende EPUB per FanFicFare (-u)...")
         updated = update_epub_with_fanficfare(epub_path, tmp_dir, source_url=source_url, on_log=on_log, on_progress=on_progress)
@@ -1927,6 +2095,7 @@ def start_update_book_job(
     library_mode: str = "calibre",
     browser_fetch_fn=None,
     before_replace_fn=None,
+    force_full_refresh: bool = False,
 ) -> str:
     job_id = str(uuid.uuid4())[:8]
     cancel_ev = threading.Event()
@@ -1973,6 +2142,7 @@ def start_update_book_job(
                 on_progress=set_sub,
                 browser_fetch_fn=browser_fetch_fn,
                 cancel_event=cancel_ev,
+                force_full_refresh=force_full_refresh,
             )
             if updated_epub is not None:
                 if before_replace_fn:
@@ -2035,6 +2205,7 @@ def start_update_all_job(
     library_mode: str = "calibre",
     browser_fetch_fn=None,
     before_replace_fn=None,
+    force_full_refresh: bool = False,
 ) -> str:
     job_id = str(uuid.uuid4())[:8]
     cancel_ev = threading.Event()
@@ -2101,6 +2272,7 @@ def start_update_all_job(
                         on_progress=set_sub,
                         browser_fetch_fn=browser_fetch_fn,
                         cancel_event=cancel_ev,
+                        force_full_refresh=force_full_refresh,
                     )
                     if updated_epub is not None:
                         if before_replace_fn:

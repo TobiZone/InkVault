@@ -51,7 +51,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "2.1.1"
+APP_VERSION = "2.2.0"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
@@ -2096,6 +2096,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     lib_path=get_library_path(),
                     library_mode=get_library_mode(),
                     before_replace_fn=EPUB_CACHE.invalidate,
+                    force_full_refresh=bool(body.get("forceRefresh", False)),
                     browser_fetch_fn=lambda url, on_log=None, on_progress=None, existing_count=0, existing_titles=None, cancel_event=None: run_browser_extension_book_fetch(
                         url,
                         on_log=on_log,
@@ -2740,6 +2741,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     book_title=book_title,
                     library_mode=get_library_mode(),
                     before_replace_fn=EPUB_CACHE.invalidate,
+                    force_full_refresh=bool(body.get("forceRefresh", False)),
                     browser_fetch_fn=lambda url, on_log=None, on_progress=None, existing_count=0, existing_titles=None, cancel_event=None: run_browser_extension_book_fetch(
                         url,
                         on_log=on_log,

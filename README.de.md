@@ -10,7 +10,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v2.1.1)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v2.2.0)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -97,7 +97,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v2.1.1).
+Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v2.2.0).
 
 ## Shortcuts im Desktop-Reader
 
@@ -116,6 +116,11 @@ Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*Ink
 ---
 
 ## Changelog
+
+**v2.2.0** (2026-12-28)
+- **Offline-Bilder & Spoiler in EPUBs (SpaceBattles, SV, QQ, AO3 & Extension):** FanFicFare lädt Kapitel- und Spoiler-Bilder jetzt automatisch mit (`include_images=true`), und auch AO3-EPUBs sowie Browser-Extension-Imports betten alle Kapitelbilder direkt offline in die EPUB ein (funktioniert auf PC, Android & iOS).
+- **Klickbare Spoiler & Bild-Zoom-Lightbox (Desktop & Mobile):** XenForo-Spoiler (`.bbCodeSpoiler`) und AO3-`<details>`-Blöcke öffnen sich jetzt per Klick/Tap im AMOLED-Design; alle Kapitelbilder lassen sich per Klick/Tap im Vollbild zoomen.
+- **1-Klick-Komplett-Neuladen (Bilder & Spoiler) ohne Datenverlust:** Über Rechtsklick auf ein Buch („Komplett neu laden“) oder die Checkbox im Kapitel-Update-Popup lassen sich bestehende Bücher in-place komplett inkl. Bildern & Spoilern neu laden — Lesestand, Lesezeichen, Markierungen und Sammlungen bleiben vollständig erhalten.
 
 **v2.1.1** (2026-12-28)
 - **Vollständige englische UI-Übersetzung (Desktop & Mobile):** Alle übrigen Buttons, Bibliotheks-Leisten, Fortschrittstexte, Kontextmenüs, Modals und Hover-Tooltips werden jetzt im Englisch-Modus komplett mit übersetzt.

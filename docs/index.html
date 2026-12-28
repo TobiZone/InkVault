@@ -196,7 +196,25 @@
     text-align: center; color: var(--muted); font-size: 12px;
     padding: 14px 12px; font-family: system-ui, -apple-system, sans-serif;
   }
-  .reader-stage img { max-width: 100%; height: auto; border-radius: 6px; }
+  .reader-stage img { max-width: 100%; height: auto; border-radius: 6px; cursor: zoom-in; display: block; margin: 10px auto; }
+  .reader-stage details, .reader-stage details.iv-spoiler {
+    margin: 12px 0; border: 1px solid var(--border); border-left: 3px solid var(--accent);
+    border-radius: 10px; background: var(--surface); overflow: hidden;
+  }
+  .reader-stage details > summary {
+    padding: 8px 12px; cursor: pointer; font-weight: 600; font-size: 0.92em;
+    color: var(--accent); background: var(--surface-2); list-style: none; user-select: none;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .reader-stage details > summary::-webkit-details-marker { display: none; }
+  .reader-stage details > summary::before { content: "▸"; display: inline-block; transition: transform 0.15s; }
+  .reader-stage details[open] > summary::before { transform: rotate(90deg); }
+  .reader-stage details > .iv-spoiler-body, .reader-stage details > :not(summary) { padding: 10px 12px; }
+  .iv-img-lightbox {
+    position: fixed; inset: 0; z-index: 300; background: rgba(0,0,0,0.92);
+    display: flex; align-items: center; justify-content: center; padding: 16px; cursor: zoom-out;
+  }
+  .iv-img-lightbox img { max-width: 96vw; max-height: 92dvh; object-fit: contain; border-radius: 8px; }
   .reader-stage p { margin: 0 0 var(--reader-pgap, 0.95em); }
   .reader-stage div + div { margin-top: var(--reader-pgap, 0.95em); }
   .reader-stage h1, .reader-stage h2, .reader-stage h3 { line-height: 1.3; margin: 1.2em 0 0.6em; }
@@ -699,7 +717,7 @@
       <div class="info-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <strong>📊 Deine Mobile-Lesestatistik</strong>
-          <span style="font-size:11px;font-family:monospace;">v2.1.1</span>
+          <span style="font-size:11px;font-family:monospace;">v2.2.0</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-books" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Bücher</div></div>
@@ -1043,6 +1061,7 @@
 <!-- ==================== BOOK CARD CONTEXT MENU ==================== -->
 <div id="mob-ctx-menu" class="ctx-menu hidden"></div>
 
+<div id="mob-img-lightbox" class="iv-img-lightbox hidden"><img id="mob-img-lightbox-img" alt=""></div>
 <div id="toast" class="toast hidden"></div>
 
 <!-- ==================== INTERACTIVE MOBILE SPOTLIGHT TOUR ==================== -->
@@ -2342,6 +2361,33 @@
       <div class="mob-ch-body">${html}</div>
     `;
     const bodyEl = art.querySelector(".mob-ch-body");
+    bodyEl.querySelectorAll(".bbCodeSpoiler, .spoiler, .spoiler-block").forEach(sp => {
+      if (sp.tagName === "DETAILS" || sp.closest("details")) return;
+      const btn = sp.querySelector(".bbCodeSpoiler-button, .spoiler-title, button");
+      const content = sp.querySelector(".bbCodeSpoiler-content, .bbCodeBlock-content, .spoiler-content");
+      if (!content) return;
+      const det = document.createElement("details");
+      det.className = "iv-spoiler";
+      const sum = document.createElement("summary");
+      sum.textContent = (btn?.textContent || "Spoiler").replace(/\s+/g, " ").trim();
+      det.appendChild(sum);
+      const b = document.createElement("div");
+      b.className = "iv-spoiler-body";
+      b.innerHTML = content.innerHTML;
+      det.appendChild(b);
+      sp.replaceWith(det);
+    });
+    bodyEl.querySelectorAll("details").forEach(det => {
+      det.addEventListener("toggle", () => { if (currentBook && isMobPagedMode()) scheduleMobPagedRelayout(); });
+    });
+    bodyEl.querySelectorAll("img").forEach(img => {
+      img.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const lb = document.getElementById("mob-img-lightbox");
+        const lbImg = document.getElementById("mob-img-lightbox-img");
+        if (lb && lbImg && img.src) { lbImg.src = img.src; lb.classList.remove("hidden"); }
+      });
+    });
     applyMobHighlights(bodyEl, idx);
     if (APP_STATE.settings.bionicReading) applyMobBionic(bodyEl);
     return art;
@@ -2540,8 +2586,11 @@
     }
   }, { passive: true });
 
+  document.getElementById("mob-img-lightbox")?.addEventListener("click", () => {
+    document.getElementById("mob-img-lightbox").classList.add("hidden");
+  });
   document.getElementById("reader-stage-wrap").addEventListener("click", (e) => {
-    if (!currentBook || e.target.closest("a, button, mark")) return;
+    if (!currentBook || e.target.closest("a, button, mark, details, summary, img")) return;
     const sel = window.getSelection();
     if (sel && sel.toString().trim().length > 0) return;
     if (isMobPagedMode()) {
@@ -3848,7 +3897,7 @@
   window.addEventListener("scroll", closeMobContextMenu, { passive: true });
 
   // ==================== MOBILE AUTO-UPDATE CHECK & STATS ====================
-  const MOBILE_VERSION = "2.1.1";
+  const MOBILE_VERSION = "2.2.0";
   let mobLatestRel = null;
   function parseVer(v) {
     return (String(v || "").match(/\d+/g) || ["0"]).slice(0, 4).map(Number);

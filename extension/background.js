@@ -651,6 +651,32 @@ async function fetchSingleChapterInPage(chapterUrl, site) {
       el = pickBest(broadCands) || el || doc.body;
     }
     if (!el) return { ok: false, status: 404 };
+    // Convert XenForo / forum spoilers into standard <details><summary> BEFORE stripping buttons
+    el.querySelectorAll(".bbCodeSpoiler").forEach(sp => {
+      try {
+        const btn = sp.querySelector(".bbCodeSpoiler-button, button");
+        const content = sp.querySelector(".bbCodeSpoiler-content, .bbCodeBlock-content");
+        if (!content) return;
+        const det = doc.createElement("details");
+        det.className = "iv-spoiler";
+        const sum = doc.createElement("summary");
+        sum.textContent = (btn?.textContent || "Spoiler").replace(/\s+/g, " ").trim();
+        det.appendChild(sum);
+        const body = doc.createElement("div");
+        body.className = "iv-spoiler-body";
+        body.innerHTML = content.innerHTML;
+        det.appendChild(body);
+        sp.replaceWith(det);
+      } catch {}
+    });
+    // Resolve lazy/relative <img> URLs to absolute URLs so importer embeds them offline into the EPUB
+    el.querySelectorAll("img").forEach(img => {
+      const raw = (img.getAttribute("data-src") || img.getAttribute("data-lazy-src") || img.getAttribute("data-original") || img.getAttribute("src") || "").trim();
+      if (!raw || raw.startsWith("data:")) return;
+      try {
+        img.setAttribute("src", new URL(raw, chapterUrl).href);
+      } catch {}
+    });
     el.querySelectorAll("script, style, nav, header, footer, aside, form, textarea, input, select, button, iframe, .ads, .advertisement, .comments, #comments, #respond, .comment-respond, .comments-area, .comment-list, [id*='comment' i], [class*='comment-form' i], [class*='comment-respond' i], .chapter-discussion, .discussion, .sharedaddy, .jp-relatedposts, .related-posts").forEach(n => n.remove());
     // Strip trailing "Chapter Discussion" / "Leave a Reply" headings if present outside form containers
     el.querySelectorAll("h1, h2, h3, h4, h5, p, div").forEach(n => {
@@ -1349,7 +1375,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   if (msg.type === "SMART_SEND_TABS") {
     activeJobState = { running: true, cancelled: false, pct: 5, message: "Starte Analyse…" };
-    extLog(`=== NEW RUN (v2.1.1) tabs=${(msg.tabs || []).length} ===`, true);
+    extLog(`=== NEW RUN (v2.2.0) tabs=${(msg.tabs || []).length} ===`, true);
     sendResponse({ ok: true, started: true });
 
     (async () => {
@@ -1578,7 +1604,7 @@ async function handleDesktopBridgeTab(tabId, url) {
     if (task.action === "update_book") {
       let tempTab = null;
       activeJobState = { running: true, cancelled: false, pct: 8, message: "Prüfe Story auf neue Kapitel…" };
-      extLog(`=== UPDATE_BOOK (v2.1.1) existing=${task.existingCount || 0} url=${task.urls[0]} ===`, true);
+      extLog(`=== UPDATE_BOOK (v2.2.0) existing=${task.existingCount || 0} url=${task.urls[0]} ===`, true);
       try {
         await postProgress(8, "🌐 Öffne Story-Seite im Hintergrund-Tab (gespeicherte Tabs bleiben unberührt)…", "scanning");
         if (checkCancelled()) return;

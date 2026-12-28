@@ -326,7 +326,45 @@
   }
   .chapter-content p { margin: 0 0 var(--reader-para-gap) 0; }
   .chapter-content div + div { margin-top: var(--reader-para-gap); }
-  .chapter-content img { max-width: 100%; height: auto; border-radius: 8px; }
+  .chapter-content img { max-width: 100%; height: auto; border-radius: 8px; cursor: zoom-in; display: block; margin: 12px auto; }
+  .chapter-content details, .chapter-content details.iv-spoiler {
+    margin: 14px 0;
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--accent);
+    border-radius: 10px;
+    background: var(--surface);
+    overflow: hidden;
+  }
+  .chapter-content details > summary {
+    padding: 9px 14px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.92em;
+    color: var(--accent);
+    background: var(--surface-2);
+    list-style: none;
+    user-select: none;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .chapter-content details > summary::-webkit-details-marker { display: none; }
+  .chapter-content details > summary::before { content: "▸"; display: inline-block; transition: transform 0.15s; }
+  .chapter-content details[open] > summary::before { transform: rotate(90deg); }
+  .chapter-content details > .iv-spoiler-body,
+  .chapter-content details > :not(summary) { padding: 12px 14px; }
+  .iv-img-lightbox {
+    position: fixed; inset: 0; z-index: 300;
+    background: rgba(0, 0, 0, 0.92);
+    backdrop-filter: blur(6px);
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px; cursor: zoom-out;
+  }
+  .iv-img-lightbox img {
+    max-width: 94vw; max-height: 92vh;
+    object-fit: contain; border-radius: 10px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.8);
+  }
 
   /* ==================== PAGED BOOK READING MODE ==================== */
   body.paged-reading { overflow: hidden; height: 100vh; }
@@ -1246,7 +1284,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v2.1.1</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v2.2.0</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -1573,6 +1611,11 @@
 
       <div id="su-log-box" class="import-log hidden" style="max-height:170px;"></div>
 
+      <label class="toggle-row" style="font-size:12.5px;">
+        <span>🔄 Alle Kapitel neu laden (inkl. Bilder &amp; Spoiler — Lesestand bleibt erhalten)</span>
+        <input type="checkbox" id="su-force-refresh">
+      </label>
+
       <div style="display:flex;justify-content:flex-end;gap:8px;">
         <button type="button" class="btn" id="su-cancel-btn">Schließen</button>
         <button type="button" class="btn btn-danger hidden" id="su-stop-btn">⏹ Stopp</button>
@@ -1848,6 +1891,7 @@
 <!-- ==================== BOOK CARD CONTEXT MENU ==================== -->
 <div id="book-ctx-menu" class="ctx-menu hidden"></div>
 
+<div id="iv-img-lightbox" class="iv-img-lightbox hidden"><img id="iv-img-lightbox-img" alt=""></div>
 <div id="toast" class="toast hidden"></div>
 
 <script>
@@ -2512,6 +2556,47 @@
     return data;
   }
 
+  function enhanceChapterSpoilersAndImages(contentEl) {
+    if (!contentEl) return;
+    // 1. Convert XenForo / forum spoiler blocks into interactive clickable <details>
+    contentEl.querySelectorAll(".bbCodeSpoiler, .spoiler, .spoiler-block").forEach(sp => {
+      if (sp.tagName === "DETAILS" || sp.closest("details")) return;
+      const btn = sp.querySelector(".bbCodeSpoiler-button, .spoiler-title, button");
+      const content = sp.querySelector(".bbCodeSpoiler-content, .bbCodeBlock-content, .spoiler-content");
+      if (!content) return;
+      const det = document.createElement("details");
+      det.className = "iv-spoiler";
+      const sum = document.createElement("summary");
+      sum.textContent = (btn?.textContent || "Spoiler").replace(/\s+/g, " ").trim();
+      det.appendChild(sum);
+      const body = document.createElement("div");
+      body.className = "iv-spoiler-body";
+      body.innerHTML = content.innerHTML;
+      det.appendChild(body);
+      sp.replaceWith(det);
+    });
+    contentEl.querySelectorAll("details").forEach(det => {
+      det.addEventListener("toggle", () => {
+        if (currentBook && isPagedMode()) schedulePagedRelayout();
+      });
+    });
+    // 2. Wire click-to-zoom lightbox on chapter images
+    contentEl.querySelectorAll("img").forEach(img => {
+      img.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const lb = document.getElementById("iv-img-lightbox");
+        const lbImg = document.getElementById("iv-img-lightbox-img");
+        if (lb && lbImg && img.src) {
+          lbImg.src = img.src;
+          lb.classList.remove("hidden");
+        }
+      });
+    });
+  }
+  document.getElementById("iv-img-lightbox")?.addEventListener("click", () => {
+    document.getElementById("iv-img-lightbox").classList.add("hidden");
+  });
+
   function createChapterElement(chData) {
     const el = document.createElement("article");
     el.className = "chapter-block";
@@ -2529,6 +2614,7 @@
       });
     });
     const contentEl = el.querySelector(".chapter-content");
+    enhanceChapterSpoilersAndImages(contentEl);
     applyUserHighlightsToChapter(contentEl, chData.index);
     if (settings.bionicReading) applyBionicReading(contentEl);
     if (activeSearchQuery) highlightElementText(contentEl, activeSearchQuery);
@@ -3009,7 +3095,7 @@
   // Click/tap in reader: in paged mode left/right edges flip pages, center toggles topbar; in scroll mode toggles topbar
   readerView.addEventListener("click", (e) => {
     if (!currentBook) return;
-    if (e.target.closest("#reader-topbar, .drawer, .modal-backdrop, #hl-popover, #tts-bar, .paged-nav-btn, .paged-footer, a, button, input, select, textarea, mark")) return;
+    if (e.target.closest("#reader-topbar, .drawer, .modal-backdrop, #hl-popover, #tts-bar, .paged-nav-btn, .paged-footer, details, summary, img, a, button, input, select, textarea, mark")) return;
     const sel = window.getSelection();
     if (sel && sel.toString().trim().length > 0) return;
     if (isPagedMode()) {
@@ -3824,6 +3910,8 @@
       return;
     }
     if (e.key === "Escape") {
+      const lb = document.getElementById("iv-img-lightbox");
+      if (lb && !lb.classList.contains("hidden")) { lb.classList.add("hidden"); return; }
       if (typeof tourActive !== "undefined" && tourActive) { stopSpotlightTour(true); return; }
       closeDrawers(false);
       hideHighlightPopover();
@@ -4757,10 +4845,11 @@
     suRunBtn.classList.remove("btn-success");
     suRunBtn.innerHTML = `<span class="spin-icon">⏳</span> Aktualisiere…`;
     try {
+      const forceRefresh = !!document.getElementById("su-force-refresh")?.checked;
       const r = await fetch("/api/books/update-all", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ bookIds })
+        body: JSON.stringify({ bookIds, forceRefresh })
       });
       const d = await r.json();
       if (!r.ok || d.error) throw new Error(d.error || "Update fehlgeschlagen");
@@ -5647,6 +5736,7 @@
       <button class="ctx-item" data-ctx="fav">${book.favorite ? "☆ Aus Favoriten entfernen" : "★ Zu Favoriten hinzufügen"}</button>
       <button class="ctx-item" data-ctx="edit">✎ Bearbeiten &amp; Sammlungen…</button>
       <button class="ctx-item" data-ctx="update">↻ Nach neuen Kapiteln suchen</button>
+      <button class="ctx-item" data-ctx="fullrefresh">🔄 Komplett neu laden (Bilder &amp; Spoiler)</button>
       ${book.sourceUrl ? `<button class="ctx-item" data-ctx="copyurl">🔗 Quell-URL kopieren</button>` : ""}
       <div class="ctx-sep"></div>
       <button class="ctx-item danger" data-ctx="delete">🗑 Buch löschen</button>
@@ -5675,22 +5765,25 @@
           renderLibrary();
         } else if (act === "edit") {
           openEditBookModal(book);
-        } else if (act === "update") {
+        } else if (act === "update" || act === "fullrefresh") {
+          const forceRefresh = act === "fullrefresh";
           let srcUrl = book.sourceUrl || "";
           if (!srcUrl) {
-            const entered = await ivPrompt(`Quell-URL für „${book.title}“ (leer lassen, falls URL schon im EPUB gespeichert ist):`, "", "↻ Kapitel-Update");
+            const entered = await ivPrompt(`Quell-URL für „${book.title}“ (leer lassen, falls URL schon im EPUB gespeichert ist):`, "", forceRefresh ? "🔄 Komplett neu laden" : "↻ Kapitel-Update");
             if (entered === null) return;
             srcUrl = entered;
           }
           openImportModal();
           importScanSection.classList.add("hidden");
           importLogBox.classList.remove("hidden");
-          importLogBox.textContent = `Starte In-Place-Update für „${book.title}“...\n`;
+          importLogBox.textContent = forceRefresh
+            ? `Starte komplettes Neuladen (inkl. Bilder & Spoiler) für „${book.title}“...\n`
+            : `Starte In-Place-Update für „${book.title}“...\n`;
           try {
             const res = await fetch(`/api/book/${book.id}/update`, {
               method: "POST",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ sourceUrl: srcUrl.trim(), title: book.title })
+              body: JSON.stringify({ sourceUrl: srcUrl.trim(), title: book.title, forceRefresh })
             });
             const data = await res.json();
             if (data.error) throw new Error(data.error);
@@ -6145,6 +6238,9 @@
     "☆ Aus Favoriten entfernen": "☆ Remove from Favorites",
     "✎ Bearbeiten & Sammlungen…": "✎ Edit & Collections…",
     "↻ Auf neue Kapitel prüfen": "↻ Check for new chapters",
+    "↻ Nach neuen Kapiteln suchen": "↻ Check for new chapters",
+    "🔄 Komplett neu laden (Bilder & Spoiler)": "🔄 Full Re-Download (Images & Spoilers)",
+    "🔄 Alle Kapitel neu laden (inkl. Bilder & Spoiler — Lesestand bleibt erhalten)": "🔄 Re-download all chapters (incl. images & spoilers — keeps reading progress)",
     "🔗 Quell-URL kopieren": "🔗 Copy Source URL",
     "🗑 Aus Bibliothek löschen": "🗑 Delete from Library",
     "Standard-Stimme": "Default Voice",
