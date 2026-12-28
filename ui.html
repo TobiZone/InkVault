@@ -1246,7 +1246,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v2.1.0</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v2.1.1</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -6002,6 +6002,8 @@
     "⚙ Einstellungen": "⚙ Settings",
     "☰ Menü ▾": "☰ Menu ▾",
     "✨ Update verfügbar": "✨ Update available",
+    "Lade Bibliothek...": "Loading library...",
+    "Ordner ändern": "Change folder",
     "Lese-Einstellungen": "Reading Settings",
     "Themes, Schrift, Buch-Ansicht & 3D-Blättern": "Themes, fonts, book view & 3D flip",
     "Online-Katalog (Entdecken)": "Online Catalog (Discover)",
@@ -6023,12 +6025,20 @@
     "Ungelesen": "Unread",
     "Fertig": "Finished",
     "★ Favoriten": "★ Favorites",
+    "↻ Alle Kapitel prüfen": "↻ Check all chapters",
+    "Alle Bücher": "All Books",
+    "← Alle Bücher": "← All Books",
+    "Serien-Ordner: An": "Series Folders: On",
+    "Serien-Ordner: Aus": "Series Folders: Off",
+    "⚙ Ordner verwalten": "⚙ Manage Folders",
     "Hinzugefügt am": "Date added",
     "Zuletzt gelesen": "Last read",
     "Fortschritt": "Progress",
     "Titel (A–Z)": "Title (A–Z)",
     "Autor (A–Z)": "Author (A–Z)",
+    "Nach Serie (chronologisch)": "By Series (chronological)",
     "Serie": "Series",
+    "Keine passenden EPUB-Bücher gefunden.": "No matching books found.",
     "← Bibliothek": "← Library",
     "☰ Kapitel": "☰ Chapters",
     "↑ Vorheriges Kapitel laden": "↑ Load previous chapter",
@@ -6040,6 +6050,9 @@
     "Dunkel": "Dark",
     "Hell": "Light",
     "Schriftart": "Font Family",
+    "Palatino (Buch)": "Palatino (Book)",
+    "Cambria (Klassisch)": "Cambria (Classic)",
+    "Verdana (Weit)": "Verdana (Wide)",
     "Eigene System-Schriftart…": "Custom system font…",
     "Schriftstärke": "Font Weight",
     "Leicht (300)": "Light (300)",
@@ -6071,16 +6084,21 @@
     "Inhaltsverzeichnis": "Table of Contents",
     "Kapitel": "Chapters",
     "Lesezeichen": "Bookmarks",
+    "🔖 Lesez.": "🔖 Bkmks",
     "Markierungen": "Highlights",
     "Im Buch suchen": "Search in Book",
+    "🔍 Im Buch suchen": "🔍 Search in Book",
     "Suchen": "Search",
+    "🔍 Suchen": "🔍 Search",
     "Abbrechen": "Cancel",
     "Schließen": "Close",
+    "Kopieren": "Copy",
     "💾 Speichern": "💾 Save",
     "🗑 Buch löschen": "🗑 Delete Book",
     "Cover entfernen": "Remove Cover",
     "+ Hinzufügen": "+ Add",
     "Buch bearbeiten": "Edit Book",
+    "✎ Buch bearbeiten": "✎ Edit Book",
     "Titel": "Title",
     "Autor": "Author",
     "Band-Nr.": "Vol. #",
@@ -6089,6 +6107,46 @@
     "Sammlungen / Regale": "Collections / Shelves",
     "Story / E-Book importieren": "Import Story / E-Book",
     "📂 Dateien wählen…": "📂 Choose Files…",
+    "⬇ Importieren": "⬇ Import",
+    "Starte Import…": "Starting import…",
+    "⏹ Stopp": "⏹ Stop",
+    "📱 WLAN-Sync (PC ↔ Handy & Tablet)": "📱 Wi-Fi Sync (PC ↔ Phone & Tablet)",
+    "▶ Sync starten": "▶ Start Sync",
+    "■ Sync stoppen": "■ Stop Sync",
+    "⚙ Bibliothek (Calibre / Eigenständig) & ☁ Backup": "⚙ Library (Calibre / Standalone) & ☁ Backup",
+    "✂ Von Calibre trennen & alle Bücher/Stände kopieren": "✂ Detach from Calibre & copy all books/progress",
+    "🔗 Mit Calibre zusammenführen & alten Ordner entfernen": "🔗 Merge into Calibre & remove old folder",
+    "☁ Backup & PC-Wechsel": "☁ Backup & PC Migration",
+    "⬇ Backup exportieren (.json)": "⬇ Export Backup (.json)",
+    "⬆ Backup importieren (.json)": "⬆ Import Backup (.json)",
+    "📊 Deine Lesestatistik": "📊 Your Reading Stats",
+    "Bücher": "Books",
+    "Lesezeit ~": "Time ~",
+    "🔄 Nach Updates suchen": "🔄 Check for Updates",
+    "❓ Hilfe & FAQ": "❓ Help & FAQ",
+    "🎓 Basis-Tutorial": "🎓 Quickstart Tutorial",
+    "✨ Neues InkVault-Update verfügbar": "✨ New InkVault Update Available",
+    "🌐 Online-Katalog — Kostenlose E-Books entdecken": "🌐 Online Catalog — Discover Free E-Books",
+    "+ OPDS hinzufügen": "+ Add OPDS",
+    "Wähle einen Katalog oder suche nach einem Buch.": "Pick a catalog or search for a book.",
+    "🛡️ Automatischer EPUB-Sicherheitscheck (ZIP-Bomb-, Pfad- & Script-Schutz)": "🛡️ Automatic EPUB security check (ZIP-bomb, path & script sanitization)",
+    "⬇ Mehr Bücher laden…": "⬇ Load more books…",
+    "E-Book zum Importieren ablegen": "Drop e-book here to import",
+    "❓ InkVault — Alle Features, Hilfe & FAQ": "❓ InkVault — All Features, Help & FAQ",
+    "🎓 Interaktive Tour starten": "🎓 Start Interactive Tour",
+    "↻ Kapitel- & Sequel-Updates prüfen": "↻ Check Chapter & Sequel Updates",
+    "✨ Nach neuen Sequels suchen": "✨ Search for New Sequels",
+    "⬇ Ausgewählte Sequels importieren": "⬇ Import Selected Sequels",
+    "Aktualisiere…": "Updating…",
+    "↻ Ausgewählte aktualisieren": "↻ Update Selected",
+    "📁 Sammlungen & Ordner verwalten": "📁 Manage Collections & Folders",
+    "📖 Öffnen / Weiterlesen": "📖 Open / Continue Reading",
+    "★ Zu Favoriten hinzufügen": "★ Add to Favorites",
+    "☆ Aus Favoriten entfernen": "☆ Remove from Favorites",
+    "✎ Bearbeiten & Sammlungen…": "✎ Edit & Collections…",
+    "↻ Auf neue Kapitel prüfen": "↻ Check for new chapters",
+    "🔗 Quell-URL kopieren": "🔗 Copy Source URL",
+    "🗑 Aus Bibliothek löschen": "🗑 Delete from Library",
     "Standard-Stimme": "Default Voice",
     "⏱ Aus": "⏱ Off",
     "Weiter →": "Next →",
@@ -6097,7 +6155,27 @@
     "Überspringen": "Skip",
     "Buch, Autor oder Serie suchen...": "Search book, author or series...",
     "Neue Sammlung anlegen...": "Create new collection...",
+    "Serienname (optional)": "Series name (optional)",
+    "Buchtitel, Autor oder Thema suchen (z. B. Frankenstein, Sherlock, Verne)…": "Search title, author or topic (e.g. Frankenstein, Sherlock, Verne)…",
+    "Neuer Ordner-Name (z. B. Sci-Fi, Favoriten)…": "New folder name (e.g. Sci-Fi, Favorites)…",
+    "Kapitel filtern...": "Filter chapters...",
     "Schriftname z. B. Literata, OpenDyslexic, Inter": "Font name e.g. Literata, OpenDyslexic, Inter",
+    "Neues InkVault-Update auf GitHub verfügbar!": "New InkVault update available on GitHub!",
+    "Webnovels per Link oder lokale E-Books importieren": "Import webnovels by URL or local e-books",
+    "2-Wege-WLAN-Sync mit Handy & Tablet": "2-way Wi-Fi sync with phone & tablet",
+    "Bibliothek, Statistik, Updates & Backup": "Library, stats, updates & backup",
+    "Online-Katalog, Kapitel-Updates, Hilfe & mehr": "Online catalog, chapter updates, help & more",
+    "Alle laufenden Storys mit Quell-URL auf neue Kapitel prüfen": "Check all ongoing stories with source URL for new chapters",
+    "Inhaltsverzeichnis & Lesezeichen (T)": "Table of Contents & Bookmarks (T)",
+    "Vorlesen (Text-to-Speech) (V)": "Read Aloud (Text-to-Speech) (V)",
+    "Auto-Scroll an/aus (A)": "Toggle Auto-Scroll (A)",
+    "Auto-Blättern an/aus (A)": "Toggle Auto-Flip (A)",
+    "Im Buch suchen (Strg+K)": "Search in Book (Ctrl+K)",
+    "Lesezeichen setzen (B)": "Add Bookmark (B)",
+    "Zen-Vollbild (F)": "Zen Fullscreen (F)",
+    "Darstellung (S)": "Reading Settings (S)",
+    "Vorherige Seite (←)": "Previous Page (←)",
+    "Nächste Seite (→)": "Next Page (→)",
     "Auto-Scroll pausiert.": "Auto-Scroll paused.",
     "Auto-Blättern pausiert.": "Auto-Flip paused.",
     "Lese-Einstellungen zurückgesetzt.": "Reading settings reset.",
@@ -6114,16 +6192,25 @@
     if (I18N_EN[trimmed]) return s.replace(trimmed, I18N_EN[trimmed]);
     let out = s;
     out = out.replace(/\bKapitel (\d+) \/ (\d+)/g, "Chapter $1 / $2");
+    out = out.replace(/\bKapitel (\d+)\b/g, "Chapter $1");
+    out = out.replace(/\bKap\. (\d+)\b/g, "Ch. $1");
     out = out.replace(/\bDoppelseite (\d+) \/ (\d+)/g, "Spread $1 / $2");
     out = out.replace(/\bSeite (\d+) \/ (\d+)/g, "Page $1 / $2");
     out = out.replace(/\bSchritt (\d+) \/ (\d+)/g, "Step $1 / $2");
+    out = out.replace(/(\d+)%\s+gelesen/g, "$1% read");
+    out = out.replace(/\bUngelesen\b/g, "Unread");
+    out = out.replace(/\bLeseliste\b/g, "Reading List");
+    out = out.replace(/\bPausiert\b/g, "Paused");
     out = out.replace(/(\d+)\s+Sek\./g, "$1 sec");
+    out = out.replace(/(\d+)\s+Bände\b/g, "$1 Volumes");
+    out = out.replace(/\bBand\s+#?(\d+)/g, "Vol. $1");
     out = out.replace(/(\d+)\s+Bücher\b/g, "$1 Books");
     out = out.replace(/(\d+)\s+Kapitel\b/g, "$1 Chapters");
+    out = out.replace(/\bim Kapitel\b/g, "in chapter");
     out = out.replace(/^Leseansicht:/, "Reading Mode:");
     out = out.replace(/^Blätter-Animation:/, "Page-Flip Animation:");
     out = out.replace(/^Lade Kapitel (\d+)\.\.\./, "Loading chapter $1...");
-    out = out.replace(/^Auto-Scroll aktiv/, "Auto-Scroll active");
+    out = out.replace(/^⏬ Auto-Scroll aktiv/, "⏬ Auto-Scroll active");
     out = out.replace(/^📖 Auto-Blättern aktiv \(alle (\d+) Sek\.\)/, "📖 Auto-Flip active (every $1 sec)");
     return out;
   }
@@ -6170,6 +6257,15 @@
           el.placeholder = translateDesktopStr(el.dataset.i18nPhDe);
         } else if (el.dataset.i18nPhDe) {
           el.placeholder = el.dataset.i18nPhDe;
+        }
+      });
+      document.querySelectorAll("[title]").forEach(el => {
+        if (el.closest(".chapter-content")) return;
+        if (lang === "en") {
+          if (!el.dataset.i18nTitleDe) el.dataset.i18nTitleDe = el.title;
+          el.title = translateDesktopStr(el.dataset.i18nTitleDe);
+        } else if (el.dataset.i18nTitleDe) {
+          el.title = el.dataset.i18nTitleDe;
         }
       });
     } finally {

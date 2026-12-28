@@ -699,7 +699,7 @@
       <div class="info-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <strong>📊 Deine Mobile-Lesestatistik</strong>
-          <span style="font-size:11px;font-family:monospace;">v2.1.0</span>
+          <span style="font-size:11px;font-family:monospace;">v2.1.1</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-books" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Bücher</div></div>
@@ -3342,172 +3342,7 @@
         data.custom_collections.forEach(c => { if (c && !APP_STATE.custom_collections.includes(c)) APP_STATE.custom_collections.push(c); });
       }
       saveLocalState();
-      // ==================== NON-INVASIVE MOBILE I18N (AUTO DE / EN) ====================
-  const MOB_I18N_EN = {
-    "Offline-Bibliothek": "Offline Library",
-    "+ E-Book": "+ E-Book",
-    "⇄ Sync": "⇄ Sync",
-    "✨ Update": "✨ Update",
-    "Hinzugefügt": "Date added",
-    "Zuletzt": "Recent",
-    "Fortschritt": "Progress",
-    "Alle": "All",
-    "Am Lesen": "Reading",
-    "Ungelesen": "Unread",
-    "Fertig": "Finished",
-    "★ Favoriten": "★ Favorites",
-    "Weiterlesen": "Continue Reading",
-    "Bibliothek": "Library",
-    "Import": "Import",
-    "Sync": "Sync",
-    "Lesen": "Reading",
-    "Hilfe": "Help",
-    "← Zurück": "← Back",
-    "Weiter →": "Next →",
-    "⚙ Darstellung & Lesen": "⚙ Appearance & Reading",
-    "AMOLED Schwarz": "AMOLED Black",
-    "Dunkel": "Dark",
-    "Hell": "Light",
-    "Schriftart": "Font Family",
-    "Eigene Schriftart…": "Custom font…",
-    "Schriftstärke": "Font Weight",
-    "Leicht (300)": "Light (300)",
-    "Normal (400)": "Normal (400)",
-    "Mittel (500)": "Medium (500)",
-    "Halbfett (600)": "Semi-Bold (600)",
-    "Ausrichtung": "Alignment",
-    "Linksbündig": "Left",
-    "Blocksatz": "Justified",
-    "Schriftgröße": "Font Size",
-    "Zeilenabstand": "Line Height",
-    "Absatzabstand": "Paragraph Spacing",
-    "Buchstabenabstand": "Letter Spacing",
-    "Wortabstand": "Word Spacing",
-    "Textbreite": "Text Width",
-    "Seitenrand": "Side Margin",
-    "Leseansicht": "Reading Mode",
-    "📜 Scrollen": "📜 Scroll",
-    "📖 Auto (1/2)": "📖 Auto (1/2)",
-    "📄 1 Seite": "📄 1 Page",
-    "📖 2 Seiten": "📖 2 Pages",
-    "Blätter-Animation": "Page-Flip Animation",
-    "✨ 3D-Buch": "✨ 3D Book",
-    "↔ Gleiten": "↔ Slide",
-    "⚡ Aus": "⚡ Off",
-    "Auto-Scroll Tempo": "Auto-Scroll Speed",
-    "Auto-Blättern Intervall": "Auto-Flip Interval",
-    "↺ Standardwerte wiederherstellen": "↺ Reset to defaults",
-    "⇄ 2-Wege-WLAN-Sync & Backup": "⇄ 2-Way Wi-Fi Sync & Backup",
-    "📷 QR-Code vom PC scannen": "📷 Scan QR Code from PC",
-    "Verbinden": "Connect",
-    "⇄ Alles jetzt synchronisieren (Bücher & Lesestände)": "⇄ Sync Everything Now (Books & Progress)",
-    "⬇ Backup exportieren": "⬇ Export Backup",
-    "⬆ Backup importieren": "⬆ Import Backup",
-    "❓ Anleitung & Tipps": "❓ Guide & Tips",
-    "🔄 Nach App-Update auf GitHub suchen": "🔄 Check GitHub for App Update",
-    "🎓 Schnellstart-Tutorial erneut anzeigen": "🎓 Replay Quickstart Tutorial",
-    "💾 Vorher JSON-Backup speichern": "💾 Save JSON Backup First",
-    "↻ Web-App neu laden": "↻ Reload Web App",
-    "Abbrechen": "Cancel",
-    "Überspringen": "Skip",
-    "✅ Fertig!": "✅ Done!",
-    "Standard": "Default",
-    "⏱ Aus": "⏱ Off",
-    "Titel oder Autor suchen…": "Search title or author…",
-    "— Ende des Buchs —": "— End of Book —",
-    "↓ Scrolle weiter für das nächste Kapitel…": "↓ Keep scrolling for next chapter…",
-    "↑ Vorheriges Kapitel wird beim Hochscrollen geladen…": "↑ Previous chapter loads when scrolling up…",
-    "Auto-Scroll pausiert.": "Auto-Scroll paused.",
-    "Auto-Blättern pausiert.": "Auto-Flip paused.",
-    "Darstellung zurückgesetzt.": "Settings reset.",
-    "Lesezeichen gespeichert!": "Bookmark saved!",
-    "WLAN-Sync abgeschlossen!": "Wi-Fi Sync complete!"
-  };
-
-  function translateMobStr(s) {
-    if (!s || typeof s !== "string") return s;
-    const t = s.trim();
-    if (!t) return s;
-    if (MOB_I18N_EN[t]) return s.replace(t, MOB_I18N_EN[t]);
-    let out = s;
-    out = out.replace(/\bKapitel (\d+) \/ (\d+)/g, "Chapter $1 / $2");
-    out = out.replace(/\bKap\. (\d+)\/(\d+)/g, "Ch. $1/$2");
-    out = out.replace(/\bDS (\d+)\/(\d+)/g, "Spread $1/$2");
-    out = out.replace(/\bS\. (\d+)\/(\d+)/g, "P. $1/$2");
-    out = out.replace(/\bSchritt (\d+) \/ (\d+)/g, "Step $1 / $2");
-    out = out.replace(/(\d+)\s+Sek\./g, "$1 sec");
-    out = out.replace(/(\d+)\s+Bücher\b/g, "$1 Books");
-    out = out.replace(/(\d+)\s+Kapitel\b/g, "$1 Chapters");
-    out = out.replace(/^Leseansicht:/, "Reading Mode:");
-    out = out.replace(/^Blätter-Animation:/, "Page-Flip Animation:");
-    return out;
-  }
-
-  function getMobEffectiveLang() {
-    const pref = (APP_STATE.settings && APP_STATE.settings.language) || "auto";
-    if (pref === "de" || pref === "en") return pref;
-    return (navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en";
-  }
-
-  let mobI18nObs = null, mobI18nRaf = null, mobI18nBusy = false;
-  function applyMobI18nPass() {
-    if (mobI18nBusy) return;
-    mobI18nBusy = true;
-    try {
-      const lang = getMobEffectiveLang();
-      document.documentElement.lang = lang;
-      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
-        acceptNode(n) {
-          const p = n.parentElement;
-          if (!p) return NodeFilter.FILTER_REJECT;
-          if (p.closest(".mob-ch-body, script, style, code")) return NodeFilter.FILTER_REJECT;
-          if (!n.nodeValue || !n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
-          return NodeFilter.FILTER_ACCEPT;
-        }
-      });
-      let node;
-      while ((node = walker.nextNode())) {
-        if (lang === "en") {
-          if (node._ivOrigDe === undefined) node._ivOrigDe = node.nodeValue;
-          const tr = translateMobStr(node._ivOrigDe);
-          if (tr !== node.nodeValue) node.nodeValue = tr;
-        } else if (node._ivOrigDe !== undefined && node.nodeValue !== node._ivOrigDe) {
-          node.nodeValue = node._ivOrigDe;
-        }
-      }
-      document.querySelectorAll("input[placeholder], textarea[placeholder]").forEach(el => {
-        if (el.closest(".mob-ch-body")) return;
-        if (lang === "en") {
-          if (!el.dataset.i18nPhDe) el.dataset.i18nPhDe = el.placeholder;
-          el.placeholder = translateMobStr(el.dataset.i18nPhDe);
-        } else if (el.dataset.i18nPhDe) {
-          el.placeholder = el.dataset.i18nPhDe;
-        }
-      });
-    } finally {
-      mobI18nBusy = false;
-    }
-  }
-
-  function applyMobI18n() {
-    const lang = getMobEffectiveLang();
-    if (lang === "en") {
-      applyMobI18nPass();
-      if (!mobI18nObs) {
-        mobI18nObs = new MutationObserver(() => {
-          if (mobI18nBusy || getMobEffectiveLang() !== "en") return;
-          if (mobI18nRaf) cancelAnimationFrame(mobI18nRaf);
-          mobI18nRaf = requestAnimationFrame(applyMobI18nPass);
-        });
-        mobI18nObs.observe(document.body, { childList: true, subtree: true, characterData: true });
-      }
-    } else {
-      if (mobI18nObs) { mobI18nObs.disconnect(); mobI18nObs = null; }
-      applyMobI18nPass();
-    }
-  }
-
-  applySettings();
+      applySettings();
       renderMobCollections();
       renderLibrary();
       showToast("Backup erfolgreich importiert!");
@@ -4013,7 +3848,7 @@
   window.addEventListener("scroll", closeMobContextMenu, { passive: true });
 
   // ==================== MOBILE AUTO-UPDATE CHECK & STATS ====================
-  const MOBILE_VERSION = "2.1.0";
+  const MOBILE_VERSION = "2.1.1";
   let mobLatestRel = null;
   function parseVer(v) {
     return (String(v || "").match(/\d+/g) || ["0"]).slice(0, 4).map(Number);
@@ -4323,6 +4158,13 @@
     "Ungelesen": "Unread",
     "Fertig": "Finished",
     "★ Favoriten": "★ Favorites",
+    "Alle Bücher": "All Books",
+    "← Alle Bücher": "← All Books",
+    "Serien-Ordner: An": "Series Folders: On",
+    "Serien-Ordner: Aus": "Series Folders: Off",
+    "⚙ Ordner verwalten": "⚙ Manage Folders",
+    "📁 Ordner verwalten": "📁 Manage Folders",
+    "+ Neu": "+ New",
     "Weiterlesen": "Continue Reading",
     "Bibliothek": "Library",
     "Import": "Import",
@@ -4331,11 +4173,17 @@
     "Hilfe": "Help",
     "← Zurück": "← Back",
     "Weiter →": "Next →",
+    "📂 E-Books importieren": "📂 Import E-Books",
+    "📂 E-Book-Dateien vom Gerät auswählen": "📂 Select E-Book files from device",
+    "✕ Schließen": "✕ Close",
     "⚙ Darstellung & Lesen": "⚙ Appearance & Reading",
     "AMOLED Schwarz": "AMOLED Black",
     "Dunkel": "Dark",
     "Hell": "Light",
     "Schriftart": "Font Family",
+    "Palatino (Buch)": "Palatino (Book)",
+    "Cambria (Klassisch)": "Cambria (Classic)",
+    "Verdana (Weit)": "Verdana (Wide)",
     "Eigene Schriftart…": "Custom font…",
     "Schriftstärke": "Font Weight",
     "Leicht (300)": "Light (300)",
@@ -4367,20 +4215,53 @@
     "⇄ 2-Wege-WLAN-Sync & Backup": "⇄ 2-Way Wi-Fi Sync & Backup",
     "📷 QR-Code vom PC scannen": "📷 Scan QR Code from PC",
     "Verbinden": "Connect",
+    "Sync-Richtung für Bücher, Lesestände, Favoriten & Lesezeichen:": "Sync direction for books, progress, favorites & bookmarks:",
+    "⇄ Beide Richtungen (Alle fehlenden Bücher + Smart Merge)": "⇄ Both ways (All missing books + Smart Merge)",
+    "⬇ Nur PC → Handy (Alle PC-Bücher & PC-Stände holen)": "⬇ PC → Phone only (Pull all PC books & progress)",
+    "⬆ Nur Handy → PC (Alle Handy-Bücher & Stände senden)": "⬆ Phone → PC only (Push all phone books & progress)",
     "⇄ Alles jetzt synchronisieren (Bücher & Lesestände)": "⇄ Sync Everything Now (Books & Progress)",
+    "⬇ Nur auf dem PC (aufs Handy laden):": "⬇ Only on PC (pull to phone):",
+    "⬆ Nur auf dem Handy (auf den PC senden):": "⬆ Only on Phone (send to PC):",
+    "JSON-Backup (kompatibel mit InkVault Desktop)": "JSON Backup (compatible with InkVault Desktop)",
     "⬇ Backup exportieren": "⬇ Export Backup",
     "⬆ Backup importieren": "⬆ Import Backup",
     "❓ Anleitung & Tipps": "❓ Guide & Tips",
+    "Bücher": "Books",
+    "Kapitel": "Chapters",
+    "Zeit ~": "Time ~",
     "🔄 Nach App-Update auf GitHub suchen": "🔄 Check GitHub for App Update",
     "🎓 Schnellstart-Tutorial erneut anzeigen": "🎓 Replay Quickstart Tutorial",
+    "Keine passenden FAQ-Einträge gefunden.": "No matching FAQ entries found.",
+    "✨ Neues InkVault-Update": "✨ New InkVault Update",
+    "⬇ Neue Android-APK laden": "⬇ Download Android APK",
+    "🔄 Prüfen": "🔄 Check",
     "💾 Vorher JSON-Backup speichern": "💾 Save JSON Backup First",
     "↻ Web-App neu laden": "↻ Reload Web App",
+    "✎ Buch bearbeiten": "✎ Edit Book",
+    "Cover ändern": "Change Cover",
+    "Entfernen": "Remove",
+    "Sammlungen / Regale": "Collections / Shelves",
+    "🗑 Löschen": "🗑 Delete",
+    "💾 Speichern": "💾 Save",
+    "🔖 Lesez.": "🔖 Bkmks",
+    "🔍 Im Buch suchen": "🔍 Search in Book",
+    "Suchen": "Search",
+    "Suche": "Search",
+    "Lesezeichen": "Bookmarks",
+    "Markierungen": "Highlights",
+    "📖 Öffnen / Weiterlesen": "📖 Open / Continue",
+    "★ Zu Favoriten hinzufügen": "★ Add to Favorites",
+    "☆ Aus Favoriten entfernen": "☆ Remove from Favorites",
+    "✎ Bearbeiten & Sammlungen…": "✎ Edit & Collections…",
+    "🗑 Aus Bibliothek löschen": "🗑 Delete from Library",
     "Abbrechen": "Cancel",
     "Überspringen": "Skip",
     "✅ Fertig!": "✅ Done!",
     "Standard": "Default",
     "⏱ Aus": "⏱ Off",
     "Titel oder Autor suchen…": "Search title or author…",
+    "Neuer Ordner-Name…": "New folder name…",
+    "Neue Sammlung…": "New collection…",
     "— Ende des Buchs —": "— End of Book —",
     "↓ Scrolle weiter für das nächste Kapitel…": "↓ Keep scrolling for next chapter…",
     "↑ Vorheriges Kapitel wird beim Hochscrollen geladen…": "↑ Previous chapter loads when scrolling up…",
@@ -4398,11 +4279,18 @@
     if (MOB_I18N_EN[t]) return s.replace(t, MOB_I18N_EN[t]);
     let out = s;
     out = out.replace(/\bKapitel (\d+) \/ (\d+)/g, "Chapter $1 / $2");
+    out = out.replace(/\bKapitel (\d+)\b/g, "Chapter $1");
     out = out.replace(/\bKap\. (\d+)\/(\d+)/g, "Ch. $1/$2");
     out = out.replace(/\bDS (\d+)\/(\d+)/g, "Spread $1/$2");
     out = out.replace(/\bS\. (\d+)\/(\d+)/g, "P. $1/$2");
     out = out.replace(/\bSchritt (\d+) \/ (\d+)/g, "Step $1 / $2");
+    out = out.replace(/(\d+)%\s+gelesen/g, "$1% read");
+    out = out.replace(/\bUngelesen\b/g, "Unread");
+    out = out.replace(/\bLeseliste\b/g, "Reading List");
+    out = out.replace(/\bPausiert\b/g, "Paused");
     out = out.replace(/(\d+)\s+Sek\./g, "$1 sec");
+    out = out.replace(/(\d+)\s+Bände\b/g, "$1 Volumes");
+    out = out.replace(/\bBand\s+#?(\d+)/g, "Vol. $1");
     out = out.replace(/(\d+)\s+Bücher\b/g, "$1 Books");
     out = out.replace(/(\d+)\s+Kapitel\b/g, "$1 Chapters");
     out = out.replace(/^Leseansicht:/, "Reading Mode:");
@@ -4449,6 +4337,15 @@
           el.placeholder = translateMobStr(el.dataset.i18nPhDe);
         } else if (el.dataset.i18nPhDe) {
           el.placeholder = el.dataset.i18nPhDe;
+        }
+      });
+      document.querySelectorAll("[title]").forEach(el => {
+        if (el.closest(".mob-ch-body")) return;
+        if (lang === "en") {
+          if (!el.dataset.i18nTitleDe) el.dataset.i18nTitleDe = el.title;
+          el.title = translateMobStr(el.dataset.i18nTitleDe);
+        } else if (el.dataset.i18nTitleDe) {
+          el.title = el.dataset.i18nTitleDe;
         }
       });
     } finally {

@@ -10,7 +10,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v2.1.0)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v2.1.1)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -96,7 +96,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v2.1.0).
+Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v2.1.1).
 
 ## Shortcuts im Desktop-Reader
 
@@ -115,6 +115,9 @@ Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*Ink
 ---
 
 ## Changelog
+
+**v2.1.1** (2026-12-28)
+- **Vollständige englische UI-Übersetzung (Desktop & Mobile):** Alle übrigen Buttons, Bibliotheks-Leisten, Fortschrittstexte, Kontextmenüs, Modals und Hover-Tooltips werden jetzt im Englisch-Modus komplett mit übersetzt.
 
 **v2.1.0** (2026-12-28)
 - **Zweisprachige App (Deutsch & English – automatische Erkennung + Sprachschalter):** InkVault erkennt ab sofort automatisch die Systemsprache (Deutsch auf deutschsprachigen Geräten, Englisch weltweit) und bietet in den Lese-Einstellungen auf Desktop, Mobile, Web-App, Extension und Installer zusätzlich einen manuellen Schalter (`Auto / Deutsch / English`).

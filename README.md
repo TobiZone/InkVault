@@ -10,7 +10,7 @@
 
 <p align="center">
   A clean AMOLED reader for webnovels and e-books – for Windows, macOS, Android, and iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v2.1.0)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v2.1.1)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>Open iOS / Web App</strong></a>
 </p>
@@ -96,7 +96,7 @@ No cloud and no account – runs strictly inside your local Wi-Fi network and is
 
 ## Browser Extension (Desktop)
 
-The `extension/` folder inside the install directory contains the Manifest V3 extension (*InkVault — Send Tabs*, v2.1.0) for sending open story tabs and active browser sessions directly to InkVault.
+The `extension/` folder inside the install directory contains the Manifest V3 extension (*InkVault — Send Tabs*, v2.1.1) for sending open story tabs and active browser sessions directly to InkVault.
 
 ## Desktop Reader Shortcuts
 
@@ -115,6 +115,9 @@ The `extension/` folder inside the install directory contains the Manifest V3 ex
 ---
 
 ## Changelog
+
+**v2.1.1** (2026-12-28)
+- **Complete English UI coverage (Desktop & Mobile):** Added all remaining library bar buttons, progress labels (`% read`, `Vol.`, `All Books`, `Series Folders`, `Manage Folders`, `Check all chapters`), default collection display names (`Reading List`, `Paused`), context menus, modals, and hover tooltips.
 
 **v2.1.0** (2026-12-28)
 - **Bilingual App (English & Deutsch – automatic detection + manual toggle):** InkVault now automatically matches your system language (English worldwide, German on German systems) across Desktop, Mobile, Web App, Browser Extension, and Windows Installer, with a manual `Auto / Deutsch / English` selector in Reading Settings.
