@@ -1246,7 +1246,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v2.0.1</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v2.1.0</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -1714,6 +1714,14 @@
   </div>
   <div class="drawer-body">
     <div class="setting-group">
+      <div class="setting-label"><span>Sprache / Language</span></div>
+      <select id="set-language" class="select" style="width:100%">
+        <option value="auto">Auto (System)</option>
+        <option value="de">Deutsch</option>
+        <option value="en">English</option>
+      </select>
+    </div>
+    <div class="setting-group">
       <div class="setting-label"><span>Theme</span></div>
       <div class="theme-grid">
         <button class="theme-btn" data-theme-val="amoled">AMOLED (#000)</button>
@@ -1872,7 +1880,8 @@
     autoScrollSpeed: 40,
     readingMode: "scroll",
     pageFlipAnim: "3d",
-    autoFlipSeconds: 45
+    autoFlipSeconds: 45,
+    language: "auto"
   };
   let settings = { ...DEFAULT_SETTINGS };
 
@@ -2058,6 +2067,9 @@
     if (currentBook && paged) {
       schedulePagedRelayout();
     }
+    const langSel = document.getElementById("set-language");
+    if (langSel) langSel.value = settings.language || "auto";
+    if (typeof applyI18n === "function") applyI18n();
   }
 
   async function persistSettings(extra = {}) {
@@ -3768,6 +3780,11 @@
       const labels = { "3d": "3D-Buch", slide: "Gleiten", none: "Aus" };
       showToast(`Blätter-Animation: ${labels[settings.pageFlipAnim] || settings.pageFlipAnim}`);
     });
+  });
+  document.getElementById("set-language")?.addEventListener("change", e => {
+    settings.language = e.target.value || "auto";
+    applySettings();
+    persistSettings();
   });
   document.getElementById("menu-reader-settings-btn")?.addEventListener("click", () => {
     document.getElementById("top-menu-dropdown")?.classList.add("hidden");
@@ -5977,6 +5994,207 @@
     await loadOpdsFeeds();
     runCatalogSearch();
   });
+
+  // ==================== NON-INVASIVE I18N (AUTO DE / EN) ====================
+  const I18N_EN = {
+    "+ Importieren": "+ Import",
+    "📱 WLAN-Sync": "📱 Wi-Fi Sync",
+    "⚙ Einstellungen": "⚙ Settings",
+    "☰ Menü ▾": "☰ Menu ▾",
+    "✨ Update verfügbar": "✨ Update available",
+    "Lese-Einstellungen": "Reading Settings",
+    "Themes, Schrift, Buch-Ansicht & 3D-Blättern": "Themes, fonts, book view & 3D flip",
+    "Online-Katalog (Entdecken)": "Online Catalog (Discover)",
+    "70.000+ kostenlose E-Books & OPDS": "70,000+ free e-books & OPDS",
+    "Kapitel & Sequels prüfen": "Check Chapters & Sequels",
+    "Laufende Storys & neue Bände suchen": "Check ongoing stories & new volumes",
+    "Bibliothek neu einlesen": "Reload Library",
+    "Ordner & Cover frisch laden": "Refresh folders & covers",
+    "Basis-Tutorial": "Quickstart Tutorial",
+    "Kurze Einführung in alle Funktionen": "Short guided tour of all features",
+    "Hilfe & FAQ": "Help & FAQ",
+    "Shortcuts, Formate & Tipps": "Shortcuts, formats & tips",
+    "Nach App-Updates suchen": "Check for App Updates",
+    "Prüft auf neue InkVault-Versionen": "Check GitHub for new InkVault versions",
+    "Zuletzt gelesen — Weiterlesen": "Last read — Continue",
+    "▶ Weiterlesen": "▶ Continue",
+    "Alle": "All",
+    "Am Lesen": "Reading",
+    "Ungelesen": "Unread",
+    "Fertig": "Finished",
+    "★ Favoriten": "★ Favorites",
+    "Hinzugefügt am": "Date added",
+    "Zuletzt gelesen": "Last read",
+    "Fortschritt": "Progress",
+    "Titel (A–Z)": "Title (A–Z)",
+    "Autor (A–Z)": "Author (A–Z)",
+    "Serie": "Series",
+    "← Bibliothek": "← Library",
+    "☰ Kapitel": "☰ Chapters",
+    "↑ Vorheriges Kapitel laden": "↑ Load previous chapter",
+    "Lade Kapitel...": "Loading chapter...",
+    "Scrolle weiter für das nächste Kapitel...": "Scroll down for the next chapter...",
+    "— Ende des Buchs —": "— End of Book —",
+    "Darstellung & Lesen": "Appearance & Reading",
+    "AMOLED Schwarz": "AMOLED Black",
+    "Dunkel": "Dark",
+    "Hell": "Light",
+    "Schriftart": "Font Family",
+    "Eigene System-Schriftart…": "Custom system font…",
+    "Schriftstärke": "Font Weight",
+    "Leicht (300)": "Light (300)",
+    "Normal (400)": "Normal (400)",
+    "Mittel (500)": "Medium (500)",
+    "Halbfett (600)": "Semi-Bold (600)",
+    "Ausrichtung": "Alignment",
+    "Linksbündig": "Left",
+    "Blocksatz": "Justified",
+    "Schriftgröße": "Font Size",
+    "Zeilenabstand": "Line Height",
+    "Absatzabstand": "Paragraph Spacing",
+    "Buchstabenabstand": "Letter Spacing",
+    "Wortabstand": "Word Spacing",
+    "Textbreite": "Text Width",
+    "Seitenrand (Links/Rechts)": "Side Margin (Left/Right)",
+    "Leseansicht": "Reading Mode",
+    "📜 Scrollen": "📜 Scroll",
+    "📖 Auto (1/2)": "📖 Auto (1/2)",
+    "📄 1 Seite": "📄 1 Page",
+    "📖 2 Seiten": "📖 2 Pages",
+    "Blätter-Animation": "Page-Flip Animation",
+    "✨ 3D-Buch": "✨ 3D Book",
+    "↔ Gleiten": "↔ Slide",
+    "⚡ Aus": "⚡ Off",
+    "Auto-Scroll Tempo": "Auto-Scroll Speed",
+    "Auto-Blättern Intervall": "Auto-Flip Interval",
+    "↺ Standardwerte wiederherstellen": "↺ Reset to defaults",
+    "Inhaltsverzeichnis": "Table of Contents",
+    "Kapitel": "Chapters",
+    "Lesezeichen": "Bookmarks",
+    "Markierungen": "Highlights",
+    "Im Buch suchen": "Search in Book",
+    "Suchen": "Search",
+    "Abbrechen": "Cancel",
+    "Schließen": "Close",
+    "💾 Speichern": "💾 Save",
+    "🗑 Buch löschen": "🗑 Delete Book",
+    "Cover entfernen": "Remove Cover",
+    "+ Hinzufügen": "+ Add",
+    "Buch bearbeiten": "Edit Book",
+    "Titel": "Title",
+    "Autor": "Author",
+    "Band-Nr.": "Vol. #",
+    "Quell-URL (für ↻ Kapitel-Updates)": "Source URL (for ↻ Chapter Updates)",
+    "Cover ändern (JPG/PNG/WebP)": "Change Cover (JPG/PNG/WebP)",
+    "Sammlungen / Regale": "Collections / Shelves",
+    "Story / E-Book importieren": "Import Story / E-Book",
+    "📂 Dateien wählen…": "📂 Choose Files…",
+    "Standard-Stimme": "Default Voice",
+    "⏱ Aus": "⏱ Off",
+    "Weiter →": "Next →",
+    "← Zurück": "← Back",
+    "✅ Fertig!": "✅ Done!",
+    "Überspringen": "Skip",
+    "Buch, Autor oder Serie suchen...": "Search book, author or series...",
+    "Neue Sammlung anlegen...": "Create new collection...",
+    "Schriftname z. B. Literata, OpenDyslexic, Inter": "Font name e.g. Literata, OpenDyslexic, Inter",
+    "Auto-Scroll pausiert.": "Auto-Scroll paused.",
+    "Auto-Blättern pausiert.": "Auto-Flip paused.",
+    "Lese-Einstellungen zurückgesetzt.": "Reading settings reset.",
+    "Lesezeichen gespeichert!": "Bookmark saved!",
+    "💾 Buch aktualisiert!": "💾 Book updated!",
+    "🗑 Buch gelöscht.": "🗑 Book deleted.",
+    "🖍 Markierung gespeichert!": "🖍 Highlight saved!"
+  };
+
+  function translateDesktopStr(s) {
+    if (!s || typeof s !== "string") return s;
+    const trimmed = s.trim();
+    if (!trimmed) return s;
+    if (I18N_EN[trimmed]) return s.replace(trimmed, I18N_EN[trimmed]);
+    let out = s;
+    out = out.replace(/\bKapitel (\d+) \/ (\d+)/g, "Chapter $1 / $2");
+    out = out.replace(/\bDoppelseite (\d+) \/ (\d+)/g, "Spread $1 / $2");
+    out = out.replace(/\bSeite (\d+) \/ (\d+)/g, "Page $1 / $2");
+    out = out.replace(/\bSchritt (\d+) \/ (\d+)/g, "Step $1 / $2");
+    out = out.replace(/(\d+)\s+Sek\./g, "$1 sec");
+    out = out.replace(/(\d+)\s+Bücher\b/g, "$1 Books");
+    out = out.replace(/(\d+)\s+Kapitel\b/g, "$1 Chapters");
+    out = out.replace(/^Leseansicht:/, "Reading Mode:");
+    out = out.replace(/^Blätter-Animation:/, "Page-Flip Animation:");
+    out = out.replace(/^Lade Kapitel (\d+)\.\.\./, "Loading chapter $1...");
+    out = out.replace(/^Auto-Scroll aktiv/, "Auto-Scroll active");
+    out = out.replace(/^📖 Auto-Blättern aktiv \(alle (\d+) Sek\.\)/, "📖 Auto-Flip active (every $1 sec)");
+    return out;
+  }
+
+  function getEffectiveLang() {
+    const pref = (settings && settings.language) || "auto";
+    if (pref === "de" || pref === "en") return pref;
+    return (navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en";
+  }
+
+  let i18nObserver = null;
+  let i18nRaf = null;
+  let i18nApplying = false;
+
+  function applyI18nPass() {
+    if (i18nApplying) return;
+    i18nApplying = true;
+    try {
+      const lang = getEffectiveLang();
+      document.documentElement.lang = lang;
+      const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+        acceptNode(n) {
+          const p = n.parentElement;
+          if (!p) return NodeFilter.FILTER_REJECT;
+          if (p.closest(".chapter-content, script, style, code")) return NodeFilter.FILTER_REJECT;
+          if (!n.nodeValue || !n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_ACCEPT;
+        }
+      });
+      let node;
+      while ((node = walker.nextNode())) {
+        if (lang === "en") {
+          if (node._ivOrigDe === undefined) node._ivOrigDe = node.nodeValue;
+          const tr = translateDesktopStr(node._ivOrigDe);
+          if (tr !== node.nodeValue) node.nodeValue = tr;
+        } else if (node._ivOrigDe !== undefined && node.nodeValue !== node._ivOrigDe) {
+          node.nodeValue = node._ivOrigDe;
+        }
+      }
+      document.querySelectorAll("input[placeholder], textarea[placeholder]").forEach(el => {
+        if (el.closest(".chapter-content")) return;
+        if (lang === "en") {
+          if (!el.dataset.i18nPhDe) el.dataset.i18nPhDe = el.placeholder;
+          el.placeholder = translateDesktopStr(el.dataset.i18nPhDe);
+        } else if (el.dataset.i18nPhDe) {
+          el.placeholder = el.dataset.i18nPhDe;
+        }
+      });
+    } finally {
+      i18nApplying = false;
+    }
+  }
+
+  function applyI18n() {
+    const lang = getEffectiveLang();
+    if (lang === "en") {
+      applyI18nPass();
+      if (!i18nObserver) {
+        i18nObserver = new MutationObserver(() => {
+          if (i18nApplying || getEffectiveLang() !== "en") return;
+          if (i18nRaf) cancelAnimationFrame(i18nRaf);
+          i18nRaf = requestAnimationFrame(applyI18nPass);
+        });
+        i18nObserver.observe(document.body, { childList: true, subtree: true, characterData: true });
+      }
+    } else {
+      if (i18nObserver) { i18nObserver.disconnect(); i18nObserver = null; }
+      applyI18nPass();
+    }
+  }
+  applyI18n();
 
   // ==================== TOP MENU DROPDOWN ====================
   const topMenuBtn = document.getElementById("top-menu-btn");

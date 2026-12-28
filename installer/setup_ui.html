@@ -320,6 +320,33 @@ document.getElementById("launch-btn").addEventListener("click", async () => {
 });
 
 window.addEventListener("pywebviewready", init);
+
+// Auto EN translation for non-German Windows systems
+if (!(navigator.language || "en").toLowerCase().startsWith("de")) {
+  const SETUP_EN = {
+    "Willkommen bei InkVault": "Welcome to InkVault",
+    "Weiter →": "Next →",
+    "← Zurück": "← Back",
+    "Jetzt installieren": "Install Now",
+    "Abbrechen": "Cancel",
+    "Fertigstellen & InkVault starten": "Finish & Launch InkVault",
+    "Zielordner": "Install Folder",
+    "Durchsuchen…": "Browse…",
+    "Bibliotheks-Modus": "Library Mode",
+    "Desktop-Verknüpfung erstellen": "Create Desktop Shortcut",
+    "Startmenü-Eintrag erstellen": "Create Start Menu Entry"
+  };
+  const applySetupEn = () => {
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = w.nextNode())) {
+      const t = (n.nodeValue || "").trim();
+      if (t && SETUP_EN[t]) n.nodeValue = n.nodeValue.replace(t, SETUP_EN[t]);
+    }
+  };
+  applySetupEn();
+  new MutationObserver(() => requestAnimationFrame(applySetupEn)).observe(document.body, { childList: true, subtree: true, characterData: true });
+}
 </script>
 </body>
 </html>

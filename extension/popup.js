@@ -504,3 +504,32 @@ chrome.runtime.sendMessage({ type: "GET_ACTIVE_STATE" }).then(r => {
     if (r.state.eta) setEta(r.state.eta);
   }
 }).catch(() => {});
+
+// Auto EN translation for non-German browser languages
+if (!(navigator.language || "en").toLowerCase().startsWith("de")) {
+  const EXT_EN = {
+    "⬇ An InkVault senden": "⬇ Send to InkVault",
+    "⏹ Stopp": "⏹ Stop",
+    "● Verbunden": "● Connected",
+    "⚡ 1-Klick Sofort-Import (ohne Vorschau)": "⚡ 1-Click Instant Import (skip preview)",
+    "Ausgewählte Tabs in 1 EPUB bündeln": "Combine selected tabs into 1 EPUB",
+    "Automatisch nach Sequels / Folgebänden suchen": "Auto-discover sequels / next volumes",
+    "Nur Story-Tabs": "Story tabs only",
+    "Alle": "All",
+    "Keine": "None",
+    "Tabs filtern…": "Filter tabs…"
+  };
+  const applyExtEn = () => {
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = w.nextNode())) {
+      const t = (n.nodeValue || "").trim();
+      if (t && EXT_EN[t]) n.nodeValue = n.nodeValue.replace(t, EXT_EN[t]);
+    }
+    document.querySelectorAll("input[placeholder]").forEach(el => {
+      if (EXT_EN[el.placeholder]) el.placeholder = EXT_EN[el.placeholder];
+    });
+  };
+  applyExtEn();
+  new MutationObserver(() => requestAnimationFrame(applyExtEn)).observe(document.body, { childList: true, subtree: true, characterData: true });
+}
