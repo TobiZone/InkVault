@@ -10,7 +10,7 @@
 
 <p align="center">
   A clean AMOLED reader for webnovels and e-books – for Windows, macOS, Android, and iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v2.2.0)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v2.2.1)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>Open iOS / Web App</strong></a>
 </p>
@@ -97,7 +97,7 @@ No cloud and no account – runs strictly inside your local Wi-Fi network and is
 
 ## Browser Extension (Desktop)
 
-The `extension/` folder inside the install directory contains the Manifest V3 extension (*InkVault — Send Tabs*, v2.2.0) for sending open story tabs and active browser sessions directly to InkVault.
+The `extension/` folder inside the install directory contains the Manifest V3 extension (*InkVault — Send Tabs*, v2.2.1) for sending open story tabs and active browser sessions directly to InkVault.
 
 ## Desktop Reader Shortcuts
 
@@ -116,6 +116,9 @@ The `extension/` folder inside the install directory contains the Manifest V3 ex
 ---
 
 ## Changelog
+
+**v2.2.1** (2026-12-28)
+- **Complete Bilingual Windows Installer (English & German):** `InkVault-Setup.exe` now translates every step, hint, badge, and browser-extension setup instruction automatically based on your Windows system language, plus adds a manual `DE | EN` toggle right in the installer header.
 
 **v2.2.0** (2026-12-28)
 - **Offline Embedded Chapter & Spoiler Images (SpaceBattles, SV, QQ, AO3 & Extension):** FanFicFare downloads now enable `include_images=true`, and both AO3 official EPUBs and Browser-Extension imports download and embed chapter and spoiler images directly inside the EPUB for 100% offline viewing on PC, Android, and iOS.

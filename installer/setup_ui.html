@@ -105,9 +105,13 @@
 <div class="wrap">
   <div class="header">
     <img id="logo-img" alt="InkVault">
-    <div>
+    <div style="flex:1;min-width:0;">
       <h1>InkVault Setup</h1>
-      <p>AMOLED Webnovel &amp; Calibre EPUB Reader — Version 1.0.0</p>
+      <p id="setup-subtitle">AMOLED Webnovel &amp; E-Book Reader — Version 2.2.1</p>
+    </div>
+    <div style="display:flex;gap:4px;">
+      <button type="button" id="lang-de-btn" style="padding:4px 9px;font-size:11.5px;">DE</button>
+      <button type="button" id="lang-en-btn" style="padding:4px 9px;font-size:11.5px;">EN</button>
     </div>
   </div>
 
@@ -321,32 +325,105 @@ document.getElementById("launch-btn").addEventListener("click", async () => {
 
 window.addEventListener("pywebviewready", init);
 
-// Auto EN translation for non-German Windows systems
-if (!(navigator.language || "en").toLowerCase().startsWith("de")) {
-  const SETUP_EN = {
-    "Willkommen bei InkVault": "Welcome to InkVault",
-    "Weiter →": "Next →",
-    "← Zurück": "← Back",
-    "Jetzt installieren": "Install Now",
-    "Abbrechen": "Cancel",
-    "Fertigstellen & InkVault starten": "Finish & Launch InkVault",
-    "Zielordner": "Install Folder",
-    "Durchsuchen…": "Browse…",
-    "Bibliotheks-Modus": "Library Mode",
-    "Desktop-Verknüpfung erstellen": "Create Desktop Shortcut",
-    "Startmenü-Eintrag erstellen": "Create Start Menu Entry"
-  };
-  const applySetupEn = () => {
-    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+// Complete bilingual DE / EN layer (auto-detects Windows system language + manual DE/EN toggle)
+let setupLang = (navigator.language || "en").toLowerCase().startsWith("de") ? "de" : "en";
+const SETUP_EN = {
+  "Installationsordner": "Installation Folder",
+  "Wähle aus, wohin InkVault installiert werden soll. Kein Hintergrunddienst — schließt du die App, fährt alles sofort herunter.": "Choose where to install InkVault. No background service — when you close the app, everything shuts down immediately.",
+  "Durchsuchen...": "Browse...",
+  "Bibliotheks-Modus": "Library Mode",
+  "Du kannst später jederzeit direkt in InkVault zwischen Calibre und Eigenständig wechseln (inkl. Merge / Trennen).": "You can switch anytime inside InkVault between Calibre and Standalone mode (including merge & detach).",
+  "Mit Calibre-Bibliothek": "With Calibre Library",
+  "(nutzt bestehenden Calibre-Ordner)": "(uses your existing Calibre folder)",
+  "Eigenständige InkVault-Bibliothek": "Standalone InkVault Library",
+  "(komplett ohne Calibre)": "(completely without Calibre)",
+  "Gefunden": "Found",
+  "Nicht gefunden": "Not found",
+  "Windows-Standardbrowser": "Windows Default Browser",
+  "Verknüpfungen": "Shortcuts",
+  "Desktop-Verknüpfung erstellen": "Create Desktop Shortcut",
+  "Startmenü-Eintrag erstellen": "Create Start Menu Entry",
+  "Browser-Extension (optional, 100 % passiv)": "Browser Extension (optional, 100% passive)",
+  "Mit der": "With the",
+  "InkVault Browser-Extension": "InkVault Browser Extension",
+  "kannst du offene Story-Tabs (inkl. deiner eingeloggten Browser-Session, z. B. für SpaceBattles, AO3 oder Questionable Questing) mit 1 Klick als EPUB in deine Calibre-Bibliothek senden.": "you can send open story tabs (including your logged-in browser session, e.g. for SpaceBattles, AO3, or Questionable Questing) directly to InkVault as EPUB in 1 click.",
+  "Gefundene Browser auf diesem PC:": "Detected browsers on this PC:",
+  "Suche nach installierten Browsern...": "Searching for installed browsers...",
+  "Keine Chromium-Browser automatisch gefunden (du kannst den Ordner": "No Chromium browsers detected automatically (you can manually load the",
+  "später jederzeit manuell laden).": "folder anytime later).",
+  "Installiere InkVault...": "Installing InkVault...",
+  "Starte Installation...": "Starting installation...",
+  "Fehler bei der Installation": "Installation Error",
+  "✅ InkVault wurde erfolgreich installiert!": "✅ InkVault was installed successfully!",
+  "🧩 Browser-Extension einrichten (10 Sekunden)": "🧩 Set up Browser Extension (10 seconds)",
+  "Da moderne Browser (Opera GX / Chrome / Edge) automatisches Injizieren von lokalen Extensions aus Sicherheitsgründen blockieren, geht es so in 3 Klicks:": "Because modern browsers (Opera GX / Chrome / Edge) block automatic local extension injection for security reasons, setup takes just 3 clicks:",
+  "Klicke unten auf": "Click below on",
+  "„Browser-Erweiterungen öffnen & Pfad kopieren“": "\"Open Browser Extensions & Copy Path\"",
+  "Aktiviere oben rechts": "Enable in the top right",
+  "Entwicklermodus": "Developer mode",
+  "Entpackte Erweiterung laden": "Load unpacked",
+  "Füge den kopierten Pfad mit": "Paste the copied path with",
+  "Strg+V": "Ctrl+V",
+  "ein & bestätige": "& confirm",
+  "Ich habe die Extension geladen & sehe das InkVault-Icon im Browser": "I loaded the extension & can see the InkVault icon in my browser",
+  "📋 Pfad kopiert:": "📋 Path copied:",
+  "✅ Super! Die InkVault-Extension ist einsatzbereit.": "✅ Great! The InkVault extension is ready to use.",
+  "← Zurück": "← Back",
+  "Weiter →": "Next →",
+  "Installieren": "Install",
+  "Abgeschlossen": "Finished",
+  "✨ InkVault jetzt starten": "✨ Launch InkVault now"
+};
+
+function translateSetupStr(s) {
+  if (!s || typeof s !== "string") return s;
+  const t = s.trim();
+  if (!t) return s;
+  if (SETUP_EN[t]) return s.replace(t, SETUP_EN[t]);
+  let out = s;
+  out = out.replace(/^Schritt (\d+) von (\d+)$/, "Step $1 of $2");
+  out = out.replace(/^Installationsort:\s*(.+?)\s*\(inkl\. Deinstaller unter Windows → Apps & Features\)$/, "Install location: $1 (includes uninstaller in Windows → Apps & Features)");
+  out = out.replace(/^🚀\s*(.+?)\s+Erweiterungen öffnen & Pfad kopieren$/, "🚀 Open $1 Extensions & Copy Path");
+  return out;
+}
+
+let setupI18nBusy = false;
+function applySetupI18n() {
+  if (setupI18nBusy) return;
+  setupI18nBusy = true;
+  try {
+    document.documentElement.lang = setupLang;
+    document.getElementById("lang-de-btn")?.classList.toggle("primary", setupLang === "de");
+    document.getElementById("lang-en-btn")?.classList.toggle("primary", setupLang === "en");
+    const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode(n) {
+        const p = n.parentElement;
+        if (!p || p.closest("script, style, #inst-log")) return NodeFilter.FILTER_REJECT;
+        if (!n.nodeValue || !n.nodeValue.trim()) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
     let n;
     while ((n = w.nextNode())) {
-      const t = (n.nodeValue || "").trim();
-      if (t && SETUP_EN[t]) n.nodeValue = n.nodeValue.replace(t, SETUP_EN[t]);
+      if (setupLang === "en") {
+        if (n._origDe === undefined) n._origDe = n.nodeValue;
+        const tr = translateSetupStr(n._origDe);
+        if (tr !== n.nodeValue) n.nodeValue = tr;
+      } else if (n._origDe !== undefined && n.nodeValue !== n._origDe) {
+        n.nodeValue = n._origDe;
+      }
     }
-  };
-  applySetupEn();
-  new MutationObserver(() => requestAnimationFrame(applySetupEn)).observe(document.body, { childList: true, subtree: true, characterData: true });
+  } finally {
+    setupI18nBusy = false;
+  }
 }
+
+document.getElementById("lang-de-btn")?.addEventListener("click", () => { setupLang = "de"; applySetupI18n(); });
+document.getElementById("lang-en-btn")?.addEventListener("click", () => { setupLang = "en"; applySetupI18n(); });
+applySetupI18n();
+new MutationObserver(() => {
+  if (!setupI18nBusy && setupLang === "en") requestAnimationFrame(applySetupI18n);
+}).observe(document.body, { childList: true, subtree: true, characterData: true });
 </script>
 </body>
 </html>
