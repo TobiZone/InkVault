@@ -277,6 +277,7 @@
   .empty-state { text-align: center; color: var(--muted); padding: 64px 20px; font-size: 15px; }
 
   /* ==================== READER VIEW ==================== */
+  html, body, #reader-view, #chapters-container { overflow-anchor: none; }
   #reader-view { min-height: 100vh; transition: opacity 0.25s ease; }
   #reader-view.fading { opacity: 0.2; }
 
@@ -341,6 +342,29 @@
     overflow: hidden;
     position: relative;
     box-sizing: border-box;
+    perspective: 1600px;
+    perspective-origin: 50% 50%;
+  }
+  .paged-flip-layer {
+    position: absolute;
+    top: 64px; bottom: 52px; left: var(--reader-padding); right: var(--reader-padding);
+    pointer-events: none; z-index: 25;
+    perspective: 1600px;
+    overflow: hidden;
+  }
+  .paged-flip-leaf {
+    position: absolute; top: 0; bottom: 0;
+    transform-style: preserve-3d;
+    background: var(--bg);
+    box-shadow: 0 0 34px rgba(0, 0, 0, 0.55);
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    will-change: transform, opacity;
+  }
+  .paged-flip-leaf::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(90deg, rgba(0,0,0,0.28), transparent 28%, transparent 72%, rgba(0,0,0,0.22));
+    pointer-events: none;
   }
   #reader-view.paged-mode.paged-2 .reader-stage::after {
     content: "";
@@ -393,6 +417,9 @@
   }
   .paged-footer > * { pointer-events: auto; }
   .mode-grid {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
+  }
+  .anim-grid {
     display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
   }
   .mode-btn {
@@ -884,6 +911,13 @@
       <div class="top-menu-wrap">
         <button id="top-menu-btn" class="btn" title="Online-Katalog, Kapitel-Updates, Hilfe & mehr">☰ Menü ▾</button>
         <div id="top-menu-dropdown" class="top-menu-dropdown hidden">
+          <button id="menu-reader-settings-btn" class="top-menu-item">
+            <span class="top-menu-item-icon">🎨</span>
+            <span class="top-menu-item-text">
+              <span class="top-menu-item-title">Lese-Einstellungen</span>
+              <span class="top-menu-item-sub">Themes, Schrift, Buch-Ansicht &amp; 3D-Blättern</span>
+            </span>
+          </button>
           <button id="open-catalog-btn" class="top-menu-item">
             <span class="top-menu-item-icon">🌐</span>
             <span class="top-menu-item-text">
@@ -1031,6 +1065,7 @@
     </div>
 
     <div id="chapters-container"></div>
+    <div id="paged-flip-layer" class="paged-flip-layer"></div>
 
     <div id="bottom-sentinel" class="sentinel-bar">
       <span id="bottom-status">Lade Kapitel...</span>
@@ -1211,7 +1246,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v1.9.16</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v2.0.0</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -1753,8 +1788,17 @@
       <div class="setting-label"><span>Leseansicht</span></div>
       <div class="mode-grid" id="reading-mode-grid">
         <button type="button" class="mode-btn" data-reading-mode="scroll">📜 Scrollen</button>
+        <button type="button" class="mode-btn" data-reading-mode="auto">📖 Auto (1/2)</button>
         <button type="button" class="mode-btn" data-reading-mode="paged1">📄 1 Seite</button>
         <button type="button" class="mode-btn" data-reading-mode="paged2">📖 2 Seiten</button>
+      </div>
+    </div>
+    <div class="setting-group hidden" id="group-page-anim">
+      <div class="setting-label"><span>Blätter-Animation</span></div>
+      <div class="anim-grid" id="page-anim-grid">
+        <button type="button" class="mode-btn" data-page-anim="3d">✨ 3D-Buch</button>
+        <button type="button" class="mode-btn" data-page-anim="slide">↔ Gleiten</button>
+        <button type="button" class="mode-btn" data-page-anim="none">⚡ Aus</button>
       </div>
     </div>
     <div class="setting-group" id="group-autoscroll-speed">
@@ -1800,7 +1844,7 @@
 
 <script>
 (() => {
-  const MAX_DOM_CHAPTERS = 6;
+  const MAX_DOM_CHAPTERS = 10;
   let allBooks = [];
   let coverBust = Date.now();
   let customCollections = ["Leseliste", "Pausiert", "Re-Read"];
@@ -1827,6 +1871,7 @@
     ttsVoice: "",
     autoScrollSpeed: 40,
     readingMode: "scroll",
+    pageFlipAnim: "3d",
     autoFlipSeconds: 45
   };
   let settings = { ...DEFAULT_SETTINGS };
@@ -1985,11 +2030,16 @@
     document.getElementById("set-bionic-reading").checked = !!settings.bionicReading;
 
     const rMode = settings.readingMode || "scroll";
-    const paged = rMode === "paged1" || rMode === "paged2";
+    const paged = rMode === "auto" || rMode === "paged1" || rMode === "paged2";
+    const pAnim = settings.pageFlipAnim || "3d";
     document.getElementById("group-autoscroll-speed")?.classList.toggle("hidden", paged);
     document.getElementById("group-autoflip-sec")?.classList.toggle("hidden", !paged);
+    document.getElementById("group-page-anim")?.classList.toggle("hidden", !paged);
     document.querySelectorAll("#reading-mode-grid .mode-btn").forEach(btn => {
       btn.classList.toggle("active", btn.dataset.readingMode === rMode);
+    });
+    document.querySelectorAll("#page-anim-grid .mode-btn").forEach(btn => {
+      btn.classList.toggle("active", btn.dataset.pageAnim === pAnim);
     });
     const asBtn = document.getElementById("autoscroll-toggle-btn");
     if (asBtn && !autoScrollActive) {
@@ -2507,7 +2557,15 @@
   }
 
   function isPagedMode() {
-    return settings.readingMode === "paged1" || settings.readingMode === "paged2";
+    const m = settings.readingMode || "scroll";
+    return m === "auto" || m === "paged1" || m === "paged2";
+  }
+
+  function shouldUseTwoCols() {
+    const m = settings.readingMode || "scroll";
+    if (m === "paged2") return window.innerWidth >= 760;
+    if (m === "auto") return window.innerWidth >= 900 && window.innerWidth > window.innerHeight;
+    return false;
   }
 
   const pagedState = {
@@ -2521,7 +2579,7 @@
 
   function applyPagedModeClasses() {
     const paged = isPagedMode();
-    const twoCol = settings.readingMode === "paged2" && window.innerWidth >= 760;
+    const twoCol = shouldUseTwoCols();
     document.body.classList.toggle("paged-reading", Boolean(currentBook && paged));
     readerView.classList.toggle("paged-mode", Boolean(currentBook && paged));
     readerView.classList.toggle("paged-2", Boolean(currentBook && twoCol));
@@ -2601,7 +2659,7 @@
     const padL = parseFloat(cs.paddingLeft) || 0;
     const padR = parseFloat(cs.paddingRight) || 0;
     const availW = Math.max(260, Math.floor(stage.clientWidth - padL - padR));
-    const twoCol = settings.readingMode === "paged2" && window.innerWidth >= 760;
+    const twoCol = shouldUseTwoCols();
     const gap = twoCol ? 56 : 48;
     let exactW = availW;
     let colW = availW;
@@ -2648,24 +2706,65 @@
     pagedRelayoutTimer = setTimeout(() => layoutPagedBook(prevRatio), 45);
   }
 
+  function playDesktop3DFlip(dir) {
+    const layer = document.getElementById("paged-flip-layer");
+    if (!layer) return;
+    layer.innerHTML = "";
+    const twoCol = pagedState.colsPerSpread === 2;
+    const leaf = document.createElement("div");
+    leaf.className = "paged-flip-leaf";
+    if (twoCol) {
+      leaf.style.width = "50%";
+      leaf.style.left = dir > 0 ? "50%" : "0%";
+      leaf.style.transformOrigin = dir > 0 ? "left center" : "right center";
+    } else {
+      leaf.style.width = "100%";
+      leaf.style.left = "0%";
+      leaf.style.transformOrigin = dir > 0 ? "left center" : "right center";
+    }
+    leaf.style.opacity = "0.94";
+    leaf.style.transform = dir > 0 ? "rotateY(0deg)" : (twoCol ? "rotateY(0deg)" : "rotateY(-110deg)");
+    leaf.style.transition = "transform 0.30s cubic-bezier(0.32, 0.08, 0.24, 1), opacity 0.30s ease";
+    layer.appendChild(leaf);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        leaf.style.transform = dir > 0
+          ? (twoCol ? "rotateY(-175deg)" : "rotateY(-108deg)")
+          : (twoCol ? "rotateY(175deg)" : "rotateY(0deg)");
+        leaf.style.opacity = "0";
+      });
+    });
+    setTimeout(() => { if (leaf.parentNode === layer) leaf.remove(); }, 320);
+  }
+
   async function flipPage(delta) {
     if (!currentBook || !isPagedMode()) return false;
+    const anim = settings.pageFlipAnim || "3d";
     const nextP = pagedState.page + delta;
     if (nextP >= 0 && nextP < pagedState.totalPages) {
+      if (anim === "none" || anim === "3d") {
+        chaptersContainer.style.transition = "none";
+      }
+      if (anim === "3d") playDesktop3DFlip(delta);
       pagedState.page = nextP;
       applyPagedTransform();
+      if (anim === "none" || anim === "3d") {
+        requestAnimationFrame(() => { chaptersContainer.style.transition = ""; });
+      }
       if (autoScrollActive && isPagedMode()) resetAutoFlipCountdown();
       clearTimeout(saveTimer);
       saveTimer = setTimeout(saveProgressNow, 450);
       return true;
     }
     if (delta > 0 && activeChapterIdx < currentBook.totalChapters - 1) {
+      if (anim === "3d") playDesktop3DFlip(1);
       await jumpToChapter(activeChapterIdx + 1, 0);
       if (autoScrollActive && isPagedMode()) resetAutoFlipCountdown();
       saveProgressNow();
       return true;
     }
     if (delta < 0 && activeChapterIdx > 0) {
+      if (anim === "3d") playDesktop3DFlip(-1);
       await jumpToChapter(activeChapterIdx - 1, -1);
       if (autoScrollActive && isPagedMode()) resetAutoFlipCountdown();
       saveProgressNow();
@@ -2751,14 +2850,34 @@
       const el = createChapterElement(chData);
       chaptersContainer.appendChild(el);
       loadedIndices.push(nextIdx);
-      while (loadedIndices.length > MAX_DOM_CHAPTERS) {
-        const firstEl = chaptersContainer.firstElementChild;
-        const h = firstEl ? firstEl.offsetHeight + 56 : 0;
-        if (firstEl) firstEl.remove();
-        loadedIndices.shift();
-        if (h > 0) window.scrollBy(0, -h);
+
+      if (loadedIndices.length > MAX_DOM_CHAPTERS) {
+        const removeCount = loadedIndices.length - MAX_DOM_CHAPTERS;
+        const blocks = Array.from(chaptersContainer.querySelectorAll(".chapter-block"));
+        const toRemove = new Set(blocks.slice(0, removeCount));
+        // Pin the currently visible chapter block that will remain in DOM
+        const anchorEl = blocks.find(b => !toRemove.has(b) && b.getBoundingClientRect().bottom > 80)
+          || blocks.find(b => !toRemove.has(b));
+        const anchorTopBefore = anchorEl ? anchorEl.getBoundingClientRect().top : null;
+
+        while (loadedIndices.length > MAX_DOM_CHAPTERS) {
+          const firstEl = chaptersContainer.firstElementChild;
+          if (firstEl) firstEl.remove();
+          loadedIndices.shift();
+        }
+        topSentinel.classList.toggle("hidden", loadedIndices[0] <= 0);
+
+        if (anchorEl && anchorEl.isConnected && anchorTopBefore !== null) {
+          const shift = anchorEl.getBoundingClientRect().top - anchorTopBefore;
+          if (Math.abs(shift) >= 0.5) {
+            justJumpedUntil = Date.now() + 350;
+            window.scrollBy(0, shift);
+            lastScrollY = window.scrollY;
+          }
+        }
+      } else {
+        topSentinel.classList.toggle("hidden", loadedIndices[0] <= 0);
       }
-      topSentinel.classList.toggle("hidden", loadedIndices[0] <= 0);
       updateBottomSentinel();
     } finally {
       loadingNext = false;
@@ -2773,16 +2892,26 @@
     try {
       const chData = await fetchChapter(prevIdx);
       const el = createChapterElement(chData);
-      const beforeH = document.documentElement.scrollHeight;
+      const blocks = Array.from(chaptersContainer.querySelectorAll(".chapter-block"));
+      const anchorEl = blocks.find(b => b.getBoundingClientRect().bottom > 80) || blocks[0];
+      const anchorTopBefore = anchorEl ? anchorEl.getBoundingClientRect().top : null;
+
       chaptersContainer.insertBefore(el, chaptersContainer.firstChild);
       loadedIndices.unshift(prevIdx);
-      const delta = document.documentElement.scrollHeight - beforeH;
-      if (delta > 0) window.scrollBy(0, delta);
       while (loadedIndices.length > MAX_DOM_CHAPTERS) {
         chaptersContainer.lastElementChild?.remove();
         loadedIndices.pop();
       }
       topSentinel.classList.toggle("hidden", loadedIndices[0] <= 0);
+
+      if (anchorEl && anchorEl.isConnected && anchorTopBefore !== null) {
+        const shift = anchorEl.getBoundingClientRect().top - anchorTopBefore;
+        if (Math.abs(shift) >= 0.5) {
+          justJumpedUntil = Date.now() + 350;
+          window.scrollBy(0, shift);
+          lastScrollY = window.scrollY;
+        }
+      }
       updateBottomSentinel();
     } finally {
       loadingPrev = false;
@@ -3626,9 +3755,22 @@
         setupObservers();
         await jumpToChapter(savedPos.idx, savedPos.ratio);
       }
-      const labels = { scroll: "Scrollen", paged1: "Blättern (1 Seite)", paged2: "Blättern (2 Seiten)" };
+      const labels = { scroll: "Scrollen", auto: "Auto (1/2 Seiten)", paged1: "Blättern (1 Seite)", paged2: "Blättern (2 Seiten)" };
       showToast(`Leseansicht: ${labels[nextMode] || nextMode}`);
     });
+  });
+  document.querySelectorAll("#page-anim-grid .mode-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      settings.pageFlipAnim = btn.dataset.pageAnim || "3d";
+      applySettings();
+      persistSettings();
+      const labels = { "3d": "3D-Buch", slide: "Gleiten", none: "Aus" };
+      showToast(`Blätter-Animation: ${labels[settings.pageFlipAnim] || settings.pageFlipAnim}`);
+    });
+  });
+  document.getElementById("menu-reader-settings-btn")?.addEventListener("click", () => {
+    document.getElementById("top-menu-dropdown")?.classList.add("hidden");
+    openDrawer(settingsDrawer);
   });
   document.getElementById("set-bionic-reading").addEventListener("change", e => {
     settings.bionicReading = !!e.target.checked;
@@ -3777,6 +3919,13 @@
       title: "☰ Hauptmenü — jetzt anklicken!",
       desc: "Klicke jetzt direkt auf „☰ Menü ▾“ (oder unten auf „Weiter“), um die weiteren Funktionen kennenzulernen!",
       interactiveClick: true
+    },
+    {
+      sel: "#menu-reader-settings-btn",
+      title: "🎨 Lese-Einstellungen (auch ohne Buch)",
+      desc: "Hier stellst du jederzeit Themes (AMOLED, Dark, Sepia, Hell), Schriftart, Abstände, die neue Buch-Blätter-Ansicht (Auto / 1 / 2 Seiten + 3D-Umblättern) sowie Auto-Scroll & Auto-Blättern ein – ganz ohne vorher ein Buch zu öffnen.",
+      keepMenuOpen: true,
+      preferSide: "left"
     },
     {
       sel: "#open-catalog-btn",

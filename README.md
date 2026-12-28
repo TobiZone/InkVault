@@ -6,7 +6,7 @@
 
 <p align="center">
   Ein schlichter AMOLED-Reader für Webnovels und E-Books – für Windows, macOS, Android und iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v1.9.16)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v2.0.0)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>iOS / Web-App öffnen</strong></a>
 </p>
@@ -32,7 +32,7 @@ Ich wollte einen Reader, der bei langen Webnovels (1.000+ Kapitel) nicht laggt, 
 ## Was drin ist
 
 **Lesen & Navigation**
-- **Infinite Scroll mit kleinem RAM-Fenster:** Kapitel laden beim Scrollen automatisch nach, im DOM bleiben aber immer nur maximal 6 Kapitel gleichzeitig.
+- **Infinite Scroll mit kleinem RAM-Fenster:** Kapitel laden beim Scrollen automatisch nach, im DOM bleiben aber immer nur maximal 10 Kapitel gleichzeitig (mit pixelgenauem Anker-Pinning ohne Scroll-Sprünge).
 - **Nahtloser Band-Wechsel:** Am Ende eines Serien-Bands gibt es unten einen Button, um direkt zum nächsten Teil zu springen, ohne die App neu zu laden.
 - **Volltextsuche (`Strg+K`):** Durchsucht das komplette Buch über alle Kapitel. Treffer werden in einer Seitenleiste pro Kapitel angezeigt, im Text markiert und lassen sich per `◀ / ▶` durchsteppen (`✕` räumt die Markierungen wieder weg).
 - **Zen-Modus, Lesezeichen & Text-Markierungen:** Randloses Vollbild per `F`, Lesezeichen inkl. Notiz per `B`, farbige Text-Markierungen (5 Farben + Notiz) direkt im Kapitel sowie 4 Themes (AMOLED, Dark, Sepia, Hell).
@@ -110,7 +110,7 @@ Ohne Cloud und ohne Account – läuft komplett im eigenen Heimnetz und ist stan
 
 ## Browser-Extension (Desktop)
 
-Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v1.9.16). Sie verbindet deinen Browser nahtlos mit InkVault.
+Im Installationsordner liegt unter `extension/` eine Manifest-V3-Extension (*InkVault — Send Tabs*, v2.0.0). Sie verbindet deinen Browser nahtlos mit InkVault.
 
 Damit lassen sich offene Story-Tabs inklusive der eigenen Browser-Session an InkVault schicken – mit Live-Verbindungsstatus, Tab-Suche, Plattform-Badges (`AO3`, `SB`, `SV`, `QQ`, `RR`, `FFN`, `Reddit` u. a.), Quick-Select (*„Nur Story-Tabs“*), Duplikat-Erkennung inkl. 1-Klick-*„↻ Neue Kapitel“*-Button, Live-Fortschritt beim Sofort-Import oder direktem HTML-Capture.
 
@@ -172,6 +172,13 @@ python -m PyInstaller --noconfirm --clean --noconsole --onefile --name InkVault-
 </details>
 
 ## Changelog
+
+**v2.0.0** (2026-12-28)
+- **Endlos-Scrollen auf Handy & Tablet (Mobile & Web-App):** Im Scroll-Modus lädt InkVault Mobile jetzt wie auf dem Desktop automatisch das nächste (und vorherige) Kapitel nahtlos nach – ohne je das Menü für den Kapitelwechsel öffnen zu müssen.
+- **Kein Scroll-Sprung mehr nach langem Lesen (Desktop & Mobile):** Durch `overflow-anchor: none`, pixelgenaues Element-Anker-Pinning beim Entladen alter Kapitel und ein größeres RAM-Fenster (`MAX_DOM_CHAPTERS = 10` auf Desktop, `6` auf Mobile) bleibt deine gelesene Zeile auch nach Stunden am Stück exakt stehen.
+- **3D-Blätter-Animation & Auto-Modus (1/2 Seiten):** Neue wählbare Blätter-Animation (**3D-Buch** mit Falz-Schatten, **Gleiten** oder **Aus**) sowie der **Auto (1/2)**-Lesemodus, der im Hochformat automatisch 1 Seite und im Querformat / auf breiten Tablets automatisch 2 Seiten wie ein aufgeschlagenes Buch anzeigt.
+- **Hochkant- & Querformat-Optimierung für Handy & Tablet:** Kompakte Leisten im Querformat, Notch-/Kamera-Safe-Area links/rechts und ein dynamisches Bibliotheks-Grid (2 bis 5 Spalten je nach Breite und Ausrichtung) ohne Neuladen beim Drehen.
+- **Lese-Einstellungen direkt im Hauptmenü (Desktop & Mobile):** Alle Lese-Einstellungen (Themes, Schriftart, Abstände, Buch-Ansicht, 3D-Blättern, Auto-Scroll/Auto-Blättern) lassen sich jetzt direkt aus der Bibliothek öffnen, ohne vorher ein Buch zu starten – inklusive aktualisierter Spotlight-Tour.
 
 **v1.9.16** (2026-12-25)
 - **Fix für Android-APK In-Place-Updates:** In der nativen Android-App wird der PWA-Service-Worker (`sw.js`) nicht mehr registriert (und bestehende Worker/Caches automatisch bereinigt), damit kein Hintergrund-Worker das Drüberinstallieren neuer APKs ausbremst oder alte App-Oberflächen aus dem Cache liefert.

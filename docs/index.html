@@ -158,12 +158,13 @@
   .nav-btn.active { color: var(--accent); }
 
   /* READER VIEW */
+  html, body, #reader-view, #reader-stage { overflow-anchor: none; }
   #reader-view { min-height: 100vh; }
   .reader-topbar {
     position: fixed; top: 0; left: 0; right: 0; z-index: 50;
     background: var(--topbar-bg); backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--border);
-    padding: max(8px, env(safe-area-inset-top)) 10px 8px;
+    padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 8px max(10px, env(safe-area-inset-left));
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
     transition: transform 0.2s ease;
   }
@@ -174,7 +175,7 @@
 
   .reader-stage {
     max-width: var(--reader-width, 740px); margin: 0 auto;
-    padding: calc(68px + env(safe-area-inset-top)) var(--reader-pad, 18px) calc(120px + env(safe-area-inset-bottom));
+    padding: calc(68px + env(safe-area-inset-top)) max(var(--reader-pad, 18px), env(safe-area-inset-right)) calc(120px + env(safe-area-inset-bottom)) max(var(--reader-pad, 18px), env(safe-area-inset-left));
     font-family: var(--reader-font, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
     font-size: var(--reader-fs, 18px);
     line-height: var(--reader-lh, 1.72);
@@ -184,27 +185,63 @@
     font-weight: var(--reader-fw, 400);
     word-break: break-word;
   }
+  .mob-ch-block { margin-bottom: 44px; }
+  .mob-ch-divider {
+    text-align: center; margin: 18px 0 22px; padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+    color: var(--accent); font-size: 12.5px; font-weight: 700;
+    font-family: system-ui, -apple-system, sans-serif;
+  }
+  .mob-sentinel {
+    text-align: center; color: var(--muted); font-size: 12px;
+    padding: 14px 12px; font-family: system-ui, -apple-system, sans-serif;
+  }
   .reader-stage img { max-width: 100%; height: auto; border-radius: 6px; }
   .reader-stage p { margin: 0 0 var(--reader-pgap, 0.95em); }
   .reader-stage div + div { margin-top: var(--reader-pgap, 0.95em); }
   .reader-stage h1, .reader-stage h2, .reader-stage h3 { line-height: 1.3; margin: 1.2em 0 0.6em; }
 
-  /* PAGED BOOK READING MODE (MOBILE) */
+  /* PAGED BOOK READING MODE (MOBILE & TABLET) */
   body.paged-reading { overflow: hidden; height: 100dvh; }
   #reader-view.paged-mode { height: 100dvh; overflow: hidden; position: relative; }
+  #reader-view.paged-mode .mob-sentinel { display: none !important; }
+  #reader-view.paged-mode .mob-ch-block { margin-bottom: 0; }
+  #reader-view.paged-mode .mob-ch-divider { margin: 0 0 12px; padding-bottom: 6px; break-after: avoid; -webkit-column-break-after: avoid; }
   #reader-view.paged-mode .reader-stage-wrap {
     height: 100dvh; width: 100%;
     max-width: var(--paged-stage-width, 780px);
     margin: 0 auto;
-    padding: calc(58px + env(safe-area-inset-top)) var(--reader-pad, 18px) calc(56px + env(safe-area-inset-bottom));
+    padding: calc(56px + env(safe-area-inset-top)) max(var(--reader-pad, 18px), env(safe-area-inset-right)) calc(54px + env(safe-area-inset-bottom)) max(var(--reader-pad, 18px), env(safe-area-inset-left));
     overflow: hidden; position: relative; box-sizing: border-box;
+    perspective: 1400px;
   }
   #reader-view.paged-mode.paged-2 .reader-stage-wrap::after {
     content: ""; position: absolute;
-    top: calc(58px + env(safe-area-inset-top)); bottom: calc(56px + env(safe-area-inset-bottom));
+    top: calc(56px + env(safe-area-inset-top)); bottom: calc(54px + env(safe-area-inset-bottom));
     left: 50%; width: 1px; transform: translateX(-50%);
     background: linear-gradient(180deg, transparent, var(--border) 10%, var(--border) 90%, transparent);
     box-shadow: 0 0 14px rgba(0,0,0,0.4); pointer-events: none; z-index: 4;
+  }
+  .mob-flip-layer {
+    position: absolute;
+    top: calc(56px + env(safe-area-inset-top)); bottom: calc(54px + env(safe-area-inset-bottom));
+    left: max(var(--reader-pad, 18px), env(safe-area-inset-left));
+    right: max(var(--reader-pad, 18px), env(safe-area-inset-right));
+    pointer-events: none; z-index: 25; perspective: 1400px; overflow: hidden;
+  }
+  .mob-flip-leaf {
+    position: absolute; top: 0; bottom: 0;
+    transform-style: preserve-3d;
+    background: var(--bg);
+    box-shadow: 0 0 28px rgba(0,0,0,0.55);
+    border-left: 1px solid var(--border);
+    border-right: 1px solid var(--border);
+    will-change: transform, opacity;
+  }
+  .mob-flip-leaf::after {
+    content: ""; position: absolute; inset: 0;
+    background: linear-gradient(90deg, rgba(0,0,0,0.26), transparent 28%, transparent 72%, rgba(0,0,0,0.2));
+    pointer-events: none;
   }
   #reader-view.paged-mode .reader-stage {
     max-width: none; margin: 0; padding: 0;
@@ -216,13 +253,50 @@
     max-height: calc(100dvh - 150px); object-fit: contain;
     break-inside: avoid; -webkit-column-break-inside: avoid;
   }
-  .mode-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .mode-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .anim-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .mode-btn {
     padding: 8px 6px; border-radius: 8px; border: 1px solid var(--border);
     background: var(--surface-2); color: var(--text); font-size: 12px;
     cursor: pointer; text-align: center;
   }
   .mode-btn.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+  /* PORTRAIT / LANDSCAPE & TABLET RESPONSIVE LAYOUT */
+  @media (min-width: 540px) {
+    .book-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  }
+  @media (min-width: 720px) {
+    .book-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+  }
+  @media (min-width: 960px) {
+    .book-grid { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }
+  }
+  @media (orientation: landscape) {
+    .lib-header, .search-row, .filter-pills, .book-grid, .continue-card {
+      padding-left: max(14px, env(safe-area-inset-left));
+      padding-right: max(14px, env(safe-area-inset-right));
+    }
+  }
+  @media (orientation: landscape) and (max-height: 540px) {
+    .reader-topbar {
+      padding: max(4px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) 4px max(12px, env(safe-area-inset-left));
+    }
+    .reader-book-title { font-size: 12px; }
+    .reader-ch-title { font-size: 10px; }
+    .chapter-nav-bar {
+      padding: 4px max(12px, env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+    }
+    #reader-view.paged-mode .reader-stage-wrap {
+      padding-top: calc(44px + env(safe-area-inset-top));
+      padding-bottom: calc(42px + env(safe-area-inset-bottom));
+    }
+    .mob-flip-layer {
+      top: calc(44px + env(safe-area-inset-top));
+      bottom: calc(42px + env(safe-area-inset-bottom));
+    }
+    .modal-card { max-height: 94dvh; }
+  }
   .bionic-lead { font-weight: 700; }
   .reader-stage mark.search-hit { background: rgba(251,191,36,0.35); color: inherit; border-radius: 3px; padding: 0 2px; }
   .reader-stage mark.search-hit.current { background: #f59e0b; color: #000; }
@@ -455,8 +529,9 @@
   <div class="bottom-nav">
     <button class="nav-btn active" id="nav-lib-btn"><span class="ico">📚</span>Bibliothek</button>
     <button class="nav-btn" id="nav-import-btn"><span class="ico">📂</span>Import</button>
-    <button class="nav-btn" id="nav-sync-btn"><span class="ico">⇄</span>WLAN-Sync</button>
-    <button class="nav-btn" id="nav-info-btn"><span class="ico">❓</span>Anleitung</button>
+    <button class="nav-btn" id="nav-sync-btn"><span class="ico">⇄</span>Sync</button>
+    <button class="nav-btn" id="nav-settings-btn"><span class="ico">🎨</span>Lesen</button>
+    <button class="nav-btn" id="nav-info-btn"><span class="ico">❓</span>Hilfe</button>
   </div>
 </div>
 
@@ -478,7 +553,10 @@
   </div>
 
   <div id="reader-stage-wrap" class="reader-stage-wrap">
+    <div id="mob-top-sentinel" class="mob-sentinel hidden"></div>
     <div id="reader-stage" class="reader-stage"></div>
+    <div id="mob-bottom-sentinel" class="mob-sentinel hidden"></div>
+    <div id="mob-flip-layer" class="mob-flip-layer"></div>
   </div>
 
   <!-- FLOATING HIGHLIGHT BAR -->
@@ -621,7 +699,7 @@
       <div class="info-box">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
           <strong>📊 Deine Mobile-Lesestatistik</strong>
-          <span style="font-size:11px;font-family:monospace;">v1.9.16</span>
+          <span style="font-size:11px;font-family:monospace;">v2.0.0</span>
         </div>
         <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;">
           <div style="background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:7px 4px;"><div id="mob-stat-books" style="font-weight:800;color:var(--accent);font-size:15px;">0</div><div style="font-size:10px;">Bücher</div></div>
@@ -885,8 +963,17 @@
         <div style="font-size:12px;color:var(--muted);margin-bottom:5px;">Leseansicht</div>
         <div class="mode-grid" id="mob-reading-mode-grid">
           <button type="button" class="mode-btn" data-reading-mode="scroll">📜 Scrollen</button>
+          <button type="button" class="mode-btn" data-reading-mode="auto">📖 Auto (1/2)</button>
           <button type="button" class="mode-btn" data-reading-mode="paged1">📄 1 Seite</button>
           <button type="button" class="mode-btn" data-reading-mode="paged2">📖 2 Seiten</button>
+        </div>
+      </div>
+      <div id="mob-group-anim" class="hidden">
+        <div style="font-size:12px;color:var(--muted);margin-bottom:5px;">Blätter-Animation</div>
+        <div class="anim-grid" id="mob-page-anim-grid">
+          <button type="button" class="mode-btn" data-page-anim="3d">✨ 3D-Buch</button>
+          <button type="button" class="mode-btn" data-page-anim="slide">↔ Gleiten</button>
+          <button type="button" class="mode-btn" data-page-anim="none">⚡ Aus</button>
         </div>
       </div>
       <div id="mob-group-as">
@@ -1054,6 +1141,7 @@
     bionicReading: false,
     autoScrollSpeed: 40,
     readingMode: "scroll",
+    pageFlipAnim: "3d",
     autoFlipSeconds: 45,
     ttsRate: 1.0,
     ttsVoice: ""
@@ -1185,11 +1273,16 @@
     document.getElementById("mob-af-val").textContent = afSec + " Sek.";
     document.getElementById("mob-bionic-check").checked = !!s.bionicReading;
     const rMode = s.readingMode || "scroll";
-    const paged = rMode === "paged1" || rMode === "paged2";
+    const paged = rMode === "auto" || rMode === "paged1" || rMode === "paged2";
+    const pAnim = s.pageFlipAnim || "3d";
     document.getElementById("mob-group-as")?.classList.toggle("hidden", paged);
     document.getElementById("mob-group-autoflip")?.classList.toggle("hidden", !paged);
+    document.getElementById("mob-group-anim")?.classList.toggle("hidden", !paged);
     document.querySelectorAll("#mob-reading-mode-grid .mode-btn").forEach(b => {
       b.classList.toggle("active", b.dataset.readingMode === rMode);
+    });
+    document.querySelectorAll("#mob-page-anim-grid .mode-btn").forEach(b => {
+      b.classList.toggle("active", b.dataset.pageAnim === pAnim);
     });
     const rateEl = document.getElementById("mob-tts-rate");
     if (rateEl) { rateEl.value = s.ttsRate || 1.0; document.getElementById("mob-tts-rate-val").textContent = Number(s.ttsRate || 1.0).toFixed(1) + "x"; }
@@ -2032,14 +2125,20 @@
 
   function isMobPagedMode() {
     const m = APP_STATE.settings.readingMode || "scroll";
-    return m === "paged1" || m === "paged2";
+    return m === "auto" || m === "paged1" || m === "paged2";
+  }
+  function shouldMobUseTwoCols() {
+    const m = APP_STATE.settings.readingMode || "scroll";
+    if (m === "paged2") return window.innerWidth >= 600;
+    if (m === "auto") return window.innerWidth >= 600 && window.innerWidth > window.innerHeight;
+    return false;
   }
   const mobPaged = { page: 0, totalPages: 1, gap: 36, spreadStep: 360, colsPerSpread: 1 };
   let mobPagedTimer = null;
 
   function applyMobPagedClasses() {
     const paged = isMobPagedMode();
-    const twoCol = APP_STATE.settings.readingMode === "paged2" && window.innerWidth >= 680;
+    const twoCol = shouldMobUseTwoCols();
     const rv = document.getElementById("reader-view");
     const stage = document.getElementById("reader-stage");
     document.body.classList.toggle("paged-reading", Boolean(currentBook && paged));
@@ -2089,7 +2188,7 @@
     const padL = parseFloat(cs.paddingLeft) || 0;
     const padR = parseFloat(cs.paddingRight) || 0;
     const availW = Math.max(240, Math.floor(wrap.clientWidth - padL - padR));
-    const twoCol = APP_STATE.settings.readingMode === "paged2" && window.innerWidth >= 680;
+    const twoCol = shouldMobUseTwoCols();
     const gap = twoCol ? 44 : 32;
     let exactW = availW, colW = availW;
     if (twoCol) {
@@ -2126,22 +2225,60 @@
     mobPagedTimer = setTimeout(() => layoutMobPaged(ratio), 50);
   }
 
+  function playMob3DFlip(dir) {
+    const layer = document.getElementById("mob-flip-layer");
+    if (!layer) return;
+    layer.innerHTML = "";
+    const twoCol = mobPaged.colsPerSpread === 2;
+    const leaf = document.createElement("div");
+    leaf.className = "mob-flip-leaf";
+    if (twoCol) {
+      leaf.style.width = "50%";
+      leaf.style.left = dir > 0 ? "50%" : "0%";
+      leaf.style.transformOrigin = dir > 0 ? "left center" : "right center";
+    } else {
+      leaf.style.width = "100%";
+      leaf.style.left = "0%";
+      leaf.style.transformOrigin = dir > 0 ? "left center" : "right center";
+    }
+    leaf.style.opacity = "0.94";
+    leaf.style.transform = dir > 0 ? "rotateY(0deg)" : (twoCol ? "rotateY(0deg)" : "rotateY(-110deg)");
+    leaf.style.transition = "transform 0.30s cubic-bezier(0.32, 0.08, 0.24, 1), opacity 0.30s ease";
+    layer.appendChild(leaf);
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        leaf.style.transform = dir > 0
+          ? (twoCol ? "rotateY(-175deg)" : "rotateY(-108deg)")
+          : (twoCol ? "rotateY(175deg)" : "rotateY(0deg)");
+        leaf.style.opacity = "0";
+      });
+    });
+    setTimeout(() => { if (leaf.parentNode === layer) leaf.remove(); }, 320);
+  }
+
   function flipMobPage(delta) {
     if (!currentBook || !isMobPagedMode()) return false;
+    const anim = APP_STATE.settings.pageFlipAnim || "3d";
+    const stage = document.getElementById("reader-stage");
     const np = mobPaged.page + delta;
     if (np >= 0 && np < mobPaged.totalPages) {
+      if (anim === "none" || anim === "3d") stage.style.transition = "none";
+      if (anim === "3d") playMob3DFlip(delta);
       mobPaged.page = np;
       applyMobPagedTransform();
+      if (anim === "none" || anim === "3d") requestAnimationFrame(() => { stage.style.transition = ""; });
       if (mobAsActive && isMobPagedMode()) resetMobAutoFlipCountdown();
       saveCurrentProgress();
       return true;
     }
     if (delta > 0 && currentChapterIdx < currentBook.chapters.length - 1) {
+      if (anim === "3d") playMob3DFlip(1);
       renderChapter(currentChapterIdx + 1, 0);
       if (mobAsActive && isMobPagedMode()) resetMobAutoFlipCountdown();
       return true;
     }
     if (delta < 0 && currentChapterIdx > 0) {
+      if (anim === "3d") playMob3DFlip(-1);
       renderChapter(currentChapterIdx - 1, -1);
       if (mobAsActive && isMobPagedMode()) resetMobAutoFlipCountdown();
       return true;
@@ -2163,25 +2300,172 @@
   }
 
   window.addEventListener("resize", () => { if (currentBook && isMobPagedMode()) scheduleMobPagedRelayout(); });
+  window.addEventListener("orientationchange", () => { if (currentBook && isMobPagedMode()) setTimeout(scheduleMobPagedRelayout, 120); });
 
-  function renderChapter(idx, restoreScrollRatio = 0, highlightQuery = "") {
-    if (!currentBook) return;
-    currentChapterIdx = Math.min(Math.max(0, idx), currentBook.chapters.length - 1);
-    const ch = currentBook.chapters[currentChapterIdx];
-    const stage = document.getElementById("reader-stage");
+  // ==================== MOBILE INFINITE SCROLL ENGINE ====================
+  const MAX_MOB_DOM_CHAPTERS = 6;
+  let mobLoadedIndices = [];
+  let mobTopObs = null, mobBotObs = null;
+  let mobJustJumpedUntil = 0;
+
+  function teardownMobObservers() {
+    if (mobTopObs) { mobTopObs.disconnect(); mobTopObs = null; }
+    if (mobBotObs) { mobBotObs.disconnect(); mobBotObs = null; }
+  }
+
+  function createMobChapterBlock(idx, highlightQuery = "") {
+    const ch = currentBook.chapters[idx];
+    const art = document.createElement("article");
+    art.className = "mob-ch-block";
+    art.dataset.chIdx = String(idx);
     let html = ch.html || "";
     if (highlightQuery && highlightQuery.length >= 2) {
       const esc = highlightQuery.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       html = html.replace(new RegExp(`(>[^<]*?)(${esc})`, "gi"), '$1<mark class="search-hit">$2</mark>');
     }
-    stage.innerHTML = html;
-    applyMobHighlights(stage, currentChapterIdx);
-    if (APP_STATE.settings.bionicReading) applyMobBionic(stage);
+    art.innerHTML = `
+      <div class="mob-ch-divider">Kapitel ${idx + 1} / ${currentBook.chapters.length} — ${escapeHtml(ch.title || ("Kapitel " + (idx + 1)))}</div>
+      <div class="mob-ch-body">${html}</div>
+    `;
+    const bodyEl = art.querySelector(".mob-ch-body");
+    applyMobHighlights(bodyEl, idx);
+    if (APP_STATE.settings.bionicReading) applyMobBionic(bodyEl);
+    return art;
+  }
+
+  function updateMobSentinels() {
+    const topS = document.getElementById("mob-top-sentinel");
+    const botS = document.getElementById("mob-bottom-sentinel");
+    if (!currentBook || isMobPagedMode() || !mobLoadedIndices.length) {
+      topS?.classList.add("hidden");
+      botS?.classList.add("hidden");
+      return;
+    }
+    const first = mobLoadedIndices[0];
+    const last = mobLoadedIndices[mobLoadedIndices.length - 1];
+    topS.classList.toggle("hidden", first <= 0);
+    topS.textContent = first > 0 ? "↑ Vorheriges Kapitel wird beim Hochscrollen geladen…" : "";
+    botS.classList.remove("hidden");
+    botS.textContent = last < currentBook.chapters.length - 1
+      ? "↓ Scrolle weiter für das nächste Kapitel…"
+      : "— Ende des Buchs —";
+  }
+
+  function loadMobNextChapter() {
+    if (!currentBook || isMobPagedMode() || !mobLoadedIndices.length) return;
+    const nextIdx = mobLoadedIndices[mobLoadedIndices.length - 1] + 1;
+    if (nextIdx >= currentBook.chapters.length) { updateMobSentinels(); return; }
+    const stage = document.getElementById("reader-stage");
+    const el = createMobChapterBlock(nextIdx);
+    stage.appendChild(el);
+    mobLoadedIndices.push(nextIdx);
+
+    if (mobLoadedIndices.length > MAX_MOB_DOM_CHAPTERS) {
+      const remCnt = mobLoadedIndices.length - MAX_MOB_DOM_CHAPTERS;
+      const blocks = Array.from(stage.querySelectorAll(".mob-ch-block"));
+      const toRem = new Set(blocks.slice(0, remCnt));
+      const anchorEl = blocks.find(b => !toRem.has(b) && b.getBoundingClientRect().bottom > 80)
+        || blocks.find(b => !toRem.has(b));
+      const topBefore = anchorEl ? anchorEl.getBoundingClientRect().top : null;
+      while (mobLoadedIndices.length > MAX_MOB_DOM_CHAPTERS) {
+        stage.firstElementChild?.remove();
+        mobLoadedIndices.shift();
+      }
+      updateMobSentinels();
+      if (anchorEl && anchorEl.isConnected && topBefore !== null) {
+        const shift = anchorEl.getBoundingClientRect().top - topBefore;
+        if (Math.abs(shift) >= 0.5) {
+          mobJustJumpedUntil = Date.now() + 350;
+          window.scrollBy(0, shift);
+        }
+      }
+    } else {
+      updateMobSentinels();
+    }
+  }
+
+  function loadMobPrevChapter() {
+    if (!currentBook || isMobPagedMode() || !mobLoadedIndices.length || Date.now() < mobJustJumpedUntil) return;
+    const prevIdx = mobLoadedIndices[0] - 1;
+    if (prevIdx < 0) return;
+    const stage = document.getElementById("reader-stage");
+    const blocks = Array.from(stage.querySelectorAll(".mob-ch-block"));
+    const anchorEl = blocks.find(b => b.getBoundingClientRect().bottom > 80) || blocks[0];
+    const topBefore = anchorEl ? anchorEl.getBoundingClientRect().top : null;
+
+    const el = createMobChapterBlock(prevIdx);
+    stage.insertBefore(el, stage.firstChild);
+    mobLoadedIndices.unshift(prevIdx);
+    while (mobLoadedIndices.length > MAX_MOB_DOM_CHAPTERS) {
+      stage.lastElementChild?.remove();
+      mobLoadedIndices.pop();
+    }
+    updateMobSentinels();
+    if (anchorEl && anchorEl.isConnected && topBefore !== null) {
+      const shift = anchorEl.getBoundingClientRect().top - topBefore;
+      if (Math.abs(shift) >= 0.5) {
+        mobJustJumpedUntil = Date.now() + 350;
+        window.scrollBy(0, shift);
+      }
+    }
+  }
+
+  function setupMobObservers() {
+    teardownMobObservers();
+    if (!currentBook || isMobPagedMode()) return;
+    const topS = document.getElementById("mob-top-sentinel");
+    const botS = document.getElementById("mob-bottom-sentinel");
+    if (botS) {
+      mobBotObs = new IntersectionObserver(entries => {
+        if (entries.some(e => e.isIntersecting)) loadMobNextChapter();
+      }, { rootMargin: "480px 0px" });
+      mobBotObs.observe(botS);
+    }
+    if (topS) {
+      mobTopObs = new IntersectionObserver(entries => {
+        if (entries.some(e => e.isIntersecting) && window.scrollY < 320) loadMobPrevChapter();
+      }, { rootMargin: "260px 0px" });
+      mobTopObs.observe(topS);
+    }
+  }
+
+  function detectMobActiveChapterAndRatio() {
+    if (isMobPagedMode()) {
+      const r = mobPaged.totalPages > 1 ? mobPaged.page / (mobPaged.totalPages - 1) : 0;
+      return { idx: currentChapterIdx, ratio: Math.min(0.99, Math.max(0, r)) };
+    }
+    const blocks = document.querySelectorAll("#reader-stage .mob-ch-block");
+    if (!blocks.length) return { idx: currentChapterIdx, ratio: 0 };
+    let chosen = blocks[0];
+    for (const b of blocks) {
+      if (b.getBoundingClientRect().top <= 110) chosen = b;
+      else break;
+    }
+    const idx = parseInt(chosen.dataset.chIdx, 10);
+    const rect = chosen.getBoundingClientRect();
+    const scrolledInto = Math.max(0, 68 - rect.top);
+    const ratio = chosen.offsetHeight > 0 ? Math.min(0.99, scrolledInto / chosen.offsetHeight) : 0;
+    return { idx: Number.isNaN(idx) ? currentChapterIdx : idx, ratio };
+  }
+
+  function renderChapter(idx, restoreScrollRatio = 0, highlightQuery = "") {
+    if (!currentBook) return;
+    currentChapterIdx = Math.min(Math.max(0, idx), currentBook.chapters.length - 1);
+    mobJustJumpedUntil = Date.now() + 500;
+    const ch = currentBook.chapters[currentChapterIdx];
+    const stage = document.getElementById("reader-stage");
+    stage.innerHTML = "";
+    mobLoadedIndices = [currentChapterIdx];
+    const blockEl = createMobChapterBlock(currentChapterIdx, highlightQuery);
+    stage.appendChild(blockEl);
+
     document.getElementById("reader-ch-title").textContent = ch.title || `Kapitel ${currentChapterIdx + 1}`;
     applyMobPagedClasses();
     updateMobPagedCounter();
+    updateMobSentinels();
 
     if (isMobPagedMode()) {
+      teardownMobObservers();
       window.scrollTo(0, 0);
       requestAnimationFrame(() => {
         layoutMobPaged(restoreScrollRatio);
@@ -2190,26 +2474,18 @@
       return;
     }
 
+    setupMobObservers();
     requestAnimationFrame(() => {
-      if (restoreScrollRatio > 0) {
-        const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
-        window.scrollTo(0, Math.round(maxScroll * restoreScrollRatio));
-      } else {
-        window.scrollTo(0, 0);
-      }
+      const targetY = blockEl.offsetTop - 68 + (blockEl.offsetHeight * Math.max(0, restoreScrollRatio));
+      window.scrollTo(0, Math.max(0, Math.round(targetY)));
       saveCurrentProgress();
     });
   }
 
   function saveCurrentProgress() {
     if (!currentBook) return;
-    let ratio = 0;
-    if (isMobPagedMode()) {
-      ratio = mobPaged.totalPages > 1 ? mobPaged.page / (mobPaged.totalPages - 1) : 0;
-    } else {
-      const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-      ratio = Math.min(1, Math.max(0, window.scrollY / maxScroll));
-    }
+    const { idx, ratio } = detectMobActiveChapterAndRatio();
+    currentChapterIdx = idx;
     APP_STATE.progress[currentBook.id] = {
       chapterIndex: currentChapterIdx,
       totalChapters: currentBook.chapters.length,
@@ -2223,6 +2499,13 @@
   let scrollSaveTimer = null;
   window.addEventListener("scroll", () => {
     if (!currentBook || isMobPagedMode()) return;
+    const { idx } = detectMobActiveChapterAndRatio();
+    if (idx !== currentChapterIdx) {
+      currentChapterIdx = idx;
+      const ch = currentBook.chapters[currentChapterIdx];
+      document.getElementById("reader-ch-title").textContent = ch?.title || `Kapitel ${currentChapterIdx + 1}`;
+      updateMobPagedCounter();
+    }
     clearTimeout(scrollSaveTimer);
     scrollSaveTimer = setTimeout(saveCurrentProgress, 500);
   }, { passive: true });
@@ -2260,9 +2543,11 @@
   document.getElementById("back-lib-btn").addEventListener("click", () => {
     stopMobTTS();
     stopMobAutoScroll();
+    teardownMobObservers();
     document.getElementById("mob-hl-bar").classList.add("hidden");
     saveCurrentProgress();
     currentBook = null;
+    mobLoadedIndices = [];
     applyMobPagedClasses();
     barsHidden = false;
     document.getElementById("reader-topbar").classList.remove("bars-hidden");
@@ -2454,21 +2739,25 @@
     btn.addEventListener("click", () => {
       const nextMode = btn.dataset.readingMode || "scroll";
       if ((APP_STATE.settings.readingMode || "scroll") === nextMode) return;
-      let savedRatio = 0;
-      if (currentBook) {
-        if (isMobPagedMode()) savedRatio = mobPaged.totalPages > 1 ? mobPaged.page / (mobPaged.totalPages - 1) : 0;
-        else {
-          const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
-          savedRatio = Math.min(1, Math.max(0, window.scrollY / maxScroll));
-        }
-      }
+      const saved = currentBook ? detectMobActiveChapterAndRatio() : null;
       stopMobAutoScroll();
       APP_STATE.settings.readingMode = nextMode;
       saveLocalState(); applySettings();
-      if (currentBook) renderChapter(currentChapterIdx, savedRatio);
-      const labels = { scroll: "Scrollen", paged1: "Blättern (1 Seite)", paged2: "Blättern (2 Seiten)" };
+      if (currentBook && saved) renderChapter(saved.idx, saved.ratio);
+      const labels = { scroll: "Endlos-Scrollen", auto: "Auto (1/2 Seiten)", paged1: "Blättern (1 Seite)", paged2: "Blättern (2 Seiten)" };
       showToast(`Leseansicht: ${labels[nextMode] || nextMode}`);
     });
+  });
+  document.querySelectorAll("#mob-page-anim-grid .mode-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      APP_STATE.settings.pageFlipAnim = btn.dataset.pageAnim || "3d";
+      saveLocalState(); applySettings();
+      const labels = { "3d": "3D-Buch", slide: "Gleiten", none: "Aus" };
+      showToast(`Blätter-Animation: ${labels[APP_STATE.settings.pageFlipAnim] || APP_STATE.settings.pageFlipAnim}`);
+    });
+  });
+  document.getElementById("nav-settings-btn")?.addEventListener("click", () => {
+    document.getElementById("settings-modal").classList.remove("hidden");
   });
   document.getElementById("mob-bionic-check").addEventListener("change", e => {
     APP_STATE.settings.bionicReading = !!e.target.checked; saveLocalState(); applySettings();
@@ -3540,7 +3829,7 @@
   window.addEventListener("scroll", closeMobContextMenu, { passive: true });
 
   // ==================== MOBILE AUTO-UPDATE CHECK & STATS ====================
-  const MOBILE_VERSION = "1.9.16";
+  const MOBILE_VERSION = "2.0.0";
   let mobLatestRel = null;
   function parseVer(v) {
     return (String(v || "").match(/\d+/g) || ["0"]).slice(0, 4).map(Number);
@@ -3698,6 +3987,11 @@
       sel: "#open-sync-btn",
       title: "⇄ 2-Wege-WLAN-Sync & Backup",
       desc: "Synchronisiere Bücher, Lesestände, Lesezeichen und Markierungen per QR-Code + PIN kabellos mit InkVault Desktop – oder nutze JSON-Backups."
+    },
+    {
+      sel: "#nav-settings-btn",
+      title: "🎨 Lese-Einstellungen (auch ohne Buch)",
+      desc: "Stelle Themes (AMOLED, Dark, Sepia, Hell), Schriftart, Endlos-Scrollen oder die Buch-Blätter-Ansicht (Auto 1/2 Seiten im Hoch-/Querformat + 3D-Umblättern) sowie Auto-Scroll & Auto-Blättern jederzeit direkt von hier aus ein."
     },
     {
       sel: "#nav-info-btn",
