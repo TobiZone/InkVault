@@ -70,76 +70,113 @@ async function collectCookiesForUrls(urls, tabs = []) {
   return cookiesByDomain;
 }
 
-// Fetch official AO3 EPUB (or HTML fallback when AO3 disables EPUB) directly inside the user's logged-in browser tab
-async function fetchAo3DownloadViaBrowserTab(tabId, workUrl, existingHtml = "") {
+// Universal CORS-free Service-Worker fetcher using the user's real browser session cookies.
+// Works across all Chromium browsers (Chrome, Edge, Brave, Opera, Opera GX, Vivaldi) for any login-protected site.
+async function fetchUrlViaServiceWorker(url, { asBase64 = false, maxRetries = 3, timeoutMs = 30000, isCancelled = null } = {}) {
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    if (isCancelled && isCancelled()) return { ok: false, cancelled: true, status: 0 };
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const resp = await fetch(url, {
+        credentials: "include",
+        redirect: "follow",
+        signal: ctrl.signal
+      });
+      clearTimeout(timer);
+      if ((resp.status === 429 || resp.status === 503 || resp.status === 502) && attempt < maxRetries - 1) {
+        const ra = parseInt(resp.headers.get("Retry-After") || "0", 10);
+        const waitMs = Math.min(15000, Math.max(2500, (ra > 0 ? ra * 1000 : (attempt + 1) * 4000)));
+        extLog(`SW fetch ${resp.status} for ${url} — retry in ${Math.round(waitMs / 1000)}s`);
+        const steps = Math.ceil(waitMs / 250);
+        for (let s = 0; s < steps; s++) {
+          if (isCancelled && isCancelled()) return { ok: false, cancelled: true, status: resp.status };
+          await new Promise(r => setTimeout(r, 250));
+        }
+        continue;
+      }
+      if (!resp.ok) {
+        return { ok: false, status: resp.status, finalUrl: resp.url || url };
+      }
+      if (asBase64) {
+        const buf = await resp.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = "";
+        const chunk = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunk) {
+          bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+        }
+        return { ok: true, status: resp.status, finalUrl: resp.url || url, data: btoa(bin), size: bytes.length };
+      } else {
+        const text = await resp.text();
+        return { ok: true, status: resp.status, finalUrl: resp.url || url, data: text, size: text.length };
+      }
+    } catch (err) {
+      clearTimeout(timer);
+      if (attempt < maxRetries - 1 && !(isCancelled && isCancelled())) {
+        extLog(`SW fetch error for ${url}: ${err?.message || err} — retrying`);
+        await new Promise(r => setTimeout(r, 2000 * (attempt + 1)));
+        continue;
+      }
+      return { ok: false, status: 0, error: String(err?.message || err) };
+    }
+  }
+  return { ok: false, status: 0 };
+}
+
+function findAo3DownloadLinkInHtml(htmlText) {
+  if (!htmlText) return null;
+  const epubM = htmlText.match(/href=["']([^"']*\/downloads\/[^"']*\.epub[^"']*)["']/i);
+  if (epubM && epubM[1]) {
+    try {
+      const href = new URL(epubM[1].replace(/&amp;/g, "&"), "https://archiveofourown.org").href;
+      return { type: "epub", href };
+    } catch {}
+  }
+  const htmlM = htmlText.match(/href=["']([^"']*\/downloads\/[^"']*\.html[^"']*)["']/i);
+  if (htmlM && htmlM[1]) {
+    try {
+      const href = new URL(htmlM[1].replace(/&amp;/g, "&"), "https://archiveofourown.org").href;
+      return { type: "html", href };
+    } catch {}
+  }
+  return null;
+}
+
+// Fetch official AO3 EPUB (or HTML fallback when AO3 disables EPUB) directly in the MV3 Service Worker (CORS-free!)
+async function fetchAo3DownloadViaServiceWorker(workUrl, existingHtml = "", isCancelled = null) {
   try {
-    const res = await chrome.scripting.executeScript({
-      target: { tabId },
-      func: async (targetUrl, preHtml) => {
-        const findDownloadLink = (htmlText) => {
-          if (!htmlText) return null;
-          const doc = new DOMParser().parseFromString(htmlText, "text/html");
-          const epubA = doc.querySelector("li.download a[href*='/downloads/'][href*='.epub'], a[href*='/downloads/'][href*='.epub']");
-          if (epubA && epubA.getAttribute("href")) {
-            return { type: "epub", href: new URL(epubA.getAttribute("href"), "https://archiveofourown.org").href };
-          }
-          const htmlA = doc.querySelector("li.download a[href*='/downloads/'][href*='.html'], a[href*='/downloads/'][href*='.html']");
-          if (htmlA && htmlA.getAttribute("href")) {
-            return { type: "html", href: new URL(htmlA.getAttribute("href"), "https://archiveofourown.org").href };
-          }
-          return null;
-        };
-
-        let dl = findDownloadLink(preHtml);
-        if (!dl) {
-          const uObj = new URL(targetUrl, "https://archiveofourown.org");
-          const m = uObj.pathname.match(/\/works\/(\d+)/i);
-          const fetchUrl = m
-            ? `https://archiveofourown.org/works/${m[1]}?view_adult=true`
-            : targetUrl;
-          for (let attempt = 0; attempt < 2; attempt++) {
-            const r = await fetch(fetchUrl, { credentials: "include" });
-            if (r.status === 429 && attempt === 0) {
-              await new Promise(res => setTimeout(res, 4000));
-              continue;
-            }
-            if (!r.ok) return null;
-            const pageHtml = await r.text();
-            dl = findDownloadLink(pageHtml);
-            break;
-          }
-        }
-        if (!dl || !dl.href) return null;
-
-        for (let attempt = 0; attempt < 2; attempt++) {
-          const dr = await fetch(dl.href, { credentials: "include" });
-          if (dr.status === 429 && attempt === 0) {
-            await new Promise(res => setTimeout(res, 4000));
-            continue;
-          }
-          if (!dr.ok) return null;
-          if (dl.type === "epub") {
-            const buf = await dr.arrayBuffer();
-            if (!buf || buf.byteLength < 1000) return null;
-            const bytes = new Uint8Array(buf);
-            let bin = "";
-            const chunk = 0x8000;
-            for (let i = 0; i < bytes.length; i += chunk) {
-              bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-            }
-            return { type: "epub", data: btoa(bin), url: dl.href };
-          } else {
-            const text = await dr.text();
-            if (!text || text.length < 500) return null;
-            return { type: "html", data: text, url: dl.href };
-          }
-        }
+    let dl = findAo3DownloadLinkInHtml(existingHtml);
+    if (!dl) {
+      const wm = String(workUrl || "").match(/\/works\/(\d+)/i);
+      const fetchUrl = wm ? `https://archiveofourown.org/works/${wm[1]}?view_adult=true` : workUrl;
+      const pageRes = await fetchUrlViaServiceWorker(fetchUrl, { asBase64: false, maxRetries: 3, timeoutMs: 25000, isCancelled });
+      if (!pageRes.ok || !pageRes.data) {
+        extLog(`AO3 page fetch failed (${pageRes.status || pageRes.error || "err"}) for ${fetchUrl}`);
         return null;
-      },
-      args: [workUrl, existingHtml || ""]
+      }
+      dl = findAo3DownloadLinkInHtml(pageRes.data);
+    }
+    if (!dl || !dl.href) {
+      extLog(`AO3 no download link found for ${workUrl}`);
+      return null;
+    }
+    const dlRes = await fetchUrlViaServiceWorker(dl.href, {
+      asBase64: dl.type === "epub",
+      maxRetries: 3,
+      timeoutMs: 45000,
+      isCancelled
     });
-    return res?.[0]?.result || null;
-  } catch {
+    if (!dlRes.ok || !dlRes.data) {
+      extLog(`AO3 ${dl.type} download failed (${dlRes.status || dlRes.error || "err"}) for ${dl.href}`);
+      return null;
+    }
+    if (dl.type === "epub" && dlRes.size < 1000) return null;
+    if (dl.type === "html" && dlRes.size < 500) return null;
+    extLog(`AO3 ${dl.type} preloaded OK (${dlRes.size} bytes) for ${workUrl}`);
+    return { type: dl.type, data: dlRes.data, url: dl.href };
+  } catch (e) {
+    extLog(`AO3 SW download exception: ${e?.message || e}`);
     return null;
   }
 }
@@ -1466,7 +1503,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   if (msg.type === "SMART_SEND_TABS") {
     activeJobState = { running: true, cancelled: false, pct: 5, message: "Starte Analyse…" };
-    extLog(`=== NEW RUN (v2.3.0) tabs=${(msg.tabs || []).length} ===`, true);
+    extLog(`=== NEW RUN (v2.4.0) tabs=${(msg.tabs || []).length} ===`, true);
     sendResponse({ ok: true, started: true });
 
     (async () => {
@@ -1531,42 +1568,32 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
                 if (!tabHtmlByUrl[seriesUrl]) {
                   try {
                     await notifyProgress(45, "🔎 Lade AO3-Serie über Browser-Session…");
-                    const sr = await chrome.scripting.executeScript({
-                      target: { tabId: at.id },
-                      func: async (su) => {
-                        try {
-                          const r = await fetch(su, { credentials: "include" });
-                          return r.ok ? await r.text() : "";
-                        } catch { return ""; }
-                      },
-                      args: [seriesUrl]
-                    });
-                    const sHtml = sr?.[0]?.result || "";
-                    if (sHtml) tabHtmlByUrl[seriesUrl] = sHtml;
+                    const sRes = await fetchUrlViaServiceWorker(seriesUrl, { asBase64: false, maxRetries: 3, timeoutMs: 25000 });
+                    if (sRes.ok && sRes.data) tabHtmlByUrl[seriesUrl] = sRes.data;
                   } catch {}
                 }
               }
             }
           }
 
-          // Preload official AO3 EPUB (or HTML fallback) directly via the user's logged-in browser tab
+          // Preload official AO3 EPUB (or HTML fallback) directly via the MV3 Service Worker (CORS-free, real cookies!)
           const ao3NativeTabs = nativeTabs.filter(t => {
             try { return new URL(t.url).hostname.toLowerCase().includes("archiveofourown.org"); } catch { return false; }
           });
           if (ao3NativeTabs.length) {
             const ao3WorkQueue = [];
             const seenWorkIds = new Set();
-            const addAo3Work = (tabId, workUrl, preHtml = "") => {
+            const addAo3Work = (workUrl, preHtml = "") => {
               const wm = String(workUrl || "").match(/\/works\/(\d+)/i);
               if (!wm) return;
               const wid = wm[1];
               if (seenWorkIds.has(wid)) return;
               seenWorkIds.add(wid);
-              ao3WorkQueue.push({ tabId, workId: wid, url: `https://archiveofourown.org/works/${wid}`, preHtml });
+              ao3WorkQueue.push({ workId: wid, url: `https://archiveofourown.org/works/${wid}`, preHtml });
             };
             for (const at of ao3NativeTabs) {
               const rawHtml = tabHtmlByUrl[at.url] || "";
-              addAo3Work(at.id, at.url, rawHtml);
+              addAo3Work(at.url, rawHtml);
               if (discover) {
                 const sm = rawHtml.match(/href=["'](\/series\/\d+[^"']*)["']/i);
                 const seriesHtml = (sm && sm[1] && tabHtmlByUrl[`https://archiveofourown.org${sm[1]}`]) || (at.url.includes("/series/") ? rawHtml : "");
@@ -1574,21 +1601,22 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
                   const reWorks = /href=["'](\/works\/\d+)["']/gi;
                   let m;
                   while ((m = reWorks.exec(seriesHtml)) !== null && ao3WorkQueue.length < 15) {
-                    addAo3Work(at.id, `https://archiveofourown.org${m[1]}`, "");
+                    addAo3Work(`https://archiveofourown.org${m[1]}`, "");
                   }
                 }
               }
             }
             for (let i = 0; i < ao3WorkQueue.length; i++) {
+              if (activeJobState.cancelled) break;
               const item = ao3WorkQueue[i];
               const pct = Math.min(92, 50 + Math.round(((i + 1) / Math.max(1, ao3WorkQueue.length)) * 40));
               await notifyProgress(pct, `📖 Lade AO3-Werk ${i + 1}/${ao3WorkQueue.length} über Browser-Session…`);
-              const dl = await fetchAo3DownloadViaBrowserTab(item.tabId, item.url, item.preHtml);
+              const dl = await fetchAo3DownloadViaServiceWorker(item.url, item.preHtml, () => !!activeJobState.cancelled);
               if (dl && dl.data) {
                 ao3DownloadsByUrl[item.url] = dl;
               }
-              if (i < ao3WorkQueue.length - 1) {
-                await new Promise(r => setTimeout(r, 550));
+              if (i < ao3WorkQueue.length - 1 && !activeJobState.cancelled) {
+                await new Promise(r => setTimeout(r, 1500));
               }
             }
           }
@@ -1737,11 +1765,68 @@ async function handleDesktopBridgeTab(tabId, url) {
     const task = await r.json();
     if (!task || task.cancelled || !Array.isArray(task.urls) || !task.urls.length) return;
 
+    // Mode 0: Universal CORS-free Service-Worker fetch for ANY login-protected website (AO3, SB, SV, QQ, RR, etc.)
+    if (task.action === "fetch_url" || task.action === "fetch_ao3") {
+      const targetUrl = String(task.urls[0] || "");
+      activeJobState = { running: true, cancelled: false, pct: 15, message: "Lade über eingeloggte Browser-Session…" };
+      extLog(`=== ${task.action.toUpperCase()} (v2.4.0) url=${targetUrl} ===`, true);
+      try {
+        await postProgress(20, "🔐 Lade über Browser-Session (CORS-frei)…", "scanning");
+        if (task.action === "fetch_ao3" || targetUrl.includes("archiveofourown.org/works/")) {
+          const dl = await fetchAo3DownloadViaServiceWorker(targetUrl, "", checkCancelled);
+          if (checkCancelled()) return;
+          if (dl && dl.data) {
+            await postProgress(95, `📦 Sende AO3-${dl.type.toUpperCase()} an InkVault…`, "scanning");
+            await fetch(`${READER_URL}/api/ext/task/${encodeURIComponent(scanId)}/complete`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ ao3Download: dl })
+            });
+          } else {
+            await fetch(`${READER_URL}/api/ext/task/${encodeURIComponent(scanId)}/complete`, {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ error: "AO3-Download über Browser-Session fehlgeschlagen (nicht eingeloggt oder AO3 überlastet)." })
+            });
+          }
+        } else {
+          const res = await fetchUrlViaServiceWorker(targetUrl, {
+            asBase64: !!task.asBase64,
+            maxRetries: 3,
+            timeoutMs: 30000,
+            isCancelled: checkCancelled
+          });
+          if (checkCancelled()) return;
+          const cookiesByDomain = await collectCookiesForUrls([targetUrl]);
+          await fetch(`${READER_URL}/api/ext/task/${encodeURIComponent(scanId)}/complete`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(
+              res.ok
+                ? { ok: true, status: res.status, finalUrl: res.finalUrl, data: res.data, cookiesByDomain }
+                : { error: `HTTP ${res.status || res.error || "Fehler"}`, cookiesByDomain }
+            )
+          });
+        }
+      } catch (err) {
+        if (!checkCancelled()) {
+          await fetch(`${READER_URL}/api/ext/task/${encodeURIComponent(scanId)}/complete`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ error: String(err?.message || err) })
+          }).catch(() => {});
+        }
+      } finally {
+        activeJobState = { running: false, cancelled: false, pct: 0, message: "" };
+      }
+      return;
+    }
+
     // Mode 1: Chapter-Update fallback (opens 1 temporary background tab, never touches saved/existing tabs!)
     if (task.action === "update_book") {
       let tempTab = null;
       activeJobState = { running: true, cancelled: false, pct: 8, message: "Prüfe Story auf neue Kapitel…" };
-      extLog(`=== UPDATE_BOOK (v2.3.0) existing=${task.existingCount || 0} url=${task.urls[0]} ===`, true);
+      extLog(`=== UPDATE_BOOK (v2.4.0) existing=${task.existingCount || 0} url=${task.urls[0]} ===`, true);
       try {
         await postProgress(8, "🌐 Öffne Story-Seite im Hintergrund-Tab (gespeicherte Tabs bleiben unberührt)…", "scanning");
         if (checkCancelled()) return;

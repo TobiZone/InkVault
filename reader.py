@@ -51,7 +51,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "2.3.0"
+APP_VERSION = "2.4.0"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
@@ -151,6 +151,88 @@ def run_browser_extension_book_fetch(
     if not book or (not book.get("chapters") and not book.get("incremental")):
         raise RuntimeError("Browser-Extension hat keine Kapitel zurückgeliefert.")
     return book
+
+
+def run_browser_extension_session_fetch(
+    source_url: str,
+    action: str = "fetch_url",
+    on_log=None,
+    on_progress=None,
+    port: int = DEFAULT_PORT,
+    cancel_event: threading.Event | None = None,
+) -> dict[str, Any]:
+    """Wake the browser extension Service Worker (CORS-free, real login cookies) for any login-protected URL."""
+    import webbrowser
+
+    if cancel_event and cancel_event.is_set():
+        raise importer.JobCancelledError("Vom Nutzer gestoppt.")
+
+    tid = str(uuid.uuid4())[:10]
+    ev = threading.Event()
+    with EXT_TASKS_LOCK:
+        now_ts = time.time()
+        for old_k in [k for k, v in EXT_TASKS.items() if now_ts - float(v.get("createdAt") or 0) > 600]:
+            EXT_TASKS.pop(old_k, None)
+        EXT_TASKS[tid] = {
+            "id": tid,
+            "action": action,
+            "urls": [source_url],
+            "cancelled": False,
+            "status": "waiting",
+            "progress": 10,
+            "message": "Verbinde mit Browser-Session…",
+            "event": ev,
+            "result": None,
+            "error": "",
+            "createdAt": time.time(),
+        }
+
+    try:
+        webbrowser.open(f"http://127.0.0.1:{port}/ext-bridge?scanId={tid}")
+    except Exception as e:
+        raise RuntimeError(f"Browser konnte nicht geöffnet werden: {e}")
+
+    deadline = time.time() + 90
+    last_msg = ""
+    while time.time() < deadline:
+        if cancel_event and cancel_event.is_set():
+            with EXT_TASKS_LOCK:
+                t = EXT_TASKS.get(tid)
+                if t:
+                    t["cancelled"] = True
+                    t["status"] = "cancelled"
+            bring_app_to_front()
+            raise importer.JobCancelledError("Vom Nutzer gestoppt.")
+        if ev.wait(timeout=0.25):
+            break
+        with EXT_TASKS_LOCK:
+            t = EXT_TASKS.get(tid) or {}
+            msg = str(t.get("message") or "")
+            prog = int(t.get("progress") or 0)
+            is_canc = bool(t.get("cancelled"))
+        if is_canc:
+            bring_app_to_front()
+            raise importer.JobCancelledError("Vom Nutzer gestoppt.")
+        if msg and msg != last_msg:
+            last_msg = msg
+            if on_log:
+                on_log(f"  ↳ {msg}")
+        if on_progress and prog > 0:
+            on_progress(prog, 100, msg)
+
+    with EXT_TASKS_LOCK:
+        task = EXT_TASKS.get(tid) or {}
+        if not task.get("cancelled"):
+            EXT_TASKS.pop(tid, None)
+
+    bring_app_to_front()
+    if task.get("cancelled") or (cancel_event and cancel_event.is_set()):
+        raise importer.JobCancelledError("Vom Nutzer gestoppt.")
+    if not ev.is_set():
+        return {"error": "Browser-Extension hat nicht geantwortet (ist die InkVault-Extension im Browser aktiviert?)."}
+    if task.get("error"):
+        return {"error": str(task["error"]), "cookiesByDomain": (task.get("result") or {}).get("cookiesByDomain") or {}}
+    return task.get("result") or {}
 
 
 def _discover_new_sequels(
@@ -2225,6 +2307,25 @@ class ReaderHandler(BaseHTTPRequestHandler):
                         return
                     action = task.get("action") or "sequel_scan"
                     targets = list(task.get("targets") or [])
+                if action in ("fetch_url", "fetch_ao3"):
+                    with EXT_TASKS_LOCK:
+                        task = EXT_TASKS.get(tid)
+                        if task:
+                            task["result"] = {
+                                "ao3Download": body.get("ao3Download"),
+                                "data": body.get("data"),
+                                "finalUrl": body.get("finalUrl") or "",
+                                "cookiesByDomain": body.get("cookiesByDomain") or {},
+                                "ok": bool(body.get("ok") or body.get("ao3Download")),
+                            }
+                            task["error"] = str(body.get("error") or "")
+                            task["status"] = "error" if task["error"] else "done"
+                            task["progress"] = 100
+                            ev = task.get("event")
+                            if ev:
+                                ev.set()
+                    self._send_json({"ok": True})
+                    return
                 if action == "update_book":
                     with EXT_TASKS_LOCK:
                         task = EXT_TASKS.get(tid)
@@ -2799,6 +2900,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     source_urls_map=src_map,
                     on_book_imported=on_imported,
                     library_mode=get_library_mode(),
+                    browser_session_fetch_fn=run_browser_extension_session_fetch,
                 )
                 self._send_json({"ok": True, "jobId": job_id})
                 return
@@ -2854,6 +2956,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                         source_urls_map=src_map,
                         on_book_imported=on_imported,
                         library_mode=get_library_mode(),
+                        browser_session_fetch_fn=run_browser_extension_session_fetch,
                     )
                     bring_app_to_front()
                     self._send_json({"ok": True, "instant": True, "jobId": job_id})
