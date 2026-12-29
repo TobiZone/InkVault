@@ -451,7 +451,7 @@ sendUrlsBtn.addEventListener("click", async () => {
 
     const smartRes = await chrome.runtime.sendMessage({
       type: "SMART_SEND_TABS",
-      tabs: selected.map(t => ({ id: t.id, url: t.url, title: t.title })),
+      tabs: selected.map(t => ({ id: t.id, url: t.url, title: t.title, cookieStoreId: t.cookieStoreId })),
       initialCaptures,
       discoverRelated: optDiscover.checked,
       instantImport: optInstant.checked,

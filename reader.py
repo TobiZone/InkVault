@@ -51,7 +51,7 @@ MOBILE_DIR = RESOURCE_DIR / "mobile"
 DEFAULT_LIBRARY = Path.home() / "Calibre-Bibliothek"
 DEFAULT_STANDALONE_LIBRARY = Path.home() / "Documents" / "InkVault-Bibliothek"
 DEFAULT_PORT = 8765
-APP_VERSION = "2.2.1"
+APP_VERSION = "2.3.0"
 GITHUB_REPO = "TobiZone/InkVault"
 
 SUPPORTED_FORMATS = ("EPUB", "FB2", "HTML", "HTM", "MD", "TXT", "PDF")
@@ -2778,6 +2778,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                 combine = bool(body.get("combineAsSingleBook", False))
                 single_title = str(body.get("singleBookTitle") or "").strip()
                 cookies = body.get("cookiesByDomain") or {}
+                ao3_downloads = body.get("ao3DownloadsByUrl") or {}
                 with STATE_LOCK:
                     src_map = dict(APP_STATE.get("source_urls", {}))
 
@@ -2794,6 +2795,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                     combine_as_single_book=combine,
                     single_book_title=single_title,
                     cookies_by_domain=cookies,
+                    ao3_downloads_by_url=ao3_downloads,
                     source_urls_map=src_map,
                     on_book_imported=on_imported,
                     library_mode=get_library_mode(),
@@ -2814,6 +2816,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                 captured = body.get("capturedItems") or []
                 browser_books = body.get("browserBooks") or []
                 cookies = body.get("cookiesByDomain") or {}
+                ao3_downloads = body.get("ao3DownloadsByUrl") or {}
 
                 if instant and (urls or captured or browser_books):
                     items = []
@@ -2847,6 +2850,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                         lib_path=get_library_path(),
                         combine_as_single_book=bool(body.get("combineAsSingleBook", False)),
                         cookies_by_domain=cookies,
+                        ao3_downloads_by_url=ao3_downloads,
                         source_urls_map=src_map,
                         on_book_imported=on_imported,
                         library_mode=get_library_mode(),
@@ -2862,6 +2866,7 @@ class ReaderHandler(BaseHTTPRequestHandler):
                         "browserBooks": browser_books,
                         "cookiesByDomain": cookies,
                         "tabHtmlByUrl": body.get("tabHtmlByUrl") or {},
+                        "ao3DownloadsByUrl": ao3_downloads,
                         "discoverRelated": bool(body.get("discoverRelated", True)),
                         "combineAsSingleBook": bool(body.get("combineAsSingleBook", False)),
                         "receivedAt": int(time.time()),

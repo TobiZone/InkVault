@@ -1134,6 +1134,7 @@
           <strong style="color:var(--text);">Lokale E-Books:</strong> EPUB, FB2, TXT, HTML, MD, PDF (+ MOBI/AZW3 mit Calibre)
         </div>
         <button id="import-local-files-btn" class="btn">📂 Dateien wählen…</button>
+        <input type="file" id="import-local-file-input" class="hidden" multiple accept=".epub,.fb2,.txt,.html,.htm,.md,.pdf,.mobi,.azw3">
       </div>
       <textarea id="import-urls" class="modal-textarea" placeholder="https://forums.spacebattles.com/threads/the-last-angel.244209/&#10;(ein Link pro Zeile)"></textarea>
 
@@ -1284,7 +1285,7 @@
       <div style="background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;">
           <div style="font-weight:700;font-size:14px;color:var(--accent);">📊 Deine Lesestatistik</div>
-          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v2.2.1</span>
+          <span id="app-version-badge" style="font-size:11px;color:var(--muted);font-family:Consolas,monospace;">v2.3.0</span>
         </div>
         <div class="stats-grid">
           <div class="stat-tile"><div id="stat-books" class="stat-val">0</div><div class="stat-lbl">Bücher</div></div>
@@ -3356,6 +3357,7 @@
   let scannedItems = [];
   let extensionCookies = {};
   let extensionTabHtml = {};
+  let extensionAo3Downloads = {};
   let activeJobTimer = null;
 
   function openImportModal() {
@@ -3447,7 +3449,8 @@
           seriesName: importSeriesNameEl.value.trim(),
           combineAsSingleBook: importCombineEl.checked,
           singleBookTitle: importSeriesNameEl.value.trim() || chosen[0].title,
-          cookiesByDomain: extensionCookies
+          cookiesByDomain: extensionCookies,
+          ao3DownloadsByUrl: extensionAo3Downloads
         })
       });
       const data = await res.json();
@@ -3481,10 +3484,87 @@
     return remSec >= 60 ? `⏱ ~${Math.floor(remSec / 60)}m ${String(remSec % 60).padStart(2, "0")}s` : `⏱ ~${remSec}s`;
   }
 
+  function createJobProgressTracker() {
+    const startedAt = Date.now();
+    let maxFrac = 0.03;
+    let lastMeasFrac = null;
+    let lastMeasAt = startedAt;
+    let emaRatePerSec = null;
+    let lastRemSec = null;
+    let lastRemAt = 0;
+
+    return function update(job) {
+      const now = Date.now();
+      const tot = Math.max(1, Number(job.total || 1));
+      const done = Math.min(tot, Math.max(0, Number(job.completed || 0)));
+      const subTot = Number(job.subTotal || 0);
+      const subDone = Number(job.subDone || 0);
+      const lbl = String(job.subLabel || "").toLowerCase();
+
+      // Phase-weighted sub-book progress: metadata (0-10%), chapters/download (10-92%), epub/save (92-98%)
+      let subFrac = 0.04;
+      if (lbl.includes("speicher") || lbl.includes("calibre")) {
+        subFrac = 0.96;
+      } else if (lbl.includes("erstelle epub") || lbl.includes("fertig")) {
+        subFrac = 0.93;
+      } else if (subTot > 0) {
+        subFrac = 0.10 + 0.82 * Math.min(1, Math.max(0, subDone / subTot));
+      } else if (subDone > 0) {
+        subFrac = Math.min(0.45, 0.08 + 0.37 * (1 - 1 / (1 + subDone / 6)));
+      }
+
+      const rawOverall = Math.min(0.98, Math.max(0.03, (done + subFrac) / tot));
+      // Monotonic guard: progress bar never jumps backwards
+      if (rawOverall > maxFrac) {
+        maxFrac = rawOverall;
+      }
+      const overallFrac = maxFrac;
+
+      // Smoothed velocity-based ETA (only when real measurable total exists or multiple books)
+      const hasReliableTotal = subTot > 0 || (tot > 1 && done > 0);
+      if (hasReliableTotal && overallFrac > 0.06 && overallFrac < 0.98) {
+        if (lastMeasFrac === null) {
+          lastMeasFrac = overallFrac;
+          lastMeasAt = now;
+        } else if (overallFrac > lastMeasFrac + 0.005) {
+          const dtSec = Math.max(0.4, (now - lastMeasAt) / 1000);
+          const instRate = (overallFrac - lastMeasFrac) / dtSec;
+          emaRatePerSec = emaRatePerSec === null ? instRate : (0.35 * instRate + 0.65 * emaRatePerSec);
+          lastMeasFrac = overallFrac;
+          lastMeasAt = now;
+          const totalAvgRate = overallFrac / Math.max(1, (now - startedAt) / 1000);
+          const blendedRate = 0.6 * emaRatePerSec + 0.4 * totalAvgRate;
+          if (blendedRate > 1e-5) {
+            lastRemSec = Math.max(1, Math.round((1 - overallFrac) / blendedRate));
+            lastRemAt = now;
+          }
+        } else if (lastRemSec !== null && lastRemAt > 0) {
+          const passed = Math.floor((now - lastRemAt) / 1000);
+          if (passed >= 1) {
+            lastRemSec = Math.max(1, lastRemSec - passed);
+            lastRemAt = now;
+          }
+        }
+      }
+
+      let etaTxt = "";
+      if (job.status === "running" && lastRemSec !== null && lastRemSec <= 3600 && (now - startedAt) >= 3500) {
+        etaTxt = lastRemSec >= 60
+          ? `⏱ ~${Math.floor(lastRemSec / 60)}m ${String(lastRemSec % 60).padStart(2, "0")}s`
+          : `⏱ ~${lastRemSec}s`;
+      }
+
+      const pct = job.status === "running"
+        ? Math.round(overallFrac * 100)
+        : (job.status === "cancelled" ? Math.round(overallFrac * 100) : 100);
+      return { tot, done, overallFrac, pct, etaTxt };
+    };
+  }
+
   function pollImportJob(jobId) {
     if (activeJobTimer) clearInterval(activeJobTimer);
     activeImportJobId = jobId;
-    const jobStartedAt = Date.now();
+    const trackProgress = createJobProgressTracker();
     const progWrap = document.getElementById("import-prog-wrap");
     const progBar = document.getElementById("import-prog-bar");
     const progLabel = document.getElementById("import-prog-label");
@@ -3497,8 +3577,8 @@
     if (progWrap) {
       progWrap.classList.remove("hidden");
       progBar.classList.remove("done");
-      progBar.style.width = "8%";
-      progPct.textContent = "8%";
+      progBar.style.width = "3%";
+      progPct.textContent = "3%";
       progLabel.textContent = "Starte Import…";
     }
     activeJobTimer = setInterval(async () => {
@@ -3507,20 +3587,9 @@
         const job = await res.json();
         importLogBox.textContent = (job.logs || []).join("\n") || "Arbeite...";
         importLogBox.scrollTop = importLogBox.scrollHeight;
-        const tot = Math.max(1, Number(job.total || 1));
-        const done = Number(job.completed || 0);
+        const { tot, done, pct, etaTxt } = trackProgress(job);
         if (progWrap) {
-          const subTot = Number(job.subTotal || 0);
-          const subDone = Number(job.subDone || 0);
-          const subFrac = subTot > 0
-            ? Math.min(0.96, subDone / subTot)
-            : (subDone > 0 ? Math.min(0.86, 0.08 + 0.78 * (1 - 1 / (1 + subDone / 8))) : 0.08);
-          const overallFrac = Math.min(0.98, Math.max(0.05, (done + subFrac) / tot));
-          const pct = job.status === "running"
-            ? Math.round(overallFrac * 100)
-            : (job.status === "cancelled" ? Math.round(overallFrac * 100) : 100);
           progBar.style.width = pct + "%";
-          const etaTxt = job.status === "running" ? formatJobEta(jobStartedAt, overallFrac) : "";
           progPct.textContent = etaTxt ? `${etaTxt} · ${pct}%` : `${pct}%`;
           const subTxt = job.subLabel ? ` · ${job.subLabel}` : "";
           progLabel.textContent = job.status === "running"
@@ -3581,6 +3650,7 @@
       const p = data.pending;
       extensionCookies = p.cookiesByDomain || {};
       extensionTabHtml = p.tabHtmlByUrl || {};
+      extensionAo3Downloads = p.ao3DownloadsByUrl || {};
       importDiscoverEl.checked = p.discoverRelated !== false;
       importCombineEl.checked = !!p.combineAsSingleBook;
       openImportModal();
@@ -4259,34 +4329,43 @@
 
   // ==================== LOCAL MULTI-FORMAT FILE IMPORT ====================
   const importLocalFilesBtn = document.getElementById("import-local-files-btn");
-  if (importLocalFilesBtn) {
-    importLocalFilesBtn.addEventListener("click", async () => {
-      if (!(window.pywebview && window.pywebview.api && window.pywebview.api.browse_ebook_files)) {
-        showToast("Lokaler Datei-Dialog ist nur in der Desktop-App verfügbar.");
-        return;
-      }
-      const paths = await window.pywebview.api.browse_ebook_files();
-      if (!paths || !paths.length) return;
+  const importLocalFileInput = document.getElementById("import-local-file-input");
+  if (importLocalFilesBtn && importLocalFileInput) {
+    importLocalFilesBtn.addEventListener("click", () => {
+      importLocalFileInput.value = "";
+      importLocalFileInput.click();
+    });
+    importLocalFileInput.addEventListener("change", async () => {
+      const files = Array.from(importLocalFileInput.files || []);
+      if (!files.length) return;
       importLocalFilesBtn.disabled = true;
       importLocalFilesBtn.textContent = "Importiere…";
+      let okCnt = 0;
+      const errMsgs = [];
       try {
-        const res = await fetch("/api/import/local-files", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ paths })
-        });
-        const data = await res.json();
-        const okCnt = (data.imported || []).length;
-        const errCnt = (data.errors || []).length;
+        for (const f of files) {
+          showToast(`Importiere „${f.name}“…`);
+          try {
+            const buf = await f.arrayBuffer();
+            const res = await fetch("/api/import/upload-file", {
+              method: "POST",
+              headers: { "X-Filename": encodeURIComponent(f.name) },
+              body: buf
+            });
+            const data = await res.json();
+            if (res.ok && data.ok) okCnt++;
+            else errMsgs.push(`${f.name}: ${data.error || "Format nicht unterstützt"}`);
+          } catch (e) {
+            errMsgs.push(`${f.name}: ${e.message}`);
+          }
+        }
         if (okCnt > 0) {
           closeImportModal();
-          showToast(`✅ ${okCnt} Buch/Bücher importiert${errCnt ? ` (${errCnt} Fehler)` : ""}!`);
+          showToast(`✅ ${okCnt} Buch/Bücher importiert${errMsgs.length ? ` (${errMsgs.length} Fehler)` : ""}!`);
           await loadLibrary();
         } else {
-          showToast("Import fehlgeschlagen: " + (data.errors?.[0] || data.error || "Unbekannter Fehler"));
+          showToast("Import fehlgeschlagen: " + (errMsgs[0] || "Unbekannter Fehler"));
         }
-      } catch (e) {
-        showToast("Fehler beim Datei-Import: " + e.message);
       } finally {
         importLocalFilesBtn.disabled = false;
         importLocalFilesBtn.textContent = "📂 Dateien wählen…";
@@ -4627,8 +4706,9 @@
     }
     suProgWrap.classList.remove("hidden");
     suProgBar.classList.remove("done");
-    suProgBar.style.width = "8%";
-    suProgPct.textContent = "8%";
+    const trackSuProgress = createJobProgressTracker();
+    suProgBar.style.width = "3%";
+    suProgPct.textContent = "3%";
     suLogBox.classList.remove("hidden");
     suPollTimer = setInterval(async () => {
       try {
@@ -4636,19 +4716,8 @@
         const job = await sr.json();
         suLogBox.textContent = (job.logs || []).join("\n") || "Arbeite…";
         suLogBox.scrollTop = suLogBox.scrollHeight;
-        const tot = Math.max(1, Number(job.total || 1));
-        const done = Number(job.completed || 0);
-        const subTot = Number(job.subTotal || 0);
-        const subDone = Number(job.subDone || 0);
-        const subFrac = subTot > 0
-          ? Math.min(0.96, subDone / subTot)
-          : (subDone > 0 ? Math.min(0.86, 0.08 + 0.78 * (1 - 1 / (1 + subDone / 8))) : 0.08);
-        const overallFrac = Math.min(0.98, Math.max(0.05, (done + subFrac) / tot));
-        const pct = job.status === "running"
-          ? Math.round(overallFrac * 100)
-          : (job.status === "cancelled" ? Math.round(overallFrac * 100) : 100);
+        const { tot, done, pct, etaTxt } = trackSuProgress(job);
         suProgBar.style.width = pct + "%";
-        const etaTxt = job.status === "running" ? formatJobEta(jobStartedAt, overallFrac) : "";
         suProgPct.textContent = etaTxt ? `${etaTxt} · ${pct}%` : `${pct}%`;
         const subTxt = job.subLabel ? ` · ${job.subLabel}` : "";
         suProgLabel.textContent = job.status === "running"

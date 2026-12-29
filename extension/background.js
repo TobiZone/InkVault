@@ -36,21 +36,112 @@ function extractXenforoTid(u) {
   return m ? m[1] : null;
 }
 
-async function collectCookiesForUrls(urls) {
+async function collectCookiesForUrls(urls, tabs = []) {
   const cookiesByDomain = {};
   const seenHosts = new Set();
+  const storeByHost = {};
+  for (const t of tabs || []) {
+    try {
+      if (t?.url && t?.cookieStoreId) {
+        storeByHost[new URL(t.url).hostname] = t.cookieStoreId;
+      }
+    } catch {}
+  }
   for (const rawUrl of urls) {
     try {
       const u = new URL(rawUrl);
       if (seenHosts.has(u.hostname)) continue;
       seenHosts.add(u.hostname);
-      const cookies = await chrome.cookies.getAll({ url: rawUrl });
+      const storeId = storeByHost[u.hostname];
+      let cookies = [];
+      if (storeId) {
+        try {
+          cookies = await chrome.cookies.getAll({ url: rawUrl, storeId });
+        } catch {}
+      }
+      if (!cookies || !cookies.length) {
+        cookies = await chrome.cookies.getAll({ url: rawUrl });
+      }
       if (cookies && cookies.length) {
         cookiesByDomain[u.hostname] = cookies.map(c => `${c.name}=${c.value}`).join("; ");
       }
     } catch {}
   }
   return cookiesByDomain;
+}
+
+// Fetch official AO3 EPUB (or HTML fallback when AO3 disables EPUB) directly inside the user's logged-in browser tab
+async function fetchAo3DownloadViaBrowserTab(tabId, workUrl, existingHtml = "") {
+  try {
+    const res = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: async (targetUrl, preHtml) => {
+        const findDownloadLink = (htmlText) => {
+          if (!htmlText) return null;
+          const doc = new DOMParser().parseFromString(htmlText, "text/html");
+          const epubA = doc.querySelector("li.download a[href*='/downloads/'][href*='.epub'], a[href*='/downloads/'][href*='.epub']");
+          if (epubA && epubA.getAttribute("href")) {
+            return { type: "epub", href: new URL(epubA.getAttribute("href"), "https://archiveofourown.org").href };
+          }
+          const htmlA = doc.querySelector("li.download a[href*='/downloads/'][href*='.html'], a[href*='/downloads/'][href*='.html']");
+          if (htmlA && htmlA.getAttribute("href")) {
+            return { type: "html", href: new URL(htmlA.getAttribute("href"), "https://archiveofourown.org").href };
+          }
+          return null;
+        };
+
+        let dl = findDownloadLink(preHtml);
+        if (!dl) {
+          const uObj = new URL(targetUrl, "https://archiveofourown.org");
+          const m = uObj.pathname.match(/\/works\/(\d+)/i);
+          const fetchUrl = m
+            ? `https://archiveofourown.org/works/${m[1]}?view_adult=true`
+            : targetUrl;
+          for (let attempt = 0; attempt < 2; attempt++) {
+            const r = await fetch(fetchUrl, { credentials: "include" });
+            if (r.status === 429 && attempt === 0) {
+              await new Promise(res => setTimeout(res, 4000));
+              continue;
+            }
+            if (!r.ok) return null;
+            const pageHtml = await r.text();
+            dl = findDownloadLink(pageHtml);
+            break;
+          }
+        }
+        if (!dl || !dl.href) return null;
+
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const dr = await fetch(dl.href, { credentials: "include" });
+          if (dr.status === 429 && attempt === 0) {
+            await new Promise(res => setTimeout(res, 4000));
+            continue;
+          }
+          if (!dr.ok) return null;
+          if (dl.type === "epub") {
+            const buf = await dr.arrayBuffer();
+            if (!buf || buf.byteLength < 1000) return null;
+            const bytes = new Uint8Array(buf);
+            let bin = "";
+            const chunk = 0x8000;
+            for (let i = 0; i < bytes.length; i += chunk) {
+              bin += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+            }
+            return { type: "epub", data: btoa(bin), url: dl.href };
+          } else {
+            const text = await dr.text();
+            if (!text || text.length < 500) return null;
+            return { type: "html", data: text, url: dl.href };
+          }
+        }
+        return null;
+      },
+      args: [workUrl, existingHtml || ""]
+    });
+    return res?.[0]?.result || null;
+  } catch {
+    return null;
+  }
 }
 
 // Executed inside a live XenForo tab — extracts HTML, linked thread URLs & last-page URL
@@ -1375,7 +1466,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   if (msg.type === "SMART_SEND_TABS") {
     activeJobState = { running: true, cancelled: false, pct: 5, message: "Starte Analyse…" };
-    extLog(`=== NEW RUN (v2.2.1) tabs=${(msg.tabs || []).length} ===`, true);
+    extLog(`=== NEW RUN (v2.3.0) tabs=${(msg.tabs || []).length} ===`, true);
     sendResponse({ ok: true, started: true });
 
     (async () => {
@@ -1413,10 +1504,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
         if (nativeTabs.length && !browserFallbackTabs.length) {
           let tabHtmlByUrl = {};
+          let ao3DownloadsByUrl = {};
           for (const [u, cap] of Object.entries(initialCaptures)) {
             if (cap?.html) tabHtmlByUrl[u] = cap.html;
           }
-          let cookiesByDomain = await collectCookiesForUrls(nativeTabs.map(t => t.url));
+          let cookiesByDomain = await collectCookiesForUrls(nativeTabs.map(t => t.url), nativeTabs);
 
           if (discover) {
             const xfSeeds = nativeTabs.filter(t => {
@@ -1457,10 +1549,55 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             }
           }
 
+          // Preload official AO3 EPUB (or HTML fallback) directly via the user's logged-in browser tab
+          const ao3NativeTabs = nativeTabs.filter(t => {
+            try { return new URL(t.url).hostname.toLowerCase().includes("archiveofourown.org"); } catch { return false; }
+          });
+          if (ao3NativeTabs.length) {
+            const ao3WorkQueue = [];
+            const seenWorkIds = new Set();
+            const addAo3Work = (tabId, workUrl, preHtml = "") => {
+              const wm = String(workUrl || "").match(/\/works\/(\d+)/i);
+              if (!wm) return;
+              const wid = wm[1];
+              if (seenWorkIds.has(wid)) return;
+              seenWorkIds.add(wid);
+              ao3WorkQueue.push({ tabId, workId: wid, url: `https://archiveofourown.org/works/${wid}`, preHtml });
+            };
+            for (const at of ao3NativeTabs) {
+              const rawHtml = tabHtmlByUrl[at.url] || "";
+              addAo3Work(at.id, at.url, rawHtml);
+              if (discover) {
+                const sm = rawHtml.match(/href=["'](\/series\/\d+[^"']*)["']/i);
+                const seriesHtml = (sm && sm[1] && tabHtmlByUrl[`https://archiveofourown.org${sm[1]}`]) || (at.url.includes("/series/") ? rawHtml : "");
+                if (seriesHtml) {
+                  const reWorks = /href=["'](\/works\/\d+)["']/gi;
+                  let m;
+                  while ((m = reWorks.exec(seriesHtml)) !== null && ao3WorkQueue.length < 15) {
+                    addAo3Work(at.id, `https://archiveofourown.org${m[1]}`, "");
+                  }
+                }
+              }
+            }
+            for (let i = 0; i < ao3WorkQueue.length; i++) {
+              const item = ao3WorkQueue[i];
+              const pct = Math.min(92, 50 + Math.round(((i + 1) / Math.max(1, ao3WorkQueue.length)) * 40));
+              await notifyProgress(pct, `📖 Lade AO3-Werk ${i + 1}/${ao3WorkQueue.length} über Browser-Session…`);
+              const dl = await fetchAo3DownloadViaBrowserTab(item.tabId, item.url, item.preHtml);
+              if (dl && dl.data) {
+                ao3DownloadsByUrl[item.url] = dl;
+              }
+              if (i < ao3WorkQueue.length - 1) {
+                await new Promise(r => setTimeout(r, 550));
+              }
+            }
+          }
+
           payload = {
             urls: nativeTabs.map(t => t.url),
             cookiesByDomain,
             tabHtmlByUrl,
+            ao3DownloadsByUrl,
             discoverRelated: discover,
             instantImport: instant,
             combineAsSingleBook: combine
@@ -1485,7 +1622,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           }
 
           note = notes.join(" ");
-          const cookiesByDomain = await collectCookiesForUrls(tabs.map(t => t.url));
+          const cookiesByDomain = await collectCookiesForUrls(tabs.map(t => t.url), tabs);
           payload = {
             urls: browserBooks.map(b => b.url),
             browserBooks,
@@ -1604,7 +1741,7 @@ async function handleDesktopBridgeTab(tabId, url) {
     if (task.action === "update_book") {
       let tempTab = null;
       activeJobState = { running: true, cancelled: false, pct: 8, message: "Prüfe Story auf neue Kapitel…" };
-      extLog(`=== UPDATE_BOOK (v2.2.1) existing=${task.existingCount || 0} url=${task.urls[0]} ===`, true);
+      extLog(`=== UPDATE_BOOK (v2.3.0) existing=${task.existingCount || 0} url=${task.urls[0]} ===`, true);
       try {
         await postProgress(8, "🌐 Öffne Story-Seite im Hintergrund-Tab (gespeicherte Tabs bleiben unberührt)…", "scanning");
         if (checkCancelled()) return;

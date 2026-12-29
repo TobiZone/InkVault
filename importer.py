@@ -883,6 +883,7 @@ def extract_clean_article_html(raw_html: str, base_url: str) -> tuple[str, str]:
             return clean_xenforo_title(title) or base_url, "\n<hr/>\n".join(parts)
 
     # Dedicated clean extractors for Reddit, FanFiction.net, Webnovel
+    host = (urllib.parse.urlparse(base_url or "").hostname or "").lower()
     if "reddit.com" in host:
         rb = soup.select_one("shreddit-post [slot='text-body'], [data-click-id='text'], .usertext-body .md, .expando .md")
         if rb:
@@ -1175,11 +1176,16 @@ def _run_fanficfare_inprocess(
     on_log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, int, str], None] | None = None,
     cookies_by_domain: dict[str, str] | None = None,
-) -> None:
-    """Run FanFicFare CLI in-process with live chapter/page progress hooks & optional browser cookies."""
+    cancel_event: threading.Event | None = None,
+) -> str:
+    """Run FanFicFare CLI in-process with live chapter/page progress hooks, instant cancel & optional browser cookies."""
     import io
     from fanficfare import cli as fff_cli
     from fanficfare.adapters.base_adapter import BaseSiteAdapter
+    try:
+        from fanficfare.adapters.base_xenforo2forum_adapter import BaseXenForo2ForumAdapter
+    except Exception:
+        BaseXenForo2ForumAdapter = None
 
     with _FFF_LOCK:
         old_cwd = os.getcwd()
@@ -1188,15 +1194,22 @@ def _run_fanficfare_inprocess(
 
         orig_extract = BaseSiteAdapter.doExtractChapterUrlsAndMetadata
         orig_get_ch = BaseSiteAdapter.getChapterTextNum
+        orig_xf2_get_ch = BaseXenForo2ForumAdapter.getChapterTextNum if BaseXenForo2ForumAdapter else None
         orig_get_req = BaseSiteAdapter.get_request
 
         state = {"chapters_started": False, "last_req_log": 0.0, "req_count": 0, "cookies_applied": False, "total_pages": 0}
+
+        def _check_cancel():
+            if cancel_event and cancel_event.is_set():
+                raise JobCancelledError("Vom Nutzer gestoppt.")
 
         def _inject_browser_cookies(adapter_self, url_str: str):
             if not cookies_by_domain or state["cookies_applied"]:
                 return
             try:
-                host = (urllib.parse.urlparse(str(url_str)).hostname or "").lower()
+                parsed_u = urllib.parse.urlparse(str(url_str))
+                host = (parsed_u.hostname or "").lower()
+                is_https = (parsed_u.scheme or "").lower() == "https"
                 fetcher = adapter_self.get_fetcher() if hasattr(adapter_self, "get_fetcher") else None
                 cj = getattr(fetcher, "cookiejar", None)
                 if not cj:
@@ -1217,7 +1230,7 @@ def _run_fanficfare_inprocess(
                                 domain=domain_key, domain_specified=True,
                                 domain_initial_dot=domain_key.startswith("."),
                                 path="/", path_specified=True,
-                                secure=False, expires=None, discard=True,
+                                secure=is_https, expires=None, discard=True,
                                 comment=None, comment_url=None, rest={}, rfc2109=False,
                             )
                             cj.set_cookie(c)
@@ -1227,12 +1240,14 @@ def _run_fanficfare_inprocess(
                 pass
 
         def hooked_extract(self, get_cover=True):
+            _check_cancel()
             _inject_browser_cookies(self, getattr(self, "url", ""))
             if on_log:
                 on_log("  ↳ Lade Story-Metadaten & Kapitelverzeichnis…")
             if on_progress:
                 on_progress(0, 0, "Lade Metadaten…")
             res = orig_extract(self, get_cover=get_cover)
+            _check_cancel()
             try:
                 total_ch = int(self.num_chapters() or 0)
                 if total_ch > 0:
@@ -1244,14 +1259,16 @@ def _run_fanficfare_inprocess(
                 pass
             return res
 
-        def hooked_get_ch(self, url, index):
+        def _report_chapter_progress(self, index):
+            _check_cancel()
             state["chapters_started"] = True
             total_ch = 0
             ch_title = ""
             try:
                 total_ch = int(self.num_chapters() or 0)
-                if 0 <= index < len(getattr(self, "chapterUrls", [])):
-                    ch_title = str(self.chapterUrls[index].get("title") or "").strip()
+                ch_list = getattr(self, "chapterUrls", None) or getattr(self, "chapterInfos", None) or []
+                if 0 <= index < len(ch_list):
+                    ch_title = str(ch_list[index].get("title") or "").strip()
             except Exception:
                 pass
             ch_num = int(index) + 1
@@ -1261,9 +1278,17 @@ def _run_fanficfare_inprocess(
             if on_log:
                 suffix = f": {ch_title[:68]}" if ch_title else ""
                 on_log(f"  ↳ {lbl}{suffix}")
+
+        def hooked_get_ch(self, url, index):
+            _report_chapter_progress(self, index)
             return orig_get_ch(self, url, index)
 
+        def hooked_xf2_get_ch(self, url, index):
+            _report_chapter_progress(self, index)
+            return orig_xf2_get_ch(self, url, index)
+
         def hooked_get_req(self, url, referer=None, usecache=True):
+            _check_cancel()
             _inject_browser_cookies(self, url)
             state["req_count"] += 1
             url_str = str(url)
@@ -1275,22 +1300,26 @@ def _run_fanficfare_inprocess(
                 try:
                     p = urllib.parse.urlparse(url_str)
                     short = (p.path or "/").strip("/")
-                    if len(short) > 58:
-                        short = "…" + short[-55:]
+                    cat_m = re.search(r"threadmark_category=(\d+)", p.query or "")
+                    if cat_m:
+                        short = f"{short} [Kat. {cat_m.group(1)}]"
+                    if len(short) > 64:
+                        short = "…" + short[-61:]
                     tot_p = state["total_pages"]
                     if on_log:
-                        if tot_p and pm:
+                        if tot_p and pm and not cat_m:
                             on_log(f"  ↳ Lade Seite {cur_page}/{tot_p}: {short}")
                         else:
                             on_log(f"  ↳ Lade Seite ({state['req_count']}): {short}")
                     if on_progress:
-                        if tot_p and pm:
+                        if tot_p and pm and not cat_m:
                             on_progress(min(cur_page, tot_p), tot_p, f"Seite {cur_page}/{tot_p}")
                         else:
                             on_progress(state["req_count"], 0, f"Lade Seite {state['req_count']}…")
                 except Exception:
                     pass
             resp = orig_get_req(self, url, referer=referer, usecache=usecache)
+            _check_cancel()
             # Detect exact total reader pages on XenForo (SpaceBattles / SV / QQ) for true 0-100% progress
             if not state["total_pages"] and isinstance(resp, str) and "/page-" in resp:
                 try:
@@ -1310,30 +1339,143 @@ def _run_fanficfare_inprocess(
         try:
             BaseSiteAdapter.doExtractChapterUrlsAndMetadata = hooked_extract
             BaseSiteAdapter.getChapterTextNum = hooked_get_ch
+            if BaseXenForo2ForumAdapter and orig_xf2_get_ch:
+                BaseXenForo2ForumAdapter.getChapterTextNum = hooked_xf2_get_ch
             BaseSiteAdapter.get_request = hooked_get_req
             os.chdir(str(cwd))
             sys.stdout = buf_out
             sys.stderr = buf_err
             sys.stdin = buf_in
             fff_cli.main(args)
+            _check_cancel()
             if on_progress:
                 on_progress(95, 100, "Erstelle EPUB…")
             if on_log:
                 on_log("  ↳ Erstelle EPUB-Datei…")
+            return (buf_err.getvalue() + "\n" + buf_out.getvalue()).strip()
+        except JobCancelledError:
+            raise
         except SystemExit as se:
             if se.code not in (0, None):
                 out_txt = (buf_err.getvalue() + "\n" + buf_out.getvalue()).strip()
                 detail = f": {out_txt[-350:]}" if out_txt else ""
                 raise RuntimeError(f"FanFicFare beendet mit Code {se.code}{detail}")
+            return (buf_err.getvalue() + "\n" + buf_out.getvalue()).strip()
         finally:
             BaseSiteAdapter.doExtractChapterUrlsAndMetadata = orig_extract
             BaseSiteAdapter.getChapterTextNum = orig_get_ch
+            if BaseXenForo2ForumAdapter and orig_xf2_get_ch:
+                BaseXenForo2ForumAdapter.getChapterTextNum = orig_xf2_get_ch
             BaseSiteAdapter.get_request = orig_get_req
             sys.stdout, sys.stderr, sys.stdin = old_out, old_err, old_in
             try:
                 os.chdir(old_cwd if Path(old_cwd).exists() else str(Path.home()))
             except Exception:
                 pass
+
+
+def is_ao3_download_html(raw_html: str) -> bool:
+    """Detect whether raw HTML is an official Archive of Our Own (AO3) downloaded work HTML."""
+    if not raw_html or len(raw_html) < 200:
+        return False
+    head = raw_html[:6000].lower()
+    return (
+        ("archiveofourown.org" in head or "archive of our own" in head)
+        and ('id="preface"' in raw_html or 'id="chapters"' in raw_html or 'class="userstuff"' in raw_html)
+    )
+
+
+def parse_ao3_download_html(
+    raw_html: str,
+    fallback_title: str = "",
+    fallback_author: str = "",
+) -> tuple[str, str, list[tuple[str, str]]]:
+    """Parse official AO3 downloaded HTML into clean (title, author, [(ch_title, ch_html), ...])."""
+    soup = BeautifulSoup(raw_html, "lxml")
+
+    title = ""
+    preface = soup.select_one("#preface")
+    if preface:
+        h1 = preface.select_one(".meta h1, h1")
+        if h1:
+            title = h1.get_text(" ", strip=True)
+    if not title:
+        h1 = soup.select_one("h1")
+        if h1:
+            title = h1.get_text(" ", strip=True)
+    if not title:
+        title = fallback_title or "AO3 Story"
+
+    authors: list[str] = []
+    if preface:
+        for a in preface.select(".byline a[rel='author'], .byline a"):
+            txt = a.get_text(" ", strip=True)
+            if txt and txt not in authors:
+                authors.append(txt)
+    if not authors:
+        for a in soup.select("a[rel='author']"):
+            txt = a.get_text(" ", strip=True)
+            if txt and txt not in authors:
+                authors.append(txt)
+    author = ", ".join(authors) if authors else (fallback_author or "AO3")
+
+    chapters: list[tuple[str, str]] = []
+    chap_root = soup.select_one("#chapters")
+    if chap_root:
+        # Remove landmark accessibility headings ("Chapter Text", "Notes", etc.)
+        for lm in chap_root.select("h3.landmark, .landmark.heading"):
+            lm.decompose()
+
+        # Walk direct children of #chapters: AO3 alternates <div class="meta group"> and <div class="userstuff">
+        cur_title = ""
+        cur_parts: list[str] = []
+        children = [c for c in chap_root.children if getattr(c, "name", None)]
+        for child in children:
+            classes = set(child.get("class") or [])
+            if "meta" in classes and ("group" in classes or child.find(["h2", "h3"])):
+                if cur_parts:
+                    chapters.append((cur_title or f"Kapitel {len(chapters) + 1}", "\n".join(cur_parts)))
+                    cur_parts = []
+                h = child.select_one("h2.heading, h2, h3.heading, h3")
+                cur_title = h.get_text(" ", strip=True) if h else f"Kapitel {len(chapters) + 1}"
+                # Include chapter summary/notes if present inside the meta block
+                for note_blk in child.select(".userstuff"):
+                    inner = note_blk.decode_contents().strip()
+                    if inner:
+                        cur_parts.append(f'<blockquote class="ao3-note">{inner}</blockquote>')
+            elif "userstuff" in classes:
+                inner = child.decode_contents().strip()
+                if inner:
+                    cur_parts.append(inner)
+            elif child.find(class_="userstuff"):
+                # Nested chapter wrapper
+                h = child.select_one("h2.heading, h2, h3.title, h3")
+                if h and cur_parts:
+                    chapters.append((cur_title or f"Kapitel {len(chapters) + 1}", "\n".join(cur_parts)))
+                    cur_parts = []
+                if h:
+                    cur_title = h.get_text(" ", strip=True)
+                for us in child.select(".userstuff"):
+                    inner = us.decode_contents().strip()
+                    if inner:
+                        cur_parts.append(inner)
+
+        if cur_parts:
+            chapters.append((cur_title or title or f"Kapitel {len(chapters) + 1}", "\n".join(cur_parts)))
+
+    if not chapters:
+        all_us = soup.select(".userstuff")
+        if all_us:
+            combined = "\n".join(u.decode_contents().strip() for u in all_us if u.decode_contents().strip())
+            if combined:
+                chapters.append((title, combined))
+
+    return title, author, chapters
+
+
+def _canonical_ao3_work_url(url: str) -> str:
+    m = re.search(r"/works/(\d+)", str(url or ""), flags=re.I)
+    return f"https://archiveofourown.org/works/{m.group(1)}" if m else ""
 
 
 def download_ao3_official_epub(
@@ -1343,54 +1485,133 @@ def download_ao3_official_epub(
     on_log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, int, str], None] | None = None,
     direct_epub_url: str = "",
+    ao3_preloaded: dict[str, Any] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> Path | None:
-    """Download official EPUB directly from AO3 (supports logged-in / archive-locked works & 429 retry)."""
+    """Download official EPUB (or HTML fallback) from AO3 — supports browser-preloaded files, login-locked & adult works."""
+    def _wait_or_cancel(sec: int):
+        if cancel_event:
+            if cancel_event.wait(sec):
+                raise JobCancelledError("Vom Nutzer gestoppt.")
+        else:
+            time.sleep(sec)
+
     try:
+        if cancel_event and cancel_event.is_set():
+            raise JobCancelledError("Vom Nutzer gestoppt.")
+
+        # 1. Fast path: Browser extension already downloaded EPUB or HTML directly inside the user's logged-in session!
+        if isinstance(ao3_preloaded, dict) and ao3_preloaded.get("data"):
+            ptype = str(ao3_preloaded.get("type") or "").lower()
+            if ptype == "epub":
+                import base64
+                raw_bytes = base64.b64decode(str(ao3_preloaded["data"]))
+                if len(raw_bytes) >= 1000:
+                    if on_log:
+                        on_log("  ↳ Nutze offizielles AO3-EPUB direkt aus Browser-Session…")
+                    if on_progress:
+                        on_progress(2, 3, "AO3-EPUB aus Browser…")
+                    out_epub = out_dir / "ao3_story.epub"
+                    out_epub.write_bytes(raw_bytes)
+                    if on_progress:
+                        on_progress(3, 3, "AO3-EPUB fertig")
+                    return out_epub
+            elif ptype == "html":
+                raw_html = str(ao3_preloaded["data"])
+                if on_log:
+                    on_log("  ↳ Nutze offiziellen AO3-HTML-Download aus Browser-Session (konvertiere in EPUB)…")
+                if on_progress:
+                    on_progress(2, 3, "Konvertiere AO3-HTML…")
+                ao3_title, ao3_author, ao3_chs = parse_ao3_download_html(raw_html)
+                if ao3_chs:
+                    out_epub = out_dir / "ao3_story.epub"
+                    build_epub_from_chapters(
+                        out_epub,
+                        ao3_title,
+                        ao3_author,
+                        ao3_chs,
+                    )
+                    if on_progress:
+                        on_progress(3, 3, f"AO3-EPUB fertig ({len(ao3_chs)} Kapitel)")
+                    return out_epub
+
         sess = make_session(cookies_by_domain, url)
         epub_url = (direct_epub_url or "").strip()
+        html_dl_url = ""
         if not epub_url:
             if on_log:
-                on_log("  ↳ Prüfe offiziellen AO3-EPUB-Download (inkl. Login-Session)…")
+                on_log("  ↳ Prüfe offiziellen AO3-Download (inkl. Login-Session)…")
             if on_progress:
                 on_progress(1, 3, "AO3-Seite laden…")
+            canon_work = _canonical_ao3_work_url(url)
+            fetch_url = f"{canon_work}?view_adult=true" if canon_work else url
             r = None
             for attempt in range(3):
-                r = sess.get(url, timeout=25, allow_redirects=True)
+                if cancel_event and cancel_event.is_set():
+                    raise JobCancelledError("Vom Nutzer gestoppt.")
+                r = sess.get(fetch_url, timeout=25, allow_redirects=True)
                 if r.status_code == 429 and attempt < 2:
                     wait_s = min(12, max(4, int(r.headers.get("Retry-After") or (5 * (attempt + 1)))))
                     if on_log:
                         on_log(f"  ↳ AO3 Rate-Limit (429) — warte {wait_s}s…")
-                    time.sleep(wait_s)
+                    _wait_or_cancel(wait_s)
                     continue
                 break
             if not r or not r.ok:
                 return None
             soup = BeautifulSoup(r.text, "lxml")
-            dl_link = soup.select_one("li.download a[href$='.epub'], a[href*='/downloads/'][href*='.epub']")
-            if not dl_link or not dl_link.get("href"):
-                return None
-            epub_url = urllib.parse.urljoin("https://archiveofourown.org", dl_link["href"])
+            dl_epub = soup.select_one("li.download a[href$='.epub'], a[href*='/downloads/'][href*='.epub']")
+            if dl_epub and dl_epub.get("href"):
+                epub_url = urllib.parse.urljoin("https://archiveofourown.org", dl_epub["href"])
+            else:
+                dl_html = soup.select_one("li.download a[href$='.html'], a[href*='/downloads/'][href*='.html']")
+                if dl_html and dl_html.get("href"):
+                    html_dl_url = urllib.parse.urljoin("https://archiveofourown.org", dl_html["href"])
+                else:
+                    return None
+
+        target_dl = epub_url or html_dl_url
+        is_html_dl = not bool(epub_url)
         if on_log:
-            on_log("  ↳ Lade offizielle AO3-EPUB-Datei…")
+            on_log("  ↳ Lade offiziellen AO3-HTML-Download…" if is_html_dl else "  ↳ Lade offizielle AO3-EPUB-Datei…")
         if on_progress:
-            on_progress(2, 3, "Lade AO3-EPUB…")
+            on_progress(2, 3, "Lade AO3-HTML…" if is_html_dl else "Lade AO3-EPUB…")
         er = None
         for attempt in range(3):
-            er = sess.get(epub_url, timeout=45, allow_redirects=True)
+            if cancel_event and cancel_event.is_set():
+                raise JobCancelledError("Vom Nutzer gestoppt.")
+            er = sess.get(target_dl, timeout=45, allow_redirects=True)
             if er.status_code == 429 and attempt < 2:
                 wait_s = min(12, max(4, int(er.headers.get("Retry-After") or (5 * (attempt + 1)))))
                 if on_log:
-                    on_log(f"  ↳ AO3 Rate-Limit beim EPUB-Download — warte {wait_s}s…")
-                time.sleep(wait_s)
+                    on_log(f"  ↳ AO3 Rate-Limit beim Download — warte {wait_s}s…")
+                _wait_or_cancel(wait_s)
                 continue
             break
-        if not er or not er.ok or len(er.content) < 1000:
+        if not er or not er.ok or len(er.content) < 500:
             return None
         out_epub = out_dir / "ao3_story.epub"
+        if is_html_dl:
+            ao3_title, ao3_author, ao3_chs = parse_ao3_download_html(er.text)
+            if not ao3_chs:
+                return None
+            build_epub_from_chapters(
+                out_epub,
+                ao3_title,
+                ao3_author,
+                ao3_chs,
+            )
+            if on_progress:
+                on_progress(3, 3, f"AO3-EPUB fertig ({len(ao3_chs)} Kapitel)")
+            return out_epub
+        if len(er.content) < 1000:
+            return None
         out_epub.write_bytes(er.content)
         if on_progress:
             on_progress(3, 3, "AO3-EPUB fertig")
         return out_epub
+    except JobCancelledError:
+        raise
     except Exception:
         return None
 
@@ -1402,7 +1623,11 @@ def download_with_fanficfare(
     on_progress: Callable[[int, int, str], None] | None = None,
     cookies_by_domain: dict[str, str] | None = None,
     direct_epub_url: str = "",
+    ao3_preloaded: dict[str, Any] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> Path:
+    if cancel_event and cancel_event.is_set():
+        raise JobCancelledError("Vom Nutzer gestoppt.")
     host = (urllib.parse.urlparse(url).hostname or "").lower()
     if host == "archiveofourown.org" and "/works/" in url:
         ao3_epub = download_ao3_official_epub(
@@ -1412,19 +1637,33 @@ def download_with_fanficfare(
             on_log=on_log,
             on_progress=on_progress,
             direct_epub_url=direct_epub_url,
+            ao3_preloaded=ao3_preloaded,
+            cancel_event=cancel_event,
         )
         if ao3_epub and ao3_epub.exists():
             return _embed_external_images_in_epub(ao3_epub, cookies_by_domain=cookies_by_domain, on_log=on_log)
-    _run_fanficfare_inprocess(
+    fff_out = _run_fanficfare_inprocess(
         ["-f", "epub", "--non-interactive", "-o", "include_images=true", "-o", "image_max_size=1200,1600", url],
         out_dir,
         on_log=on_log,
         on_progress=on_progress,
         cookies_by_domain=cookies_by_domain,
+        cancel_event=cancel_event,
     )
     epubs = sorted(out_dir.glob("*.epub"), key=lambda p: p.stat().st_mtime, reverse=True)
     if not epubs:
-        raise RuntimeError("FanFicFare hat keine EPUB-Datei erzeugt.")
+        hint = ""
+        if fff_out:
+            low = fff_out.lower()
+            if "login" in low or "token_dispenser" in low or "restricted" in low:
+                hint = " (Login erforderlich — bitte im Browser auf der Seite anmelden und über die Browser-Extension senden)"
+            elif "429" in low or "too many requests" in low:
+                hint = " (Rate-Limit 429 — bitte kurz warten und erneut versuchen)"
+            else:
+                last_lines = [ln.strip() for ln in fff_out.splitlines() if ln.strip()]
+                if last_lines:
+                    hint = f": {last_lines[-1][:220]}"
+        raise RuntimeError(f"FanFicFare hat keine EPUB-Datei erzeugt{hint}.")
     return epubs[0]
 
 
@@ -1434,6 +1673,7 @@ def update_epub_with_fanficfare(
     source_url: str = "",
     on_log: Callable[[str], None] | None = None,
     on_progress: Callable[[int, int, str], None] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> Path:
     work_epub = out_dir / existing_epub.name
     shutil.copy2(existing_epub, work_epub)
@@ -1443,13 +1683,16 @@ def update_epub_with_fanficfare(
             out_dir,
             on_log=on_log,
             on_progress=on_progress,
+            cancel_event=cancel_event,
         )
         return work_epub
+    except JobCancelledError:
+        raise
     except Exception:
         if source_url:
             if on_log:
                 on_log("  ↳ Fallback: Lade Story komplett neu…")
-            return download_with_fanficfare(source_url, out_dir, on_log=on_log, on_progress=on_progress)
+            return download_with_fanficfare(source_url, out_dir, on_log=on_log, on_progress=on_progress, cancel_event=cancel_event)
         raise
 
 
@@ -1538,11 +1781,12 @@ def import_epub_into_calibre(
             str(replace_book_id),
             str(epub_path),
         ]
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120, creationflags=NO_WINDOW)
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, creationflags=NO_WINDOW)
         out = (proc.stdout or "") + "\n" + (proc.stderr or "")
         if proc.returncode != 0:
-            if "another calibre program" in out.lower() or "running" in out.lower():
-                raise RuntimeError("Calibre-Desktop-App blockiert die Datenbank. Bitte Calibre kurz schließen.")
+            low = out.lower()
+            if "another calibre program" in low or "wird derzeit ausgef" in low or "calibre-hauptprogramm" in low or "running" in low:
+                raise RuntimeError("Calibre-Desktop-App ist noch offen und blockiert die Datenbank. Bitte Calibre kurz schließen.")
             raise RuntimeError(f"calibredb add_format Fehler: {out.strip()[-400:]}")
         return replace_book_id
 
@@ -1563,11 +1807,12 @@ def import_epub_into_calibre(
         cmd.extend(["--authors", author_override.strip()])
     cmd.append(str(epub_path))
 
-    proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120, creationflags=NO_WINDOW)
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120, creationflags=NO_WINDOW)
     out = (proc.stdout or "") + "\n" + (proc.stderr or "")
     if proc.returncode != 0:
-        if "another calibre program" in out.lower() or "running" in out.lower():
-            raise RuntimeError("Calibre-Desktop-App blockiert die Datenbank. Bitte Calibre kurz schließen.")
+        low = out.lower()
+        if "another calibre program" in low or "wird derzeit ausgef" in low or "calibre-hauptprogramm" in low or "running" in low:
+            raise RuntimeError("Calibre-Desktop-App ist noch offen und blockiert die Datenbank. Bitte Calibre kurz schließen.")
         raise RuntimeError(f"calibredb Fehler: {out.strip()[-400:]}")
 
     m = re.search(r"(?:Added book ids|Hinzugefügte Buch-IDs|book ids|Buch-IDs?)\s*:\s*(\d+)", out, flags=re.I)
@@ -1702,6 +1947,7 @@ def start_import_job(
     combine_as_single_book: bool = False,
     single_book_title: str = "",
     cookies_by_domain: dict[str, str] | None = None,
+    ao3_downloads_by_url: dict[str, Any] | None = None,
     source_urls_map: dict[str, str] | None = None,
     on_book_imported: Callable[[int, str], None] | None = None,
     library_mode: str = "calibre",
@@ -1746,6 +1992,8 @@ def start_import_job(
                 chapters: list[tuple[str, str]] = []
                 inferred_author = ""
                 for idx, item in enumerate(items, start=1):
+                    if cancel_ev.is_set():
+                        raise JobCancelledError("Vom Nutzer gestoppt.")
                     with JOBS_LOCK:
                         job["currentTitle"] = item.get("title") or item.get("url") or f"Kapitel {idx}"
                     if item.get("capturedHtml"):
@@ -1799,13 +2047,24 @@ def start_import_job(
                     on_book_imported(bid, items[0].get("url", ""))
                 log(f"Fertig! Buch in Calibre {'aktualisiert' if existing_id else 'hinzugefügt'} (ID {bid}).")
             else:
+                ao3_map: dict[str, Any] = {}
+                for raw_u, raw_dl in (ao3_downloads_by_url or {}).items():
+                    canon = _canonical_ao3_work_url(raw_u) or raw_u
+                    if canon and raw_dl:
+                        ao3_map[canon] = raw_dl
+
                 for idx, item in enumerate(items, start=1):
+                    if cancel_ev.is_set():
+                        raise JobCancelledError("Vom Nutzer gestoppt.")
                     u = item.get("url", "").strip()
                     title = item.get("title", "").strip()
                     author = item.get("author", "").strip()
                     s_idx = item.get("seriesIndex", idx)
                     with JOBS_LOCK:
                         job["currentTitle"] = title or u
+                        job["subDone"] = 0
+                        job["subTotal"] = 0
+                        job["subLabel"] = ""
 
                     item_dir = tmp_root / f"item_{idx}"
                     item_dir.mkdir(parents=True, exist_ok=True)
@@ -1857,6 +2116,7 @@ def start_import_job(
                         elif host in FFF_SUPPORTED_HOSTS:
                             log(f"[{idx}/{len(items)}] Lade per FanFicFare: {title or u}")
                             set_sub(0, 0, "Verbinde…")
+                            ao3_pre = ao3_map.get(_canonical_ao3_work_url(u)) if "archiveofourown.org" in host else None
                             epub_file = download_with_fanficfare(
                                 u,
                                 item_dir,
@@ -1864,6 +2124,8 @@ def start_import_job(
                                 on_progress=set_sub,
                                 cookies_by_domain=cookies_by_domain,
                                 direct_epub_url=str(item.get("ao3EpubUrl") or ""),
+                                ao3_preloaded=ao3_pre,
+                                cancel_event=cancel_ev,
                             )
                         else:
                             log(f"[{idx}/{len(items)}] Lade per Universal-Extractor: {title or u}")
@@ -1913,6 +2175,8 @@ def start_import_job(
                         if bid and on_book_imported and u:
                             on_book_imported(bid, u)
                         log(f"[{idx}/{len(items)}] Erfolgreich {'aktualisiert' if existing_id else 'importiert'} (ID {bid}).")
+                    except JobCancelledError:
+                        raise
                     except Exception as e:
                         err_msg = f"{title or u}: {e}"
                         log(f"FEHLER bei {err_msg}")
@@ -1925,6 +2189,11 @@ def start_import_job(
             with JOBS_LOCK:
                 ok_count = len(job["addedBookIds"]) + len(job["updatedBookIds"])
                 job["status"] = "done" if not job["errors"] else ("partial" if ok_count else "error")
+        except JobCancelledError:
+            with JOBS_LOCK:
+                job["cancelled"] = True
+                job["status"] = "cancelled"
+            log("⏹ Vorgang abgebrochen.")
         except Exception as e:
             with JOBS_LOCK:
                 job["errors"].append(str(e))
@@ -1932,6 +2201,8 @@ def start_import_job(
             log(f"FEHLER: {e}")
         finally:
             shutil.rmtree(tmp_root, ignore_errors=True)
+            with JOBS_LOCK:
+                JOB_CANCEL_EVENTS.pop(job_id, None)
 
     t = threading.Thread(target=worker, daemon=True)
     t.start()
@@ -2068,12 +2339,12 @@ def _update_single_book_with_fallback(
         if force_full_refresh and source_url:
             if on_log:
                 on_log("Lade alle Kapitel vollständig neu (inkl. Bilder & Spoiler)…")
-            updated = download_with_fanficfare(source_url, tmp_dir, on_log=on_log, on_progress=on_progress)
+            updated = download_with_fanficfare(source_url, tmp_dir, on_log=on_log, on_progress=on_progress, cancel_event=cancel_event)
             fff_cov = _extract_epub_cover_bytes(updated)
             return updated, fff_cov, "full_refresh"
         if on_log:
             on_log("Aktualisiere bestehende EPUB per FanFicFare (-u)...")
-        updated = update_epub_with_fanficfare(epub_path, tmp_dir, source_url=source_url, on_log=on_log, on_progress=on_progress)
+        updated = update_epub_with_fanficfare(epub_path, tmp_dir, source_url=source_url, on_log=on_log, on_progress=on_progress, cancel_event=cancel_event)
         fff_cov = _extract_epub_cover_bytes(updated)
         return updated, fff_cov, "updated"
     except JobCancelledError:
@@ -2436,6 +2707,27 @@ def import_local_file(
                 raise RuntimeError(f"Konvertierung fehlgeschlagen: {(res.stderr or res.stdout).strip()[:300]}")
             work_file = out_epub
             ext = ".epub"
+
+        # Convert HTML/HTM into clean multi-chapter EPUB (especially AO3 HTML downloads, and prevents Calibre storing as invisible ZIP!)
+        if ext in (".html", ".htm"):
+            tmp_dir = tmp_dir or Path(tempfile.mkdtemp(prefix="inkvault_html_"))
+            raw_html = src_path.read_text(encoding="utf-8", errors="replace")
+            if is_ao3_download_html(raw_html):
+                h_title, h_author, h_chs = parse_ao3_download_html(
+                    raw_html,
+                    fallback_title=title_override or src_path.stem,
+                    fallback_author=author_override or "AO3",
+                )
+            else:
+                h_title, h_body = extract_clean_article_html(raw_html, src_path.name)
+                h_title = title_override or h_title or src_path.stem
+                h_author = author_override or "Unbekannt"
+                h_chs = [(h_title, h_body)]
+            if h_chs:
+                out_epub = tmp_dir / f"{src_path.stem}.epub"
+                build_epub_from_chapters(out_epub, title_override or h_title, author_override or h_author, h_chs)
+                work_file = out_epub
+                ext = ".epub"
 
         # If Markdown into Calibre, wrap cleanly into EPUB so Calibre indexes & displays it reliably
         if ext == ".md" and library_mode == "calibre":
