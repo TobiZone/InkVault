@@ -1210,9 +1210,12 @@ def _run_fanficfare_inprocess(
                 parsed_u = urllib.parse.urlparse(str(url_str))
                 host = (parsed_u.hostname or "").lower()
                 is_https = (parsed_u.scheme or "").lower() == "https"
-                fetcher = adapter_self.get_fetcher() if hasattr(adapter_self, "get_fetcher") else None
-                cj = getattr(fetcher, "cookiejar", None)
-                if not cj:
+                cfg = adapter_self.get_configuration() if hasattr(adapter_self, "get_configuration") else getattr(adapter_self, "configuration", None)
+                fetcher = cfg.get_fetcher() if (cfg and hasattr(cfg, "get_fetcher")) else None
+                if not fetcher:
+                    return
+                cj = fetcher.get_cookiejar() if hasattr(fetcher, "get_cookiejar") else getattr(fetcher, "cookiejar", None)
+                if cj is None:
                     return
                 from http.cookiejar import Cookie
                 for domain_key, cookie_header in cookies_by_domain.items():
@@ -1234,6 +1237,11 @@ def _run_fanficfare_inprocess(
                                 comment=None, comment_url=None, rest={}, rfc2109=False,
                             )
                             cj.set_cookie(c)
+                        # Ensure the requests session picks up the updated cookiejar immediately
+                        if hasattr(fetcher, "get_requests_session"):
+                            rs = fetcher.get_requests_session()
+                            if rs is not None:
+                                rs.cookies = cj
                         state["cookies_applied"] = True
                         break
             except Exception:
@@ -1715,7 +1723,7 @@ def download_with_fanficfare(
                 if ao3_epub2 and ao3_epub2.exists():
                     return _embed_external_images_in_epub(ao3_epub2, cookies_by_domain=cookies_by_domain, on_log=on_log)
     fff_out = _run_fanficfare_inprocess(
-        ["-f", "epub", "--non-interactive", "-o", "include_images=true", "-o", "image_max_size=1200,1600", url],
+        ["-f", "epub", "--non-interactive", "-o", "is_adult=true", "-o", "include_images=true", "-o", "image_max_size=1200,1600", url],
         out_dir,
         on_log=on_log,
         on_progress=on_progress,
@@ -1741,7 +1749,7 @@ def download_with_fanficfare(
             if fresh_cookies:
                 merged_cookies = {**(cookies_by_domain or {}), **fresh_cookies}
                 fff_out = _run_fanficfare_inprocess(
-                    ["-f", "epub", "--non-interactive", "-o", "include_images=true", "-o", "image_max_size=1200,1600", url],
+                    ["-f", "epub", "--non-interactive", "-o", "is_adult=true", "-o", "include_images=true", "-o", "image_max_size=1200,1600", url],
                     out_dir,
                     on_log=on_log,
                     on_progress=on_progress,
@@ -1777,7 +1785,7 @@ def update_epub_with_fanficfare(
     shutil.copy2(existing_epub, work_epub)
     try:
         _run_fanficfare_inprocess(
-            ["-u", "--non-interactive", "-o", "include_images=true", "-o", "image_max_size=1200,1600", str(work_epub)],
+            ["-u", "--non-interactive", "-o", "is_adult=true", "-o", "include_images=true", "-o", "image_max_size=1200,1600", str(work_epub)],
             out_dir,
             on_log=on_log,
             on_progress=on_progress,

@@ -1503,7 +1503,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
   if (msg.type === "SMART_SEND_TABS") {
     activeJobState = { running: true, cancelled: false, pct: 5, message: "Starte Analyse…" };
-    extLog(`=== NEW RUN (v2.4.0) tabs=${(msg.tabs || []).length} ===`, true);
+    extLog(`=== NEW RUN (v2.4.1) tabs=${(msg.tabs || []).length} ===`, true);
     sendResponse({ ok: true, started: true });
 
     (async () => {
@@ -1769,7 +1769,7 @@ async function handleDesktopBridgeTab(tabId, url) {
     if (task.action === "fetch_url" || task.action === "fetch_ao3") {
       const targetUrl = String(task.urls[0] || "");
       activeJobState = { running: true, cancelled: false, pct: 15, message: "Lade über eingeloggte Browser-Session…" };
-      extLog(`=== ${task.action.toUpperCase()} (v2.4.0) url=${targetUrl} ===`, true);
+      extLog(`=== ${task.action.toUpperCase()} (v2.4.1) url=${targetUrl} ===`, true);
       try {
         await postProgress(20, "🔐 Lade über Browser-Session (CORS-frei)…", "scanning");
         if (task.action === "fetch_ao3" || targetUrl.includes("archiveofourown.org/works/")) {
@@ -1826,7 +1826,7 @@ async function handleDesktopBridgeTab(tabId, url) {
     if (task.action === "update_book") {
       let tempTab = null;
       activeJobState = { running: true, cancelled: false, pct: 8, message: "Prüfe Story auf neue Kapitel…" };
-      extLog(`=== UPDATE_BOOK (v2.4.0) existing=${task.existingCount || 0} url=${task.urls[0]} ===`, true);
+      extLog(`=== UPDATE_BOOK (v2.4.1) existing=${task.existingCount || 0} url=${task.urls[0]} ===`, true);
       try {
         await postProgress(8, "🌐 Öffne Story-Seite im Hintergrund-Tab (gespeicherte Tabs bleiben unberührt)…", "scanning");
         if (checkCancelled()) return;

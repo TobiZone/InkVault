@@ -10,7 +10,7 @@
 
 <p align="center">
   A clean AMOLED reader for webnovels and e-books – for Windows, macOS, Android, and iOS.<br />
-  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v2.4.0)</strong></a>
+  <a href="https://github.com/TobiZone/InkVault/releases/latest"><strong>Download: Windows, macOS &amp; Android APK (v2.4.1)</strong></a>
   &nbsp;·&nbsp;
   <a href="https://tobizone.github.io/InkVault/"><strong>Open iOS / Web App</strong></a>
 </p>
